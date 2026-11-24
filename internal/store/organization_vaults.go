@@ -1,0 +1,230 @@
+package store
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+)
+
+var ErrSharedVaultLimit = errors.New("organization vault limit reached")
+
+type SharedVault struct {
+	ID         string  `json:"id"`
+	Role       string  `json:"role"`
+	WrappedKey *string `json:"wrapped_key,omitempty"`
+}
+
+func organizationDevice(ctx context.Context, tx pgx.Tx, token, org string) (Account, error) {
+	account, _, err := deviceAccount(ctx, tx, token)
+	if err != nil {
+		return Account{}, err
+	}
+	if _, err := lockOrganization(ctx, tx, org); err != nil {
+		return Account{}, err
+	}
+	_, err = organizationRole(ctx, tx, org, account.ID)
+	return account, err
+}
+
+func sharedVaultRole(ctx context.Context, tx pgx.Tx, org, vault string, accountID int64) (string, error) {
+	var role string
+	err := tx.QueryRow(ctx, `SELECT CASE WHEN v.owner_account_id=$3 THEN 'owner' ELSE g.role END
+		FROM organization_vaults v LEFT JOIN organization_vault_grants g
+		ON g.organization_id=v.organization_id AND g.vault_id=v.vault_id AND g.account_id=$3
+		WHERE v.organization_id=$1 AND v.vault_id=$2 AND (v.owner_account_id=$3 OR g.account_id IS NOT NULL)`,
+		org, vault, accountID).Scan(&role)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrOrganization
+	}
+	return role, err
+}
+
+func (s *Store) DeviceOrganizations(ctx context.Context, token string) ([]Organization, error) {
+	account, _, err := s.DeviceAccount(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	return s.Organizations(ctx, account.ID)
+}
+
+func (s *Store) SharedVaults(ctx context.Context, token, org string) ([]SharedVault, error) {
+	vaults := []SharedVault{}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		account, err := organizationDevice(ctx, tx, token, org)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT v.vault_id::text,CASE WHEN v.owner_account_id=$2 THEN 'owner' ELSE g.role END,
+			CASE WHEN v.owner_account_id=$2 THEN v.owner_wrapped_key ELSE g.wrapped_key END
+			FROM organization_vaults v LEFT JOIN organization_vault_grants g
+			ON g.organization_id=v.organization_id AND g.vault_id=v.vault_id AND g.account_id=$2
+			WHERE v.organization_id=$1 AND (v.owner_account_id=$2 OR g.account_id IS NOT NULL) ORDER BY v.vault_id`,
+			org, account.ID)
+		if err != nil {
+			return err
+		}
+		vaults, err = pgx.AppendRows(vaults, rows, pgx.RowToStructByPos[SharedVault])
+		return err
+	})
+	return vaults, err
+}
+
+type SharedVaultGrant struct {
+	Username string `json:"username"`
+	Role     string `json:"role"`
+}
+
+func (s *Store) SharedVaultGrants(ctx context.Context, token, org, vault string) ([]SharedVaultGrant, error) {
+	grants := []SharedVaultGrant{}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		account, err := organizationDevice(ctx, tx, token, org)
+		if err != nil {
+			return err
+		}
+		role, err := sharedVaultRole(ctx, tx, org, vault, account.ID)
+		if err != nil {
+			return err
+		}
+		if role != "owner" {
+			return ErrOrganizationRole
+		}
+		rows, err := tx.Query(ctx, `SELECT a.username, g.role FROM organization_vault_grants g
+			JOIN accounts a ON a.id=g.account_id
+			WHERE g.organization_id=$1 AND g.vault_id=$2 ORDER BY a.username`, org, vault)
+		if err != nil {
+			return err
+		}
+		grants, err = pgx.AppendRows(grants, rows, pgx.RowToStructByPos[SharedVaultGrant])
+		return err
+	})
+	return grants, err
+}
+
+func (s *Store) ChangeSharedVaultGrant(ctx context.Context, token, org, vault, username, role, wrappedKey string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		account, err := organizationDevice(ctx, tx, token, org)
+		if err != nil {
+			return err
+		}
+		ownRole, err := sharedVaultRole(ctx, tx, org, vault, account.ID)
+		if err != nil {
+			return err
+		}
+		if ownRole != "owner" {
+			return ErrOrganizationRole
+		}
+		var recipient int64
+		err = tx.QueryRow(ctx, `SELECT a.id FROM accounts a JOIN organization_members m ON m.account_id=a.id
+			WHERE m.organization_id=$1 AND a.username=$2`, org, username).Scan(&recipient)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrOrganization
+		}
+		if err != nil {
+			return err
+		}
+		if recipient == account.ID {
+			return ErrOrganizationVaultOwner
+		}
+		if role == "" {
+			_, err = tx.Exec(ctx, `DELETE FROM organization_vault_grants WHERE organization_id=$1 AND vault_id=$2 AND account_id=$3`, org, vault, recipient)
+			return err
+		}
+		if role == "owner" {
+			// Leave the new owner a wrapped key for subsequent installations.
+			// The former owner gets no grant unless the new owner adds one.
+			_, err = tx.Exec(ctx, `UPDATE organization_vaults SET owner_account_id=$3,owner_wrapped_key=$4
+				WHERE organization_id=$1 AND vault_id=$2`, org, vault, recipient, wrappedKey)
+			if err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, `DELETE FROM organization_vault_grants
+				WHERE organization_id=$1 AND vault_id=$2 AND account_id=$3`, org, vault, recipient)
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO organization_vault_grants(organization_id,vault_id,account_id,role,wrapped_key)
+			VALUES($1,$2,$3,$4,$5) ON CONFLICT(organization_id,vault_id,account_id)
+			DO UPDATE SET role=excluded.role,wrapped_key=excluded.wrapped_key`, org, vault, recipient, role, wrappedKey)
+		return err
+	})
+}
+
+// A create-only upload can atomically register a new vault and save its
+// first bundle. A vault that already exists still requires its own grant.
+func authorizeSharedWrite(ctx context.Context, tx pgx.Tx, token, org, vault string, create bool) (Account, bool, error) {
+	account, err := organizationDevice(ctx, tx, token, org)
+	if err != nil {
+		return Account{}, false, err
+	}
+	role, err := sharedVaultRole(ctx, tx, org, vault, account.ID)
+	if errors.Is(err, ErrOrganization) && create {
+		var exists bool
+		if queryErr := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM organization_vaults WHERE organization_id=$1 AND vault_id=$2)`, org, vault).Scan(&exists); queryErr != nil {
+			return Account{}, false, queryErr
+		}
+		if !exists {
+			return account, true, nil
+		}
+	}
+	if err != nil {
+		return Account{}, false, err
+	}
+	if role == "viewer" {
+		return Account{}, false, ErrOrganizationRole
+	}
+	return account, false, nil
+}
+
+func (s *Store) CanWriteSharedVault(ctx context.Context, token, org, vault string, create bool) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		_, _, err := authorizeSharedWrite(ctx, tx, token, org, vault, create)
+		return err
+	})
+}
+
+func (s *Store) ReadSharedVault(ctx context.Context, token, org, vault string) (VaultBundle, error) {
+	var bundle VaultBundle
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		account, err := organizationDevice(ctx, tx, token, org)
+		if err != nil {
+			return err
+		}
+		if _, err := sharedVaultRole(ctx, tx, org, vault, account.ID); err != nil {
+			return err
+		}
+		err = tx.QueryRow(ctx, `SELECT etag,bundle FROM organization_vaults
+			WHERE organization_id=$1 AND vault_id=$2 AND bundle IS NOT NULL`, org, vault).Scan(&bundle.ETag, &bundle.Bytes)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrVaultBundleMissing
+		}
+		return err
+	})
+	return bundle, err
+}
+
+func (s *Store) WriteSharedVault(ctx context.Context, token, org, vault, expected string, bundle VaultBundle) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		account, create, err := authorizeSharedWrite(ctx, tx, token, org, vault, expected == "")
+		if err != nil {
+			return err
+		}
+		if create {
+			var count int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM organization_vaults WHERE organization_id=$1`, org).Scan(&count); err != nil {
+				return err
+			}
+			if count >= 32 {
+				return ErrSharedVaultLimit
+			}
+			_, err := tx.Exec(ctx, `INSERT INTO organization_vaults(organization_id,vault_id,owner_account_id,etag,bundle)
+				VALUES($1,$2,$3,$4,$5)`, org, vault, account.ID, bundle.ETag, bundle.Bytes)
+			return err
+		}
+		result, err := tx.Exec(ctx, `UPDATE organization_vaults SET etag=$4,bundle=$5 WHERE organization_id=$1 AND vault_id=$2
+			AND etag IS NOT DISTINCT FROM NULLIF($3,'')`, org, vault, expected, bundle.ETag, bundle.Bytes)
+		if err == nil && result.RowsAffected() == 0 {
+			return ErrVaultRevision
+		}
+		return err
+	})
+}

@@ -17,6 +17,8 @@ func (p *Portal) signInPage(w http.ResponseWriter, r *http.Request) {
 	}
 	data := page{Title: "Sign in", View: "sign-in", AllowRegistration: ready, AllowSetup: !ready, Request: requestID(r.URL.Query().Get("request"))}
 	switch r.URL.Query().Get("from") {
+	case "organization":
+		data.Message = "You joined the organization. Sign in to continue."
 	case "new":
 		data.Message = "Your account is ready. Sign in to continue."
 	case "password":

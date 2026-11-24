@@ -41,6 +41,10 @@ type Portal struct {
 }
 
 type page struct {
+	Organizations     []store.Organization
+	Organization      store.Organization
+	OrgMembers        []store.OrganizationMember
+	InviteURL         string
 	Title             string
 	View              string
 	CSRF              string
@@ -105,6 +109,20 @@ func New(s *store.Store, publicURL *url.URL, registration string, vaultMaxBytes 
 	mux.HandleFunc("GET /account", p.signedIn(p.account))
 	mux.HandleFunc("POST /account/password", p.signedIn(p.changePassword))
 	mux.HandleFunc("GET /api/v1/me", p.me)
+	mux.HandleFunc("GET /organizations", p.signedIn(p.organizations))
+	mux.HandleFunc("POST /organizations", p.signedIn(p.createOrganization))
+	mux.HandleFunc("GET /organizations/{org}", p.signedIn(p.viewOrganization))
+	mux.HandleFunc("POST /organizations/{org}/invites", p.signedIn(p.issueOrganizationInvite))
+	mux.HandleFunc("POST /organizations/{org}/members", p.signedIn(p.changeOrganizationMember))
+	mux.HandleFunc("GET /organizations/join", p.joinOrganizationPage)
+	mux.HandleFunc("POST /organizations/join", p.joinOrganization)
+	mux.HandleFunc("GET /api/v1/organizations", p.listDeviceOrganizations)
+	mux.HandleFunc("GET /api/v1/organizations/{org}/vaults", p.listSharedVaults)
+	mux.HandleFunc("GET /api/v1/organizations/{org}/vaults/{id}/members", p.listSharedVaultGrants)
+	mux.HandleFunc("GET /api/v1/organizations/{org}/vaults/{id}/bundle", p.getVaultBundle)
+	mux.HandleFunc("PUT /api/v1/organizations/{org}/vaults/{id}/bundle", p.putVaultBundle)
+	mux.HandleFunc("PUT /api/v1/organizations/{org}/vaults/{id}/members/{username}", p.sharedVaultGrant)
+	mux.HandleFunc("DELETE /api/v1/organizations/{org}/vaults/{id}/members/{username}", p.sharedVaultGrant)
 	mux.HandleFunc("GET /api/v1/vaults", p.vaults)
 	mux.HandleFunc("GET /api/v1/vaults/{id}/bundle", p.getVaultBundle)
 	mux.HandleFunc("PUT /api/v1/vaults/{id}/bundle", p.putVaultBundle)

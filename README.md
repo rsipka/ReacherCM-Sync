@@ -2,7 +2,7 @@
 
 A self-hosted account portal and sync service for Reacher CM. The initial build supports local accounts, first-run setup, invitations, password recovery, browser sessions, and a device management portal.
 
-See the [Compose quickstart](docs/self-hosting.md) to run the current build. The server exposes [device enrollment and revocation endpoints](docs/device-enrollment.md). Approved devices can use the [portable preferences API](docs/preferences-api.md). The [encrypted personal vault bundle API](docs/vault-bundles.md) supports conditional upload and download. Upcoming milestones cover OIDC and browser access to saved hosts.
+See the [Compose quickstart](docs/self-hosting.md) to run the current build. The server exposes [device enrollment and revocation endpoints](docs/device-enrollment.md). Approved devices can use the [portable preferences API](docs/preferences-api.md). The [encrypted personal vault bundle API](docs/vault-bundles.md) supports conditional upload and download. The [organizations and shared vaults guide](docs/organizations.md) covers invitations and encrypted vault sharing. Upcoming milestones cover OIDC and browser access to saved hosts.
 
 Read the [web sync backend plan](docs/web-sync-plan.md) for the architecture, API, and milestones.
 
