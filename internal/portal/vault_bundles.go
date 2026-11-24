@@ -61,25 +61,27 @@ func (p *Portal) bundleSlot(w http.ResponseWriter) bool {
 }
 
 func (p *Portal) getVaultBundle(w http.ResponseWriter, r *http.Request) {
-	token, id := deviceBearer(r), r.PathValue("id")
-	if token == "" {
-		vaultUnauthorized(w)
+	token, ok := deviceRouteToken(w, r)
+	if !ok {
 		return
 	}
-	if !vaultID.MatchString(id) {
-		http.NotFound(w, r)
-		return
-	}
+	id, org := r.PathValue("id"), r.PathValue("org")
 	if !p.bundleSlot(w) {
 		return
 	}
 	defer func() { <-p.bundleSlots }()
-	bundle, err := p.store.ReadVaultBundle(r.Context(), token, id)
+	var bundle store.VaultBundle
+	var err error
+	if org == "" {
+		bundle, err = p.store.ReadVaultBundle(r.Context(), token, id)
+	} else {
+		bundle, err = p.store.ReadSharedVault(r.Context(), token, org, id)
+	}
 	switch {
 	case errors.Is(err, store.ErrDeviceToken):
 		vaultUnauthorized(w)
 		return
-	case errors.Is(err, store.ErrVaultBundleMissing):
+	case errors.Is(err, store.ErrVaultBundleMissing), errors.Is(err, store.ErrOrganization):
 		http.NotFound(w, r)
 		return
 	case err != nil:
@@ -99,15 +101,11 @@ func (p *Portal) getVaultBundle(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *Portal) putVaultBundle(w http.ResponseWriter, r *http.Request) {
-	token, id := deviceBearer(r), r.PathValue("id")
-	if token == "" {
-		vaultUnauthorized(w)
+	token, ok := deviceRouteToken(w, r)
+	if !ok {
 		return
 	}
-	if !vaultID.MatchString(id) {
-		http.NotFound(w, r)
-		return
-	}
+	id, org := r.PathValue("id"), r.PathValue("org")
 	match, none := r.Header.Values("If-Match"), r.Header.Values("If-None-Match")
 	var expected string
 	switch {
@@ -124,13 +122,14 @@ func (p *Portal) putVaultBundle(w http.ResponseWriter, r *http.Request) {
 	}
 	// Check access before accepting a potentially large body. The write checks
 	// it again in the same transaction that updates the bundle.
-	_, _, err := p.store.DeviceAccount(r.Context(), token)
-	if errors.Is(err, store.ErrDeviceToken) {
-		vaultUnauthorized(w)
-		return
+	var err error
+	if org == "" {
+		_, _, err = p.store.DeviceAccount(r.Context(), token)
+	} else {
+		err = p.store.CanWriteSharedVault(r.Context(), token, org, id, expected == "")
 	}
 	if err != nil {
-		fail(w, err)
+		sharedVaultError(w, err)
 		return
 	}
 	if !p.bundleSlot(w) {
@@ -150,7 +149,12 @@ func (p *Portal) putVaultBundle(w http.ResponseWriter, r *http.Request) {
 	}
 	sum := sha256.Sum256(data)
 	etag := `"` + hex.EncodeToString(sum[:]) + `"`
-	err = p.store.WriteVaultBundle(r.Context(), token, id, expected, store.VaultBundle{ETag: etag, Bytes: data})
+	bundle := store.VaultBundle{ETag: etag, Bytes: data}
+	if org == "" {
+		err = p.store.WriteVaultBundle(r.Context(), token, id, expected, bundle)
+	} else {
+		err = p.store.WriteSharedVault(r.Context(), token, org, id, expected, bundle)
+	}
 	switch {
 	case errors.Is(err, store.ErrDeviceToken):
 		vaultUnauthorized(w)
@@ -159,7 +163,7 @@ func (p *Portal) putVaultBundle(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, store.ErrVaultRevision):
 		jsonResponse(w, http.StatusPreconditionFailed, map[string]string{"error": "vault_revision_changed"})
 	case err != nil:
-		fail(w, err)
+		sharedVaultError(w, err)
 	default:
 		w.Header().Set("ETag", etag)
 		w.WriteHeader(http.StatusNoContent)

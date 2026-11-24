@@ -16,6 +16,7 @@
       {{if .Session}}
         <nav aria-label="Main">
           <a href="/devices" {{if eq .View "devices"}}aria-current="page"{{end}}>Devices</a>
+          <a href="/organizations" {{if or (eq .View "organizations") (eq .View "organization")}}aria-current="page"{{end}}>Organizations</a>
           <a href="/account" {{if eq .View "account"}}aria-current="page"{{end}}>Account</a>
           <form action="/sign-out" method="post">
             {{template "csrf" .}}
@@ -48,6 +49,12 @@
         <p><a href="/devices">Back to devices</a></p>
       {{else if eq .View "remove-device"}}
         {{template "remove-device" .}}
+      {{else if eq .View "organizations"}}
+        {{template "organizations" .}}
+      {{else if eq .View "organization"}}
+        {{template "organization" .}}
+      {{else if eq .View "join-organization"}}
+        {{template "join-organization" .}}
       {{else if eq .View "account"}}
         {{template "account" .}}
       {{end}}

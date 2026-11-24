@@ -1,0 +1,224 @@
+package portal
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rsipka/ReacherCM-Sync/internal/store"
+)
+
+func TestOrganizationsAndSharedVaults(t *testing.T) {
+	db, _ := testStore(t)
+	ctx := t.Context()
+	setup, err := db.IssueGrant(ctx, "setup", "", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := hashPassword(testPassword)
+	if err := db.CreateAccount(ctx, "owner", hash, "setup", setup); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateAccount(ctx, "outsider", hash, "open", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	origin, _ := url.Parse("http://localhost:8080")
+	server := httptest.NewServer(New(db, origin, "invite", 1024))
+	t.Cleanup(server.Close)
+	owner := deviceTestClient(t)
+	member := deviceTestClient(t)
+	outsider := deviceTestClient(t)
+	native := &http.Client{Timeout: 5 * time.Second}
+	form := func(client *http.Client, path string, fields url.Values, status int) (string, string) {
+		t.Helper()
+		res, err := client.Get(server.URL + path)
+		page := checkResponse(t, res, err, http.StatusOK)
+		token := csrfField.FindStringSubmatch(page)
+		if len(token) != 2 {
+			t.Fatal("form missing CSRF token")
+		}
+		fields.Set("csrf", token[1])
+		response, err := client.PostForm(server.URL+path, fields)
+		return checkResponse(t, response, err, status), response.Header.Get("Location")
+	}
+	// Organization action pages share the detail page's CSRF token.
+	action := func(client *http.Client, home, path string, fields url.Values, status int) (string, string) {
+		t.Helper()
+		res, err := client.Get(server.URL + home)
+		page := checkResponse(t, res, err, http.StatusOK)
+		match := csrfField.FindStringSubmatch(page)
+		if len(match) != 2 {
+			t.Fatal("form missing CSRF token")
+		}
+		fields.Set("csrf", match[1])
+		response, err := client.PostForm(server.URL+path, fields)
+		return checkResponse(t, response, err, status), response.Header.Get("Location")
+	}
+	signIn := func(client *http.Client, name string) {
+		t.Helper()
+		form(client, "/sign-in", url.Values{"username": {name}, "password": {testPassword}}, http.StatusSeeOther)
+	}
+	signIn(owner, "owner")
+	signIn(outsider, "outsider")
+	_, path := form(owner, "/organizations", url.Values{"name": {"Example Team"}}, http.StatusSeeOther)
+	org := strings.TrimPrefix(path, "/organizations/")
+	if !vaultID.MatchString(org) {
+		t.Fatalf("invalid organization id: %s", org)
+	}
+	res, err := outsider.Get(server.URL + path)
+	checkResponse(t, res, err, http.StatusNotFound)
+
+	issue := func(username string) string {
+		t.Helper()
+		body, _ := action(owner, path, path+"/invites", url.Values{"username": {username}}, http.StatusOK)
+		parts := strings.SplitN(body, "/organizations/join#", 2)
+		if len(parts) != 2 || len(parts[1]) < 43 || !store.ValidToken(parts[1][:43]) {
+			t.Fatal("invite response missing its one-time token")
+		}
+		return parts[1][:43]
+	}
+	invite := issue("new-member")
+	form(outsider, "/organizations/join", url.Values{"token": {invite}}, http.StatusBadRequest)
+	form(member, "/organizations/join", url.Values{"token": {invite}, "username": {"new-member"}, "password": {testPassword}}, http.StatusSeeOther)
+	signIn(member, "new-member")
+	form(member, "/organizations/join", url.Values{"token": {invite}}, http.StatusBadRequest)
+	action(member, path, path+"/invites", url.Values{"username": {"different"}}, http.StatusForbidden)
+	action(owner, path, path+"/members", url.Values{"username": {"owner"}, "role": {"remove"}}, http.StatusConflict)
+	action(owner, path, path+"/members", url.Values{"username": {"new-member"}, "role": {"admin"}}, http.StatusSeeOther)
+	action(member, path, path+"/members", url.Values{"username": {"owner"}, "role": {"remove"}}, http.StatusConflict)
+
+	fakeDevice := func(username string) store.DeviceTokens {
+		t.Helper()
+		account, _, err := db.Credentials(ctx, username)
+		if err != nil {
+			t.Fatal(err)
+		}
+		const callback = "http://127.0.0.1:35671/oauth/callback"
+		challenge, browser := store.NewToken(), store.NewToken()
+		id, err := db.BeginAuthorization(ctx, store.Authorization{RedirectURI: callback, Challenge: challenge, Label: "Test desktop", Platform: "Linux"}, browser)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, code, err := db.DecideAuthorization(ctx, id, browser, account.ID, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tokens, err := db.ExchangeAuthorization(ctx, code, callback, challenge)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tokens
+	}
+	ownerDevice, memberDevice, outsiderDevice := fakeDevice("owner"), fakeDevice("new-member"), fakeDevice("outsider")
+	const vault = "70000000-0000-4000-8000-000000000041"
+	api := "/api/v1/organizations/" + org + "/vaults"
+	slot := api + "/" + vault
+	bundle := slot + "/bundle"
+	grantPath := slot + "/members/new-member"
+	apiCall := func(method, path, access, body, precondition, date string, status int) (string, string) {
+		t.Helper()
+		req, err := http.NewRequest(method, server.URL+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+access)
+		if precondition != "" {
+			req.Header.Set(precondition, date)
+		}
+		response, err := native.Do(req)
+		message := checkResponse(t, response, err, status)
+		return message, response.Header.Get("ETag")
+	}
+	get := func(path, token string, status int) string {
+		t.Helper()
+		body, _ := apiCall("GET", path, token, "", "", "", status)
+		return body
+	}
+	put := func(path, token, body, match, tag string, status int) string {
+		t.Helper()
+		_, etag := apiCall("PUT", path, token, body, match, tag, status)
+		return etag
+	}
+	put(bundle, outsiderDevice.Access, "outsider", "If-None-Match", "*", http.StatusNotFound)
+	etag := put(bundle, ownerDevice.Access, "opaque encrypted bundle", "If-None-Match", "*", http.StatusNoContent)
+	put(bundle, ownerDevice.Access, "duplicate", "If-None-Match", "*", http.StatusPreconditionFailed)
+	put(bundle, memberDevice.Access, "takeover", "If-None-Match", "*", http.StatusNotFound)
+	if got := get(api, memberDevice.Access, http.StatusOK); strings.TrimSpace(got) != "[]" {
+		t.Fatal("organization admin gained automatic vault access")
+	}
+	get(bundle, memberDevice.Access, http.StatusNotFound)
+	get(api, outsiderDevice.Access, http.StatusNotFound)
+
+	// The server routes an opaque per-recipient envelope. It never returns
+	// it to other accounts, including the owner who created it.
+	wrapped := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0xfb}, 86))
+	grant := func(role string) string {
+		return `{"role":` + strconv.Quote(role) + `,"wrapped_key":` + strconv.Quote(wrapped) + `}`
+	}
+	put(grantPath, ownerDevice.Access, `{"role":"viewer","wrapped_key":"plain"}`, "", "", http.StatusBadRequest)
+	put(grantPath, ownerDevice.Access, grant("viewer"), "", "", http.StatusNoContent)
+	var shares []store.SharedVault
+	if err := json.Unmarshal([]byte(get(api, memberDevice.Access, http.StatusOK)), &shares); err != nil ||
+		len(shares) != 1 || shares[0].Role != "viewer" || shares[0].WrappedKey == nil || *shares[0].WrappedKey != wrapped {
+		t.Fatal("recipient did not receive the correct wrapped key and role")
+	}
+	if got := get(slot+"/members", ownerDevice.Access, http.StatusOK); !strings.Contains(got, `"username":"new-member","role":"viewer"`) || strings.Contains(got, wrapped) {
+		t.Fatal("owner did not receive the grant list without key envelopes")
+	}
+	get(slot+"/members", memberDevice.Access, http.StatusForbidden)
+	if strings.Contains(get(api, ownerDevice.Access, http.StatusOK), wrapped) {
+		t.Fatal("owner sees a different account's key envelope")
+	}
+	if get(bundle, memberDevice.Access, http.StatusOK) != "opaque encrypted bundle" {
+		t.Fatal("shared bundle was not preserved")
+	}
+	put(bundle, memberDevice.Access, "viewer changes", "If-Match", etag, http.StatusForbidden)
+	put(grantPath, memberDevice.Access, grant("editor"), "", "", http.StatusForbidden)
+	put(grantPath, ownerDevice.Access, grant("editor"), "", "", http.StatusNoContent)
+	newTag := put(bundle, memberDevice.Access, "editor changes", "If-Match", etag, http.StatusNoContent)
+	put(bundle, ownerDevice.Access, "stale", "If-Match", etag, http.StatusPreconditionFailed)
+	action(owner, path, path+"/members", url.Values{"username": {"new-member"}, "role": {"remove"}}, http.StatusSeeOther)
+	get(bundle, memberDevice.Access, http.StatusNotFound)
+	put(bundle, memberDevice.Access, "revoked change", "If-Match", newTag, http.StatusNotFound)
+	if get(bundle, ownerDevice.Access, http.StatusOK) != "editor changes" {
+		t.Fatal("removal damaged the remaining vault")
+	}
+
+	existingToken := issue("outsider")
+	form(outsider, "/organizations/join", url.Values{"token": {existingToken}}, http.StatusSeeOther)
+	get(bundle, outsiderDevice.Access, http.StatusNotFound)
+	put(slot+"/members/outsider", ownerDevice.Access, grant("owner"), "", "", http.StatusNoContent)
+	get(bundle, ownerDevice.Access, http.StatusNotFound)
+	if !strings.Contains(get(api, outsiderDevice.Access, http.StatusOK), wrapped) {
+		t.Fatal("new owner did not receive wrapped key")
+	}
+	action(owner, path, path+"/members", url.Values{"username": {"outsider"}, "role": {"remove"}}, http.StatusConflict)
+
+	// Organization removal is scoped. The original account can still use
+	// other organizations and its personal sync identity.
+	response, err := native.Get(server.URL + "/healthz")
+	checkResponse(t, response, err, http.StatusNoContent)
+	request, err := http.NewRequest("GET", server.URL+"/api/v1/me", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+memberDevice.Access)
+	response, err = native.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil || response.StatusCode != 200 || !bytes.Contains(body, []byte("new-member")) {
+		t.Fatal("organization removal removed the account itself")
+	}
+}

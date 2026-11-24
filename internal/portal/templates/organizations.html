@@ -1,0 +1,76 @@
+{{define "organizations"}}
+  {{if .Organizations}}
+    <ul class="device-list">
+      {{range .Organizations}}
+        <li><a href="/organizations/{{.ID}}">{{.Name}}</a> <span class="muted">· {{.Role}}</span></li>
+      {{end}}
+    </ul>
+  {{else}}
+    <p class="muted">You have no organizations yet.</p>
+  {{end}}
+  <form class="fields account-form" action="/organizations" method="post">
+    {{template "csrf" .}}
+    <div><label for="organization-name">Organization name</label><input id="organization-name" name="name" maxlength="64" required></div>
+    <button class="button primary" type="submit">Create organization</button>
+  </form>
+{{end}}
+
+{{define "organization"}}
+  <p><a href="/organizations">All organizations</a></p>
+  <h2>Members</h2>
+  <ul class="device-list">
+    {{range .OrgMembers}}
+      <li>
+        <strong>{{.Username}}</strong> <span class="muted">· {{.Role}}</span>
+        {{if and (ne .Role "owner") (or (eq $.Organization.Role "owner") (and (eq $.Organization.Role "admin") (eq .Role "member")))}}
+          <form class="actions" action="/organizations/{{$.Organization.ID}}/members" method="post">
+            {{template "csrf" $}}
+            <input type="hidden" name="username" value="{{.Username}}">
+            {{if eq $.Organization.Role "owner"}}
+              {{if eq .Role "admin"}}
+                <button class="button secondary" name="role" value="member" type="submit">Make member</button>
+              {{else}}
+                <button class="button secondary" name="role" value="admin" type="submit">Make admin</button>
+              {{end}}
+            {{end}}
+            <button class="button secondary" name="role" value="remove" type="submit">Remove access</button>
+          </form>
+        {{end}}
+      </li>
+    {{end}}
+  </ul>
+  {{if ne .Organization.Role "member"}}
+    <h2>Invite a member</h2>
+    <p class="muted">Generate a one-time link for the username you want to invite.</p>
+    <form class="fields account-form" action="/organizations/{{.Organization.ID}}/invites" method="post">
+      {{template "csrf" .}}
+      <div><label for="invite-username">Recipient username</label><input id="invite-username" name="username" maxlength="32" required></div>
+      <button class="button primary" type="submit">Generate invitation</button>
+    </form>
+    {{if .InviteURL}}
+      <p class="notice success" role="status">Invitation created. Share it privately. It expires in 24 hours.</p>
+      <p><label for="invitation-link">Invitation link</label><input id="invitation-link" type="url" value="{{.InviteURL}}" readonly></p>
+    {{end}}
+  {{end}}
+{{end}}
+
+{{define "join-organization"}}
+  {{if .Session}}
+    <p>Accept the invitation as <strong>{{.Session}}</strong>.</p>
+  {{else}}
+    <p>Create an account with the invited username. If you already have that account, <a href="/sign-in">sign in</a> and reopen the invitation.</p>
+  {{end}}
+  <form class="fields account-form" action="/organizations/join" method="post">
+    {{template "csrf" .}}
+    <div>
+      <label for="token">Invitation token</label>
+      <input id="token" name="token" type="password" autocomplete="off" required maxlength="43">
+      <p class="hint" id="token-ready" hidden>Token loaded from your link.</p>
+    </div>
+    {{if not .Session}}
+      <div>{{template "username" .}}</div>
+      <div>{{template "new-password" .}}</div>
+    {{end}}
+    <button class="button primary" type="submit">Join organization</button>
+  </form>
+{{end}}
