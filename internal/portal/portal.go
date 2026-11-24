@@ -44,6 +44,11 @@ type page struct {
 	Organizations     []store.Organization
 	Organization      store.Organization
 	OrgMembers        []store.OrganizationMember
+	AuditEvents       []store.OrganizationAuditEvent
+	AuditNext         int64
+	Pair              store.DevicePairing
+	PairCode          string
+	PairQR            template.URL
 	InviteURL         string
 	Title             string
 	View              string
@@ -96,6 +101,10 @@ func New(s *store.Store, publicURL *url.URL, registration string, vaultMaxBytes 
 	mux.HandleFunc("POST /reset-password", p.resetPassword)
 	mux.HandleFunc("GET /devices", p.signedIn(p.devices))
 	mux.HandleFunc("GET /devices/add", p.signedIn(p.addDevice))
+	mux.HandleFunc("POST /devices/add/pair", p.signedIn(p.beginPairing))
+	mux.HandleFunc("GET /devices/add/pair/{id}", p.signedIn(p.viewPairing))
+	mux.HandleFunc("POST /devices/add/pair/{id}", p.signedIn(p.decidePairing))
+	mux.HandleFunc("POST /api/v1/device-pairing/{step}", p.mobilePairing)
 	mux.HandleFunc("GET /devices/{id}/remove", p.signedIn(p.confirmRemove))
 	mux.HandleFunc("POST /devices/{id}/rename", p.signedIn(p.renameDevice))
 	mux.HandleFunc("POST /devices/{id}/remove", p.signedIn(p.removeDevice))
@@ -112,6 +121,7 @@ func New(s *store.Store, publicURL *url.URL, registration string, vaultMaxBytes 
 	mux.HandleFunc("GET /organizations", p.signedIn(p.organizations))
 	mux.HandleFunc("POST /organizations", p.signedIn(p.createOrganization))
 	mux.HandleFunc("GET /organizations/{org}", p.signedIn(p.viewOrganization))
+	mux.HandleFunc("GET /organizations/{org}/audit", p.signedIn(p.organizationAudit))
 	mux.HandleFunc("POST /organizations/{org}/invites", p.signedIn(p.issueOrganizationInvite))
 	mux.HandleFunc("POST /organizations/{org}/members", p.signedIn(p.changeOrganizationMember))
 	mux.HandleFunc("GET /organizations/join", p.joinOrganizationPage)

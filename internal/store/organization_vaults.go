@@ -152,7 +152,10 @@ func (s *Store) ChangeSharedVaultGrant(ctx context.Context, token, org, vault, u
 			}
 			_, err = tx.Exec(ctx, `DELETE FROM organization_vault_grants
 				WHERE organization_id=$1 AND vault_id=$2 AND account_id=$3`, org, vault, recipient)
-			return err
+			if err != nil {
+				return err
+			}
+			return recordOrganizationEvent(ctx, tx, org, account.ID, "Vault ownership transferred", username, vault, "owner")
 		}
 		result, err := tx.Exec(ctx, `UPDATE organization_vaults SET acl_version=acl_version+1
 			WHERE organization_id=$1 AND vault_id=$2 AND key_epoch=$3`, org, vault, epoch)
@@ -166,7 +169,10 @@ func (s *Store) ChangeSharedVaultGrant(ctx context.Context, token, org, vault, u
 			VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(organization_id,vault_id,account_id)
 			DO UPDATE SET role=excluded.role,wrapped_key=excluded.wrapped_key,recipient_proof=excluded.recipient_proof`,
 			org, vault, recipient, role, wrappedKey, proof)
-		return err
+		if err != nil {
+			return err
+		}
+		return recordOrganizationEvent(ctx, tx, org, account.ID, "Vault access saved", username, vault, role)
 	})
 }
 
@@ -250,7 +256,10 @@ func (s *Store) WriteSharedVault(ctx context.Context, token, org, vault, expecte
 			}
 			_, err := tx.Exec(ctx, `INSERT INTO organization_vaults(organization_id,vault_id,owner_account_id,etag,bundle)
 				VALUES($1,$2,$3,$4,$5)`, org, vault, account.ID, bundle.ETag, bundle.Bytes)
-			return err
+			if err != nil {
+				return err
+			}
+			return recordOrganizationEvent(ctx, tx, org, account.ID, "Vault created", "", vault, "")
 		}
 		result, err := tx.Exec(ctx, `UPDATE organization_vaults SET etag=$4,bundle=$5 WHERE organization_id=$1 AND vault_id=$2
 			AND etag IS NOT DISTINCT FROM NULLIF($3,'') AND key_epoch=$6`, org, vault, expected, bundle.ETag, bundle.Bytes, epoch)

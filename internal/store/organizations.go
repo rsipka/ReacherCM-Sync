@@ -30,8 +30,10 @@ func (s *Store) CreateOrganization(ctx context.Context, accountID int64, name st
 		if err := tx.QueryRow(ctx, `INSERT INTO organizations (name) VALUES ($1) RETURNING id::text`, name).Scan(&org.ID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO organization_members(organization_id,account_id,role) VALUES($1,$2,'owner')`, org.ID, accountID)
-		return err
+		if _, err := tx.Exec(ctx, `INSERT INTO organization_members(organization_id,account_id,role) VALUES($1,$2,'owner')`, org.ID, accountID); err != nil {
+			return err
+		}
+		return recordOrganizationEvent(ctx, tx, org.ID, accountID, "Organization created", "", "", "")
 	})
 	return org, err
 }
@@ -104,7 +106,10 @@ func (s *Store) IssueOrganizationInvite(ctx context.Context, org string, actorID
 			VALUES($1,$2,$3,now()+interval '24 hours')
 			ON CONFLICT(organization_id,username) DO UPDATE SET token_digest=excluded.token_digest,expires_at=excluded.expires_at`,
 			digest(token), org, username)
-		return err
+		if err != nil {
+			return err
+		}
+		return recordOrganizationEvent(ctx, tx, org, actorID, "Invitation issued", username, "", "")
 	})
 	return token, err
 }
@@ -146,9 +151,12 @@ func (s *Store) RedeemOrganizationInvite(ctx context.Context, token, username, p
 				return err
 			}
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO organization_members(organization_id,account_id,role)
+		result, err := tx.Exec(ctx, `INSERT INTO organization_members(organization_id,account_id,role)
 			VALUES($1,$2,'member') ON CONFLICT DO NOTHING`, org, account)
-		return err
+		if err != nil || result.RowsAffected() == 0 {
+			return err
+		}
+		return recordOrganizationEvent(ctx, tx, org, account, "Member joined", "", "", "member")
 	})
 	return org, err
 }
@@ -182,8 +190,13 @@ func (s *Store) ChangeOrganizationMember(ctx context.Context, org string, actorI
 			if actor != "owner" {
 				return ErrOrganizationRole
 			}
-			_, err = tx.Exec(ctx, `UPDATE organization_members SET role=$3 WHERE organization_id=$1 AND account_id=$2`, org, id, role)
-			return err
+			if current == role {
+				return nil
+			}
+			if _, err := tx.Exec(ctx, `UPDATE organization_members SET role=$3 WHERE organization_id=$1 AND account_id=$2`, org, id, role); err != nil {
+				return err
+			}
+			return recordOrganizationEvent(ctx, tx, org, actorID, "Member role changed", username, "", role)
 		}
 		if current == "admin" && actor != "owner" {
 			return ErrOrganizationRole
@@ -206,7 +219,9 @@ func (s *Store) ChangeOrganizationMember(ctx context.Context, org string, actorI
 		if _, err := tx.Exec(ctx, `DELETE FROM organization_invites WHERE organization_id=$1 AND username=$2`, org, username); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `DELETE FROM organization_members WHERE organization_id=$1 AND account_id=$2`, org, id)
-		return err
+		if _, err := tx.Exec(ctx, `DELETE FROM organization_members WHERE organization_id=$1 AND account_id=$2`, org, id); err != nil {
+			return err
+		}
+		return recordOrganizationEvent(ctx, tx, org, actorID, "Member removed", username, "", "")
 	})
 }

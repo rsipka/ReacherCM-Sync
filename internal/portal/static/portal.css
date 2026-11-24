@@ -100,3 +100,10 @@ code { overflow-wrap: anywhere; }
 .rename-form { margin-top: 0.65rem; max-width: 25rem; }
 .rename-form button { margin-top: 0.5rem; }
 summary { cursor: pointer; color: var(--accent); width: fit-content; }
+
+.pair-qr {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-block: 1rem;
+}

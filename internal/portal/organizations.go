@@ -3,6 +3,7 @@ package portal
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
@@ -190,4 +191,28 @@ func organizationPageError(w http.ResponseWriter, r *http.Request, err error) {
 	default:
 		fail(w, err)
 	}
+}
+
+func (p *Portal) organizationAudit(w http.ResponseWriter, r *http.Request, account store.Account) {
+	org := r.PathValue("org")
+	if !vaultID.MatchString(org) {
+		http.NotFound(w, r)
+		return
+	}
+	var before int64
+	if cursor := r.URL.Query().Get("before"); cursor != "" {
+		var err error
+		before, err = strconv.ParseInt(cursor, 10, 64)
+		if err != nil || before <= 0 {
+			http.Error(w, "Invalid audit page cursor.", http.StatusBadRequest)
+			return
+		}
+	}
+	name, events, next, err := p.store.OrganizationAudit(r.Context(), org, account.ID, before)
+	if err != nil {
+		organizationPageError(w, r, err)
+		return
+	}
+	p.render(w, r, http.StatusOK, page{Title: name + " audit log", View: "organization-audit",
+		Session: account.Username, Organization: store.Organization{ID: org}, AuditEvents: events, AuditNext: next})
 }
