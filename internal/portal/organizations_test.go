@@ -25,10 +25,10 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash := hashPassword(testPassword)
-	if err := db.CreateAccount(ctx, "owner", hash, "setup", setup); err != nil {
+	if err := db.CreateAccount(ctx, "owner", "", hash, "setup", setup); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.CreateAccount(ctx, "outsider", hash, "open", ""); err != nil {
+	if err := db.CreateAccount(ctx, "outsider", "", hash, "open", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -89,8 +89,18 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 	}
 	invite := issue("new-member")
 	form(outsider, "/organizations/join", url.Values{"token": {invite}}, http.StatusBadRequest)
-	form(member, "/organizations/join", url.Values{"token": {invite}, "username": {"new-member"}, "password": {testPassword}}, http.StatusSeeOther)
+	form(member, "/organizations/join", url.Values{
+		"token": {invite}, "username": {"new-member"}, "email": {"member@example.com"}, "password": {testPassword},
+	}, http.StatusSeeOther)
 	signIn(member, "new-member")
+	res, err = member.Get(server.URL + "/account")
+	if body := checkResponse(t, res, err, http.StatusOK); !strings.Contains(body, `value="member@example.com"`) {
+		t.Fatal("email supplied during organization registration was not saved")
+	}
+	res, err = owner.Get(server.URL + path)
+	if body := checkResponse(t, res, err, http.StatusOK); strings.Contains(body, "member@example.com") {
+		t.Fatal("organization members' email addresses must stay private")
+	}
 	form(member, "/organizations/join", url.Values{"token": {invite}}, http.StatusBadRequest)
 	action(member, path, path+"/invites", url.Values{"username": {"different"}}, http.StatusForbidden)
 	res, err = member.Get(server.URL + path + "/audit")

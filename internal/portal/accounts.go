@@ -3,6 +3,7 @@ package portal
 import (
 	"errors"
 	"net/http"
+	"net/mail"
 	"strings"
 	"time"
 
@@ -141,6 +142,7 @@ func (p *Portal) createAccount(mode string) http.HandlerFunc {
 		}
 		data.Request = requestID(r.PostForm.Get("request"))
 		data.Username = Username(r.PostForm.Get("username"))
+		data.Email = strings.TrimSpace(r.PostForm.Get("email"))
 		password := r.PostForm.Get("password")
 		token := r.PostForm.Get("token")
 		purpose := p.registration
@@ -150,6 +152,8 @@ func (p *Portal) createAccount(mode string) http.HandlerFunc {
 		switch {
 		case !usernamePattern.MatchString(data.Username):
 			data.Error = "Use 3 to 32 letters, numbers, dots, underscores, or hyphens. Start with a letter or number."
+		case !validOptionalEmail(data.Email):
+			data.Error = invalidEmailMessage
 		case data.TokenRequired && !store.ValidToken(token):
 			data.Error = "The token is invalid. Enter the token from your server operator."
 		default:
@@ -163,7 +167,7 @@ func (p *Portal) createAccount(mode string) http.HandlerFunc {
 			return
 		}
 		defer func() { <-p.passwordSlots }()
-		err := p.store.CreateAccount(r.Context(), data.Username, hashPassword(password), purpose, token)
+		err := p.store.CreateAccount(r.Context(), data.Username, data.Email, hashPassword(password), purpose, token)
 		switch {
 		case err == nil:
 			redirect(w, r, withApproval("/sign-in?from=new", data.Request))
@@ -218,14 +222,50 @@ func (p *Portal) resetPassword(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *Portal) account(w http.ResponseWriter, r *http.Request, account store.Account) {
-	p.render(w, r, http.StatusOK, page{Title: "Account", View: "account", Session: account.Username})
+	data := page{Title: "Account", View: "account", Session: account.Username, Email: account.Email}
+	if r.URL.Query().Get("saved") == "email" {
+		data.Message = "Email address updated."
+	}
+	p.render(w, r, http.StatusOK, data)
+}
+
+const invalidEmailMessage = "Enter a valid email address or leave it blank."
+
+func validOptionalEmail(value string) bool {
+	if value == "" {
+		return true
+	}
+	if len(value) > 254 || strings.ContainsAny(value, "\r\n") {
+		return false
+	}
+	address, err := mail.ParseAddress(value)
+	return err == nil && address.Name == "" && address.Address == value
+}
+
+func (p *Portal) changeEmail(w http.ResponseWriter, r *http.Request, account store.Account) {
+	if !p.parseForm(w, r) {
+		return
+	}
+	email := strings.TrimSpace(r.PostForm.Get("email"))
+	if !validOptionalEmail(email) {
+		p.render(w, r, http.StatusBadRequest, page{
+			Title: "Account", View: "account", Session: account.Username, Email: email,
+			Error: invalidEmailMessage,
+		})
+		return
+	}
+	if err := p.store.UpdateAccountEmail(r.Context(), account.ID, email); err != nil {
+		fail(w, err)
+		return
+	}
+	redirect(w, r, "/account?saved=email")
 }
 
 func (p *Portal) changePassword(w http.ResponseWriter, r *http.Request, account store.Account) {
 	if !p.parseForm(w, r) {
 		return
 	}
-	data := page{Title: "Account", View: "account", Session: account.Username}
+	data := page{Title: "Account", View: "account", Session: account.Username, Email: account.Email}
 	current := r.PostForm.Get("current_password")
 	password := r.PostForm.Get("password")
 	data.Error = passwordError(password)

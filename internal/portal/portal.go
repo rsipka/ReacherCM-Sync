@@ -57,6 +57,7 @@ type page struct {
 	View              string
 	CSRF              string
 	Username          string
+	Email             string
 	Error             string
 	Message           string
 	Host              string
@@ -122,6 +123,7 @@ func New(s *store.Store, publicURL *url.URL, registration string, vaultMaxBytes 
 	mux.HandleFunc("PATCH /api/v1/devices/{id}", p.browserAPI(p.changeDeviceAPI))
 	mux.HandleFunc("DELETE /api/v1/devices/{id}", p.browserAPI(p.changeDeviceAPI))
 	mux.HandleFunc("GET /account", p.signedIn(p.account))
+	mux.HandleFunc("POST /account/email", p.signedIn(p.changeEmail))
 	mux.HandleFunc("POST /account/password", p.signedIn(p.changePassword))
 	mux.HandleFunc("GET /api/v1/me", p.me)
 	mux.HandleFunc("GET /organizations", p.signedIn(p.organizations))

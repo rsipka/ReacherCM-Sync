@@ -88,10 +88,10 @@ func (p *Portal) issueOrganizationInvite(w http.ResponseWriter, r *http.Request,
 }
 
 func (p *Portal) joinOrganizationPage(w http.ResponseWriter, r *http.Request) {
-	p.renderOrganizationJoin(w, r, 200, "", "")
+	p.renderOrganizationJoin(w, r, http.StatusOK, "", "", "")
 }
 
-func (p *Portal) renderOrganizationJoin(w http.ResponseWriter, r *http.Request, status int, message, username string) {
+func (p *Portal) renderOrganizationJoin(w http.ResponseWriter, r *http.Request, status int, message, username, email string) {
 	account, err := p.currentAccount(r)
 	if err != nil && !errors.Is(err, store.ErrAccount) {
 		fail(w, err)
@@ -99,7 +99,7 @@ func (p *Portal) renderOrganizationJoin(w http.ResponseWriter, r *http.Request, 
 	}
 	p.render(w, r, status, page{
 		Title: "Join an organization", View: "join-organization", Session: account.Username,
-		TokenRequired: true, Error: message, Username: username,
+		TokenRequired: true, Error: message, Username: username, Email: email,
 	})
 }
 
@@ -115,19 +115,24 @@ func (p *Portal) joinOrganization(w http.ResponseWriter, r *http.Request) {
 	username := account.Username
 	token := r.PostForm.Get("token")
 	if !store.ValidToken(token) {
-		p.renderOrganizationJoin(w, r, http.StatusBadRequest, "Enter an organization invitation token.", "")
+		p.renderOrganizationJoin(w, r, http.StatusBadRequest, "Enter an organization invitation token.", "", "")
 		return
 	}
-	var passwordHash string
+	var email, passwordHash string
 	if account.ID == 0 {
 		username = Username(r.PostForm.Get("username"))
+		email = strings.TrimSpace(r.PostForm.Get("email"))
 		password := r.PostForm.Get("password")
 		if !usernamePattern.MatchString(username) {
-			p.renderOrganizationJoin(w, r, http.StatusBadRequest, "Use the username named in the invitation.", "")
+			p.renderOrganizationJoin(w, r, http.StatusBadRequest, "Use the username named in the invitation.", "", email)
+			return
+		}
+		if !validOptionalEmail(email) {
+			p.renderOrganizationJoin(w, r, http.StatusBadRequest, invalidEmailMessage, username, email)
 			return
 		}
 		if message := passwordError(password); message != "" {
-			p.renderOrganizationJoin(w, r, http.StatusBadRequest, message, username)
+			p.renderOrganizationJoin(w, r, http.StatusBadRequest, message, username, email)
 			return
 		}
 		if !p.allowPasswordWork(w, r, username) {
@@ -139,12 +144,12 @@ func (p *Portal) joinOrganization(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Too many requests. Try again shortly.", http.StatusTooManyRequests)
 		return
 	}
-	id, err := p.store.RedeemOrganizationInvite(r.Context(), token, username, passwordHash, account.ID)
+	id, err := p.store.RedeemOrganizationInvite(r.Context(), token, username, email, passwordHash, account.ID)
 	switch {
 	case errors.Is(err, store.ErrGrant):
-		p.renderOrganizationJoin(w, r, http.StatusBadRequest, "The invitation is invalid, expired, already used, or for another account.", username)
+		p.renderOrganizationJoin(w, r, http.StatusBadRequest, "The invitation is invalid, expired, already used, or for another account.", username, email)
 	case errors.Is(err, store.ErrUsername):
-		p.renderOrganizationJoin(w, r, http.StatusConflict, "Sign in with the invited account and open the invitation again.", username)
+		p.renderOrganizationJoin(w, r, http.StatusConflict, "Sign in with the invited account and open the invitation again.", username, email)
 	case err != nil:
 		fail(w, err)
 	case account.ID == 0:

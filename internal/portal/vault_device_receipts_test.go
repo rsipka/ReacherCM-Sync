@@ -19,10 +19,10 @@ func TestVaultDeviceReceipts(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash := hashPassword(testPassword)
-	if err := db.CreateAccount(ctx, "owner", hash, "setup", setup); err != nil {
+	if err := db.CreateAccount(ctx, "owner", "", hash, "setup", setup); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.CreateAccount(ctx, "other", hash, "open", ""); err != nil {
+	if err := db.CreateAccount(ctx, "other", "", hash, "open", ""); err != nil {
 		t.Fatal(err)
 	}
 	owner, _, err := db.Credentials(ctx, "owner")

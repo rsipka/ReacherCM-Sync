@@ -70,6 +70,7 @@
     </div>
     {{if not .Session}}
       <div>{{template "username" .}}</div>
+      <div>{{template "email" .}}</div>
       <div>{{template "new-password" .}}</div>
     {{end}}
     <button class="button primary" type="submit">Join organization</button>
