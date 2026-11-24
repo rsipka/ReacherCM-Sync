@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
@@ -153,7 +154,15 @@ func (p *Portal) putVaultBundle(w http.ResponseWriter, r *http.Request) {
 	if org == "" {
 		err = p.store.WriteVaultBundle(r.Context(), token, id, expected, bundle)
 	} else {
-		err = p.store.WriteSharedVault(r.Context(), token, org, id, expected, bundle)
+		var epoch int64
+		if value := r.Header.Get("X-Reacher-Vault-Key-Epoch"); value != "" {
+			epoch, err = strconv.ParseInt(value, 10, 64)
+			if err != nil || epoch < 0 {
+				jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_vault_key_epoch"})
+				return
+			}
+		}
+		err = p.store.WriteSharedVault(r.Context(), token, org, id, expected, bundle, epoch)
 	}
 	switch {
 	case errors.Is(err, store.ErrDeviceToken):

@@ -3,6 +3,7 @@ package portal
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -186,21 +187,90 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 	put(grantPath, ownerDevice.Access, grant("editor"), "", "", http.StatusNoContent)
 	newTag := put(bundle, memberDevice.Access, "editor changes", "If-Match", etag, http.StatusNoContent)
 	put(bundle, ownerDevice.Access, "stale", "If-Match", etag, http.StatusPreconditionFailed)
-	action(owner, path, path+"/members", url.Values{"username": {"new-member"}, "role": {"remove"}}, http.StatusSeeOther)
-	get(bundle, memberDevice.Access, http.StatusNotFound)
-	put(bundle, memberDevice.Access, "revoked change", "If-Match", newTag, http.StatusNotFound)
-	if get(bundle, ownerDevice.Access, http.StatusOK) != "editor changes" {
-		t.Fatal("removal damaged the remaining vault")
+	rotationPath := slot + "/rotation"
+	proof := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{8}, 64))
+	replacement := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 86))
+	state := func(token string) store.VaultRotationState {
+		t.Helper()
+		var state store.VaultRotationState
+		if err := json.Unmarshal([]byte(get(rotationPath, token, http.StatusOK)), &state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	payload := func(rotation store.VaultRotation, bundle string) string {
+		t.Helper()
+		metadata, err := json.Marshal(rotation)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(binary.BigEndian.AppendUint32(nil, uint32(len(metadata)))) + string(metadata) + bundle
 	}
 
+	// Retain a second user through the first rotation.
 	existingToken := issue("outsider")
 	form(outsider, "/organizations/join", url.Values{"token": {existingToken}}, http.StatusSeeOther)
 	get(bundle, outsiderDevice.Access, http.StatusNotFound)
-	put(slot+"/members/outsider", ownerDevice.Access, grant("owner"), "", "", http.StatusNoContent)
+	put(slot+"/members/outsider", ownerDevice.Access, grant("viewer"), "", "", http.StatusNoContent)
+	get(rotationPath, memberDevice.Access, http.StatusForbidden)
+	apiCall("DELETE", grantPath, ownerDevice.Access, "", "", "", http.StatusConflict)
+
+	current := state(ownerDevice.Access)
+	revoke := store.VaultRotation{
+		KeyEpoch: current.KeyEpoch, ACLVersion: current.ACLVersion,
+		Revoke: "new-member", OwnerKey: replacement,
+	}
+	put(rotationPath, ownerDevice.Access, payload(revoke, "rotated bundle"), "If-Match", etag, http.StatusPreconditionFailed)
+	put(rotationPath, ownerDevice.Access, payload(revoke, "rotated bundle"), "If-Match", newTag, http.StatusConflict)
+	get(bundle, memberDevice.Access, http.StatusOK)
+	revoke.Grants = map[string]store.RotatedVaultGrant{"outsider": {WrappedKey: replacement, RecipientProof: proof}}
+	put(rotationPath, memberDevice.Access, payload(revoke, "rotated bundle"), "If-Match", newTag, http.StatusForbidden)
+	rotatedTag := put(rotationPath, ownerDevice.Access, payload(revoke, "rotated bundle"), "If-Match", newTag, http.StatusNoContent)
+	get(bundle, memberDevice.Access, http.StatusNotFound)
+	put(bundle, memberDevice.Access, "revoked change", "If-Match", rotatedTag, http.StatusNotFound)
+	put(bundle, ownerDevice.Access, "old key write", "If-Match", rotatedTag, http.StatusPreconditionFailed)
+	if got := get(bundle, outsiderDevice.Access, http.StatusOK); got != "rotated bundle" {
+		t.Fatal("retained member did not receive the new bundle")
+	}
+	if err := json.Unmarshal([]byte(get(api, outsiderDevice.Access, http.StatusOK)), &shares); err != nil ||
+		len(shares) != 1 || shares[0].KeyEpoch != 1 || shares[0].WrappedKey == nil || *shares[0].WrappedKey != replacement {
+		t.Fatal("retained member did not receive the replacement vault key")
+	}
+
+	// A web-portal membership removal revokes immediately and halts uploads
+	// until the owner rotates. Old clients cannot bypass either protection.
+	put(grantPath, ownerDevice.Access, `{"role":"viewer","key_epoch":1,"wrapped_key":`+strconv.Quote(replacement)+`}`, "", "", http.StatusNoContent)
+	stale := state(ownerDevice.Access)
+	action(owner, path, path+"/members", url.Values{"username": {"new-member"}, "role": {"remove"}}, http.StatusSeeOther)
+	get(bundle, memberDevice.Access, http.StatusNotFound)
+	put(bundle, ownerDevice.Access, "queued edit", "If-Match", rotatedTag, http.StatusConflict)
+	next := state(ownerDevice.Access)
+	if !next.RotationRequired {
+		t.Fatal("affected vault is not awaiting rotation")
+	}
+	finish := store.VaultRotation{
+		KeyEpoch: next.KeyEpoch, ACLVersion: stale.ACLVersion, Complete: true, OwnerKey: wrapped, Grants: revoke.Grants,
+	}
+	put(rotationPath, ownerDevice.Access, payload(finish, "second rotated bundle"), "If-Match", rotatedTag, http.StatusConflict)
+	finish.ACLVersion = next.ACLVersion
+	put(rotationPath, ownerDevice.Access, payload(finish, "second rotated bundle"), "If-Match", rotatedTag, http.StatusNoContent)
+	next = state(ownerDevice.Access)
+	if next.RotationRequired {
+		t.Fatal("uploads remained paused after completing rotation")
+	}
+
+	put(slot+"/members/outsider", ownerDevice.Access, `{"role":"owner","key_epoch":2,"wrapped_key":`+strconv.Quote(replacement)+`}`,
+		"", "", http.StatusNoContent)
 	get(bundle, ownerDevice.Access, http.StatusNotFound)
-	if !strings.Contains(get(api, outsiderDevice.Access, http.StatusOK), wrapped) {
+	get(rotationPath, ownerDevice.Access, http.StatusNotFound)
+	if !strings.Contains(get(api, outsiderDevice.Access, http.StatusOK), replacement) {
 		t.Fatal("new owner did not receive wrapped key")
 	}
+	next = state(outsiderDevice.Access)
+	put(bundle, outsiderDevice.Access, "new owner queued edit", "If-Match", next.Revision, http.StatusConflict)
+	transfer := store.VaultRotation{KeyEpoch: next.KeyEpoch, ACLVersion: next.ACLVersion, Complete: true, OwnerKey: wrapped}
+	put(rotationPath, outsiderDevice.Access, payload(transfer, "transfer bundle"), "If-Match", next.Revision, http.StatusNoContent)
+
 	action(owner, path, path+"/members", url.Values{"username": {"outsider"}, "role": {"remove"}}, http.StatusConflict)
 
 	// Organization removal is scoped. The original account can still use

@@ -119,6 +119,8 @@ func New(s *store.Store, publicURL *url.URL, registration string, vaultMaxBytes 
 	mux.HandleFunc("GET /api/v1/organizations", p.listDeviceOrganizations)
 	mux.HandleFunc("GET /api/v1/organizations/{org}/vaults", p.listSharedVaults)
 	mux.HandleFunc("GET /api/v1/organizations/{org}/vaults/{id}/members", p.listSharedVaultGrants)
+	mux.HandleFunc("GET /api/v1/organizations/{org}/vaults/{id}/rotation", p.getVaultRotation)
+	mux.HandleFunc("PUT /api/v1/organizations/{org}/vaults/{id}/rotation", p.putVaultRotation)
 	mux.HandleFunc("GET /api/v1/organizations/{org}/vaults/{id}/bundle", p.getVaultBundle)
 	mux.HandleFunc("PUT /api/v1/organizations/{org}/vaults/{id}/bundle", p.putVaultBundle)
 	mux.HandleFunc("PUT /api/v1/organizations/{org}/vaults/{id}/members/{username}", p.sharedVaultGrant)

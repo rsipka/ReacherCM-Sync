@@ -40,6 +40,9 @@ var vaultBundlesMigration string
 //go:embed migrations/005_organizations.sql
 var organizationsMigration string
 
+//go:embed migrations/006_vault_key_rotation.sql
+var vaultKeyRotationMigration string
+
 type Account struct {
 	ID       int64
 	Username string
@@ -73,7 +76,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)`); err != nil {
 			return err
 		}
-		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration} {
+		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration} {
 			version := index + 1
 			var applied bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied); err != nil {

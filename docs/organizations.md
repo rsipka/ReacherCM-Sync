@@ -7,7 +7,8 @@ One Reacher CM Sync instance can host multiple accounts and organizations. A use
 1. In the web portal, open **Organizations** and create an organization. Owners and admins can generate an invitation for a specific username. Send the invite link directly to that person. The one-time link expires after 24 hours. An invite can also register a new local account with that username when public registration is closed.
 2. Each member signs in to the same server in Reacher CM desktop under **Settings → Account**. Open **Organization vaults**, select the organization and create a vault.
 3. Ask the recipient for their vault public key from **Settings → Sync & Backup** and verify it with them over a trusted channel. Under **Manage access**, enter their server username and public key, then choose **Viewer** or **Editor**. The recipient can now open the vault from **Organization vaults**. Their desktop needs the vault identity that owns the corresponding private key.
-4. A vault owner can revoke a grant or transfer ownership with the recipient's public key. Transfer removes the former owner's server access. An organization owner or admin can remove a member and their grants together. Any vaults that member owns must be transferred first.
+4. A vault owner can revoke a grant or transfer ownership with the recipient's public key. Direct revocation replaces the vault key and bundle in the same operation that removes access. After transfer, the new owner uses **Finish key rotation** to resume uploads.
+5. An organization owner or admin can remove a member and their grants together. Any vaults that member owns must be transferred first. Removing the member takes effect immediately, and uploads to affected vaults pause until each vault owner chooses **Finish key rotation** in the desktop app.
 
 Organization membership alone grants no vault access. Vault owners manage grants, editors can change vault contents, and viewers can download and read the vault. The web portal manages organization membership. The desktop unlocks and edits vault contents.
 
@@ -15,7 +16,9 @@ Organization membership alone grants no vault access. Vault owners manage grants
 
 Vault contents are encrypted by the desktop. The server stores the encrypted bundle and a separate wrapped vault key for each recipient. As with personal vault sync, the bundle header is readable and includes the vault name, ID, creator's vault identity ID, creation time, and cryptographic metadata. The server also sees organization names, usernames, roles, and access relationships.
 
-Revoking access stops future reads and writes on this server. Members can retain previously downloaded data, and the vault key is not rotated by revocation.
+Revoked members can retain previously downloaded data. A completed rotation replaces the key, re-encrypts the bundle and individual records, and wraps the new key for the remaining members. Their updated desktops adopt it on the next sync and preserve pending local edits. Any account that loses access during transfer is excluded when the new owner generates the replacement key.
+
+If a remaining grant was created before this feature, the vault owner must verify and save that member's public key again before rotating. Upgrade the sync server and desktop clients to use this feature. Older clients cannot sync a vault once its key has rotated.
 
 ## Device API
 
@@ -29,6 +32,9 @@ Use a device access token with `Authorization: Bearer <token>`. Organization and
 | PUT | `/api/v1/organizations/{org}/vaults/{id}/bundle` | Create a vault and upload its first bundle atomically with `If-None-Match: *`, or update it with `If-Match: <etag>` |
 | GET | `/api/v1/organizations/{org}/vaults/{id}/members` | Vault owner's grant list, without wrapped keys |
 | PUT | `/api/v1/organizations/{org}/vaults/{id}/members/{username}` | Grant viewer or editor access or transfer ownership |
-| DELETE | `/api/v1/organizations/{org}/vaults/{id}/members/{username}` | Revoke a grant |
+| GET | `/api/v1/organizations/{org}/vaults/{id}/rotation` | Owner-only bundle revision, key and grant versions, rotation status, and recipient proofs |
+| PUT | `/api/v1/organizations/{org}/vaults/{id}/rotation` | Atomically replace the ciphertext and all key envelopes, and optionally revoke a grant |
 
-Bundle requests use the same size limits and preconditions as [personal vault bundles](vault-bundles.md). To grant access, send JSON with `role` set to `viewer`, `editor`, or `owner` and `wrapped_key` set to the Base64-encoded client key envelope.
+Bundle requests use the same size limits and preconditions as [personal vault bundles](vault-bundles.md). To grant access, send JSON with `role` set to `viewer`, `editor`, or `owner` and `wrapped_key` set to the Base64-encoded client key envelope. Include `key_epoch` from the vault listing and the desktop's `recipient_proof` for viewer and editor grants. Normal uploads send the current epoch in `X-Reacher-Vault-Key-Epoch`.
+
+A rotation upload uses `If-Match` with the revision from the rotation state. Its body is a four-byte big-endian JSON length, the JSON metadata, then the new bundle bytes. Metadata contains `key_epoch`, `acl_version`, `owner_key`, replacement `grants` keyed by username, and either `revoke` set to the removed user's username or `complete: true` for a pending rotation. If the revision, key epoch, or grants have changed, the whole request fails and can be retried from the latest state.

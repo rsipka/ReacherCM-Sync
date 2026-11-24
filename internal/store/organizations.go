@@ -195,6 +195,14 @@ func (s *Store) ChangeOrganizationMember(ctx context.Context, org string, actorI
 		if owns {
 			return ErrOrganizationVaultOwner
 		}
+		// Remove access immediately. Freeze affected vaults until the owner
+		// rotates their keys, so new content cannot be published under a key
+		// the removed member may have kept.
+		if _, err := tx.Exec(ctx, `UPDATE organization_vaults v SET rotation_required=true,acl_version=v.acl_version+1
+			FROM organization_vault_grants g WHERE v.organization_id=$1 AND g.account_id=$2
+			AND g.organization_id=v.organization_id AND g.vault_id=v.vault_id`, org, id); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM organization_invites WHERE organization_id=$1 AND username=$2`, org, username); err != nil {
 			return err
 		}
