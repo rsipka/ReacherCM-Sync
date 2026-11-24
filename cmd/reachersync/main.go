@@ -1,0 +1,145 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/rsipka/ReacherCM-Sync/internal/portal"
+	"github.com/rsipka/ReacherCM-Sync/internal/store"
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		log.Print(err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	if len(args) == 0 {
+		args = []string{"serve"}
+	}
+	if len(args) == 1 && args[0] == "healthcheck" {
+		return healthcheck()
+	}
+	var purpose, path, username string
+	var lifetime time.Duration
+	switch {
+	case len(args) == 1 && args[0] == "serve":
+	case len(args) == 1 && args[0] == "setup":
+		purpose, path, lifetime = "setup", "/setup", 30*time.Minute
+	case len(args) == 1 && args[0] == "invite":
+		purpose, path, lifetime = "invite", "/register", 24*time.Hour
+	case len(args) == 2 && args[0] == "reset-password":
+		purpose, path, lifetime = "reset", "/reset-password", 30*time.Minute
+		username = portal.Username(args[1])
+	default:
+		return errors.New("usage: reachersync serve | setup | invite | reset-password USERNAME | healthcheck")
+	}
+
+	publicURL, err := publicOrigin(env("PUBLIC_URL", "http://localhost:8080"))
+	if err != nil {
+		return err
+	}
+	registration := env("REGISTRATION_MODE", "invite")
+	if registration != "invite" && registration != "open" {
+		return errors.New("REGISTRATION_MODE must be invite or open")
+	}
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" && os.Getenv("PGHOST") == "" {
+		return errors.New("set DATABASE_URL or PostgreSQL connection environment variables")
+	}
+
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	startupContext, release := context.WithTimeout(ctx, 20*time.Second)
+	defer release()
+	s, err := store.Open(startupContext, databaseURL)
+	if err != nil {
+		return fmt.Errorf("database startup failed (%T); check the connection settings and schema", err)
+	}
+	defer s.Close()
+	if purpose != "" {
+		token, err := s.IssueGrant(startupContext, purpose, username, lifetime)
+		if err != nil {
+			switch {
+			case errors.Is(err, store.ErrSetup), errors.Is(err, store.ErrUninitialized), errors.Is(err, store.ErrAccount):
+				return err
+			default:
+				return fmt.Errorf("could not issue %s token (%T)", purpose, err)
+			}
+		}
+		link := *publicURL
+		link.Path, link.Fragment = path, token
+		fmt.Println(link.String())
+		return nil
+	}
+	release()
+	address := env("LISTEN_ADDR", ":8080")
+	server := &http.Server{
+		Addr: address, Handler: portal.New(s, publicURL, registration),
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
+		WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
+		MaxHeaderBytes: 16 << 10,
+	}
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		return err
+	}
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+	log.Printf("Reacher CM Sync listening on %s", listener.Addr())
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		stop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return server.Shutdown(stop)
+	}
+}
+
+func publicOrigin(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || u.User != nil || (u.Path != "" && u.Path != "/") ||
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return nil, errors.New("PUBLIC_URL must be an HTTP(S) origin without credentials, a path, query, or fragment")
+	}
+	if u.Scheme == "http" {
+		ip := net.ParseIP(u.Hostname())
+		if u.Hostname() != "localhost" && (ip == nil || !ip.IsLoopback()) {
+			return nil, errors.New("PUBLIC_URL must use HTTPS outside loopback development")
+		}
+	}
+	u.Path = ""
+	return u, nil
+}
+
+func env(key, fallback string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func healthcheck() error {
+	client := http.Client{Timeout: 3 * time.Second}
+	response, err := client.Get("http://127.0.0.1:8080/healthz")
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("health check returned HTTP %d", response.StatusCode)
+	}
+	return nil
+}

@@ -1,0 +1,312 @@
+package store
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const accountLock = 19745031
+
+var (
+	ErrGrant         = errors.New("invalid or expired token")
+	ErrSetup         = errors.New("first-account setup is closed")
+	ErrUninitialized = errors.New("first-account setup is required")
+	ErrUsername      = errors.New("username is already in use")
+	ErrAccount       = errors.New("account not found")
+)
+
+//go:embed migrations/001_accounts.sql
+var accountsMigration string
+
+type Account struct {
+	ID       int64
+	Username string
+}
+
+type Store struct {
+	pool *pgxpool.Pool
+}
+
+func Open(ctx context.Context, databaseURL string) (*Store, error) {
+	pool, err := pgxpool.New(ctx, databaseURL)
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{pool: pool}
+	if err := s.migrate(ctx); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *Store) Close()                         { s.pool.Close() }
+func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
+
+func (s *Store) migrate(ctx context.Context) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockAccounts(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)`); err != nil {
+			return err
+		}
+		var applied bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 1)`).Scan(&applied); err != nil {
+			return err
+		}
+		if applied {
+			return nil
+		}
+		if _, err := tx.Exec(ctx, accountsMigration); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO schema_migrations (version) VALUES (1)`)
+		return err
+	})
+}
+
+func lockAccounts(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, accountLock)
+	return err
+}
+
+func NewToken() string {
+	var random [32]byte
+	rand.Read(random[:])
+	return base64.RawURLEncoding.EncodeToString(random[:])
+}
+
+func ValidToken(token string) bool {
+	var bytes [32]byte
+	if len(token) != base64.RawURLEncoding.EncodedLen(len(bytes)) {
+		return false
+	}
+	n, err := base64.RawURLEncoding.Strict().Decode(bytes[:], []byte(token))
+	return err == nil && n == len(bytes)
+}
+
+func digest(token string) []byte {
+	sum := sha256.Sum256([]byte(token))
+	return sum[:]
+}
+
+func initialized(ctx context.Context, db interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}) (bool, error) {
+	var ready bool
+	err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM accounts)`).Scan(&ready)
+	return ready, err
+}
+
+func (s *Store) Initialized(ctx context.Context) (bool, error) {
+	return initialized(ctx, s.pool)
+}
+
+func (s *Store) IssueGrant(ctx context.Context, purpose, username string, lifetime time.Duration) (string, error) {
+	token := NewToken()
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockAccounts(ctx, tx); err != nil {
+			return err
+		}
+		ready, err := initialized(ctx, tx)
+		if err != nil {
+			return err
+		}
+		var accountID *int64
+		switch purpose {
+		case "setup":
+			if ready {
+				return ErrSetup
+			}
+			if _, err := tx.Exec(ctx, `DELETE FROM account_grants WHERE purpose = 'setup'`); err != nil {
+				return err
+			}
+		case "invite", "reset":
+			if !ready {
+				return ErrUninitialized
+			}
+			if purpose == "reset" {
+				var id int64
+				err := tx.QueryRow(ctx, `SELECT id FROM accounts WHERE username = $1`, username).Scan(&id)
+				if errors.Is(err, pgx.ErrNoRows) {
+					return ErrAccount
+				}
+				if err != nil {
+					return err
+				}
+				accountID = &id
+				if _, err := tx.Exec(ctx, `DELETE FROM account_grants WHERE purpose = 'reset' AND account_id = $1`, id); err != nil {
+					return err
+				}
+			}
+		default:
+			return fmt.Errorf("unknown account grant purpose")
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM account_grants WHERE expires_at <= now()`); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO account_grants (token_digest, purpose, account_id, expires_at) VALUES ($1, $2, $3, $4)`,
+			digest(token), purpose, accountID, time.Now().Add(lifetime))
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+func consumeGrant(ctx context.Context, tx pgx.Tx, purpose, token string) (*int64, error) {
+	if !ValidToken(token) {
+		return nil, ErrGrant
+	}
+	var accountID *int64
+	err := tx.QueryRow(ctx, `DELETE FROM account_grants
+		WHERE token_digest = $1 AND purpose = $2 AND expires_at > now() RETURNING account_id`,
+		digest(token), purpose).Scan(&accountID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrGrant
+	}
+	return accountID, err
+}
+
+func (s *Store) CreateAccount(ctx context.Context, username, hash, purpose, token string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockAccounts(ctx, tx); err != nil {
+			return err
+		}
+		ready, err := initialized(ctx, tx)
+		if err != nil {
+			return err
+		}
+		switch purpose {
+		case "setup":
+			if ready {
+				return ErrSetup
+			}
+		case "invite", "open":
+			if !ready {
+				return ErrUninitialized
+			}
+		default:
+			return fmt.Errorf("unknown registration purpose")
+		}
+		if purpose != "open" {
+			if _, err := consumeGrant(ctx, tx, purpose, token); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO accounts (username, password_hash) VALUES ($1, $2)`, username, hash)
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return ErrUsername
+		}
+		return err
+	})
+}
+
+func (s *Store) ResetPassword(ctx context.Context, token, hash string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockAccounts(ctx, tx); err != nil {
+			return err
+		}
+		accountID, err := consumeGrant(ctx, tx, "reset", token)
+		if err != nil {
+			return err
+		}
+		return updatePassword(ctx, tx, *accountID, hash)
+	})
+}
+
+func (s *Store) ChangePassword(ctx context.Context, accountID int64, previousHash, hash string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockAccounts(ctx, tx); err != nil {
+			return err
+		}
+		var currentHash string
+		err := tx.QueryRow(ctx, `SELECT password_hash FROM accounts WHERE id = $1`, accountID).Scan(&currentHash)
+		if err != nil {
+			return err
+		}
+		if currentHash != previousHash {
+			return ErrAccount
+		}
+		return updatePassword(ctx, tx, accountID, hash)
+	})
+}
+
+func updatePassword(ctx context.Context, tx pgx.Tx, accountID int64, hash string) error {
+	if _, err := tx.Exec(ctx, `UPDATE accounts SET password_hash = $2 WHERE id = $1`, accountID, hash); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM account_grants WHERE account_id = $1`, accountID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `DELETE FROM browser_sessions WHERE account_id = $1`, accountID)
+	return err
+}
+
+func (s *Store) Credentials(ctx context.Context, username string) (Account, string, error) {
+	var account Account
+	var hash string
+	err := s.pool.QueryRow(ctx, `SELECT id, username, password_hash FROM accounts WHERE username = $1`, username).
+		Scan(&account.ID, &account.Username, &hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrAccount
+	}
+	return account, hash, err
+}
+
+func (s *Store) StartSession(ctx context.Context, account Account, verifiedHash string, expires time.Time) (string, error) {
+	token := NewToken()
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockAccounts(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM browser_sessions WHERE account_id = $1 AND expires_at <= now()`, account.ID); err != nil {
+			return err
+		}
+		result, err := tx.Exec(ctx, `INSERT INTO browser_sessions (token_digest, account_id, expires_at)
+			SELECT $1, id, $3 FROM accounts WHERE id = $2 AND password_hash = $4`, digest(token), account.ID, expires, verifiedHash)
+		if err == nil && result.RowsAffected() == 0 {
+			return ErrAccount
+		}
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+func (s *Store) Session(ctx context.Context, token string) (Account, error) {
+	if !ValidToken(token) {
+		return Account{}, ErrAccount
+	}
+	var account Account
+	err := s.pool.QueryRow(ctx, `SELECT a.id, a.username FROM browser_sessions AS s
+		JOIN accounts AS a ON a.id = s.account_id WHERE s.token_digest = $1 AND s.expires_at > now()`,
+		digest(token)).Scan(&account.ID, &account.Username)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrAccount
+	}
+	return account, err
+}
+
+func (s *Store) EndSession(ctx context.Context, token string) error {
+	if !ValidToken(token) {
+		return nil
+	}
+	_, err := s.pool.Exec(ctx, `DELETE FROM browser_sessions WHERE token_digest = $1`, digest(token))
+	return err
+}
