@@ -1,0 +1,167 @@
+package portal
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"net/http"
+	"regexp"
+	"strings"
+
+	"github.com/rsipka/ReacherCM-Sync/internal/store"
+)
+
+const DefaultVaultMaxBytes = 16 << 20
+const MaxVaultBytes = 64 << 20
+
+var vaultID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+var vaultETag = regexp.MustCompile(`^"[0-9a-f]{64}"$`)
+
+func deviceBearer(r *http.Request) string {
+	scheme, token, found := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !found || !strings.EqualFold(scheme, "Bearer") || !store.ValidToken(token) {
+		return ""
+	}
+	return token
+}
+
+func vaultUnauthorized(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", `Bearer`)
+	jsonResponse(w, http.StatusUnauthorized, map[string]string{"error": "device_sign_in_required"})
+}
+
+func (p *Portal) vaults(w http.ResponseWriter, r *http.Request) {
+	token := deviceBearer(r)
+	if token == "" {
+		vaultUnauthorized(w)
+		return
+	}
+	ids, err := p.store.VaultIDs(r.Context(), token)
+	if errors.Is(err, store.ErrDeviceToken) {
+		vaultUnauthorized(w)
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	jsonResponse(w, http.StatusOK, map[string][]string{"vault_ids": ids})
+}
+
+func (p *Portal) bundleSlot(w http.ResponseWriter) bool {
+	select {
+	case p.bundleSlots <- struct{}{}:
+		return true
+	default:
+		w.Header().Set("Retry-After", "1")
+		jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "vault_service_busy"})
+		return false
+	}
+}
+
+func (p *Portal) getVaultBundle(w http.ResponseWriter, r *http.Request) {
+	token, id := deviceBearer(r), r.PathValue("id")
+	if token == "" {
+		vaultUnauthorized(w)
+		return
+	}
+	if !vaultID.MatchString(id) {
+		http.NotFound(w, r)
+		return
+	}
+	if !p.bundleSlot(w) {
+		return
+	}
+	defer func() { <-p.bundleSlots }()
+	bundle, err := p.store.ReadVaultBundle(r.Context(), token, id)
+	switch {
+	case errors.Is(err, store.ErrDeviceToken):
+		vaultUnauthorized(w)
+		return
+	case errors.Is(err, store.ErrVaultBundleMissing):
+		http.NotFound(w, r)
+		return
+	case err != nil:
+		fail(w, err)
+		return
+	}
+	w.Header().Set("ETag", bundle.ETag)
+	for _, tag := range strings.Split(strings.Join(r.Header.Values("If-None-Match"), ","), ",") {
+		tag = strings.TrimSpace(tag)
+		if tag == "*" || strings.TrimPrefix(tag, "W/") == bundle.ETag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	_, _ = w.Write(bundle.Bytes)
+}
+
+func (p *Portal) putVaultBundle(w http.ResponseWriter, r *http.Request) {
+	token, id := deviceBearer(r), r.PathValue("id")
+	if token == "" {
+		vaultUnauthorized(w)
+		return
+	}
+	if !vaultID.MatchString(id) {
+		http.NotFound(w, r)
+		return
+	}
+	match, none := r.Header.Values("If-Match"), r.Header.Values("If-None-Match")
+	var expected string
+	switch {
+	case len(match) == 0 && len(none) == 0:
+		jsonResponse(w, http.StatusPreconditionRequired, map[string]string{"error": "vault_revision_required"})
+		return
+	case len(match) == 1 && len(none) == 0 && vaultETag.MatchString(match[0]):
+		expected = match[0]
+	case len(match) == 0 && len(none) == 1 && none[0] == "*":
+		// Creation.
+	default:
+		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_vault_precondition"})
+		return
+	}
+	// Check access before accepting a potentially large body. The write checks
+	// it again in the same transaction that updates the bundle.
+	_, _, err := p.store.DeviceAccount(r.Context(), token)
+	if errors.Is(err, store.ErrDeviceToken) {
+		vaultUnauthorized(w)
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !p.bundleSlot(w) {
+		return
+	}
+	defer func() { <-p.bundleSlots }()
+	r.Body = http.MaxBytesReader(w, r.Body, p.vaultMaxBytes)
+	data, err := io.ReadAll(r.Body)
+	var oversized *http.MaxBytesError
+	switch {
+	case errors.As(err, &oversized):
+		jsonResponse(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "vault_bundle_too_large"})
+		return
+	case err != nil || len(data) == 0:
+		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_vault_bundle"})
+		return
+	}
+	sum := sha256.Sum256(data)
+	etag := `"` + hex.EncodeToString(sum[:]) + `"`
+	err = p.store.WriteVaultBundle(r.Context(), token, id, expected, store.VaultBundle{ETag: etag, Bytes: data})
+	switch {
+	case errors.Is(err, store.ErrDeviceToken):
+		vaultUnauthorized(w)
+	case errors.Is(err, store.ErrVaultAlreadyExists):
+		jsonResponse(w, http.StatusConflict, map[string]string{"error": "personal_vault_exists"})
+	case errors.Is(err, store.ErrVaultRevision):
+		jsonResponse(w, http.StatusPreconditionFailed, map[string]string{"error": "vault_revision_changed"})
+	case err != nil:
+		fail(w, err)
+	default:
+		w.Header().Set("ETag", etag)
+		w.WriteHeader(http.StatusNoContent)
+	}
+}

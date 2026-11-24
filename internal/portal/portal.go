@@ -28,6 +28,8 @@ const sessionLifetime = 12 * time.Hour
 const pagePolicy = "default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 type Portal struct {
+	bundleSlots   chan struct{}
+	vaultMaxBytes int64
 	store         *store.Store
 	publicURL     *url.URL
 	registration  string
@@ -62,9 +64,10 @@ func Username(value string) string {
 	return strings.ToLower(strings.TrimSpace(value))
 }
 
-func New(s *store.Store, publicURL *url.URL, registration string) http.Handler {
+func New(s *store.Store, publicURL *url.URL, registration string, vaultMaxBytes int64) http.Handler {
 	p := &Portal{
 		store: s, publicURL: publicURL, registration: registration,
+		bundleSlots: make(chan struct{}, 4), vaultMaxBytes: vaultMaxBytes,
 		dummyHash: hashPassword(store.NewToken()), passwordSlots: make(chan struct{}, 4),
 		attempts: make(map[string]int),
 	}
@@ -102,6 +105,9 @@ func New(s *store.Store, publicURL *url.URL, registration string) http.Handler {
 	mux.HandleFunc("GET /account", p.signedIn(p.account))
 	mux.HandleFunc("POST /account/password", p.signedIn(p.changePassword))
 	mux.HandleFunc("GET /api/v1/me", p.me)
+	mux.HandleFunc("GET /api/v1/vaults", p.vaults)
+	mux.HandleFunc("GET /api/v1/vaults/{id}/bundle", p.getVaultBundle)
+	mux.HandleFunc("PUT /api/v1/vaults/{id}/bundle", p.putVaultBundle)
 	mux.HandleFunc("GET /api/v1/preferences", p.preferenceEndpoint)
 	mux.HandleFunc("PATCH /api/v1/preferences", p.preferenceEndpoint)
 

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -84,9 +85,16 @@ func run(args []string) error {
 		return nil
 	}
 	release()
+	vaultMaxBytes := int64(portal.DefaultVaultMaxBytes)
+	if raw := os.Getenv("VAULT_MAX_BYTES"); raw != "" {
+		vaultMaxBytes, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil || vaultMaxBytes < 1 || vaultMaxBytes > portal.MaxVaultBytes {
+			return fmt.Errorf("VAULT_MAX_BYTES must be between 1 and %d", portal.MaxVaultBytes)
+		}
+	}
 	address := env("LISTEN_ADDR", ":8080")
 	server := &http.Server{
-		Addr: address, Handler: portal.New(s, publicURL, registration),
+		Addr: address, Handler: portal.New(s, publicURL, registration, vaultMaxBytes),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
 		MaxHeaderBytes: 16 << 10,
