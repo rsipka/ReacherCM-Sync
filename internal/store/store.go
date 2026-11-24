@@ -28,6 +28,9 @@ var (
 //go:embed migrations/001_accounts.sql
 var accountsMigration string
 
+//go:embed migrations/002_devices.sql
+var devicesMigration string
+
 type Account struct {
 	ID       int64
 	Username string
@@ -61,18 +64,23 @@ func (s *Store) migrate(ctx context.Context) error {
 		if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)`); err != nil {
 			return err
 		}
-		var applied bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 1)`).Scan(&applied); err != nil {
-			return err
+		for index, migration := range []string{accountsMigration, devicesMigration} {
+			version := index + 1
+			var applied bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied); err != nil {
+				return err
+			}
+			if applied {
+				continue
+			}
+			if _, err := tx.Exec(ctx, migration); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO schema_migrations (version) VALUES ($1)`, version); err != nil {
+				return err
+			}
 		}
-		if applied {
-			return nil
-		}
-		if _, err := tx.Exec(ctx, accountsMigration); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, `INSERT INTO schema_migrations (version) VALUES (1)`)
-		return err
+		return nil
 	})
 }
 

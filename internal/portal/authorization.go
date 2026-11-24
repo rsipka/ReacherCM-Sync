@@ -1,0 +1,222 @@
+package portal
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"net"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/rsipka/ReacherCM-Sync/internal/store"
+)
+
+const desktopClient = "reachercm-desktop"
+const flowCookie = "oauth_browser"
+
+var pkceValue = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
+var oauthState = regexp.MustCompile(`^[A-Za-z0-9._~-]{16,128}$`)
+
+func loopbackRedirect(value string) bool {
+	u, err := url.Parse(value)
+	if err != nil || u.Scheme != "http" || (u.Hostname() != "127.0.0.1" && u.Hostname() != "::1") ||
+		u.User != nil || u.EscapedPath() != "/oauth/callback" || u.ForceQuery || u.RawQuery != "" || u.Fragment != "" ||
+		u.Opaque != "" || u.Host != net.JoinHostPort(u.Hostname(), u.Port()) {
+		return false
+	}
+	port, err := strconv.ParseUint(u.Port(), 10, 16)
+	return err == nil && port > 0
+}
+
+func approvalPath(id string) string {
+	return "/oauth/authorize?request=" + id
+}
+
+func withApproval(path, id string) string {
+	if !store.ValidToken(id) {
+		return path
+	}
+	separator := "?"
+	if strings.Contains(path, "?") {
+		separator = "&"
+	}
+	return path + separator + "request=" + id
+}
+
+func (p *Portal) authorization(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	if id := query.Get("request"); id != "" {
+		p.showApproval(w, r, id)
+		return
+	}
+	a := store.Authorization{
+		RedirectURI: query.Get("redirect_uri"), State: query.Get("state"), Challenge: query.Get("code_challenge"),
+		Label: strings.TrimSpace(query.Get("device_name")), Platform: query.Get("platform"),
+	}
+	if query.Get("client_id") != desktopClient || query.Get("response_type") != "code" ||
+		query.Get("code_challenge_method") != "S256" || !store.ValidToken(a.Challenge) || !oauthState.MatchString(a.State) ||
+		!loopbackRedirect(a.RedirectURI) || !validLabel(a.Label) || !desktopPlatform(a.Platform) {
+		http.Error(w, "Invalid Reacher CM authorization request.", http.StatusBadRequest)
+		return
+	}
+	if !p.allowAttempt(r, "") {
+		http.Error(w, "Too many requests. Try again shortly.", http.StatusTooManyRequests)
+		return
+	}
+	browser := p.cookie(r, flowCookie)
+	if !store.ValidToken(browser) {
+		browser = store.NewToken()
+	}
+	id, err := p.store.BeginAuthorization(r.Context(), a, browser)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	p.setCookie(w, flowCookie, browser, 10*time.Minute)
+	redirect(w, r, approvalPath(id))
+}
+
+func desktopPlatform(value string) bool {
+	return value == "Linux" || value == "macOS" || value == "Windows"
+}
+
+func (p *Portal) showApproval(w http.ResponseWriter, r *http.Request, id string) {
+	a, err := p.store.Authorization(r.Context(), id, p.cookie(r, flowCookie))
+	if errors.Is(err, store.ErrGrant) {
+		p.expiredApproval(w, r)
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	account, err := p.currentAccount(r)
+	if errors.Is(err, store.ErrAccount) {
+		redirect(w, r, withApproval("/sign-in", id))
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	// Some browsers apply form-action to redirects after a form submission.
+	// The stored response target was validated as a literal loopback callback.
+	if loopbackRedirect(a.RedirectURI) {
+		w.Header().Set("Content-Security-Policy", strings.Replace(pagePolicy, "form-action 'self'", "form-action 'self' "+a.RedirectURI, 1))
+	}
+	p.render(w, r, http.StatusOK, page{
+		Title: "Allow this installation to sync?", View: "approve", Session: account.Username,
+		Request: id, DeviceLabel: a.Label, DevicePlatform: a.Platform,
+	})
+}
+
+func (p *Portal) expiredApproval(w http.ResponseWriter, r *http.Request) {
+	p.render(w, r, http.StatusBadRequest, page{
+		Title: "Approval expired", View: "expired",
+		Error: "Start sign-in again in Reacher CM.",
+	})
+}
+
+func (p *Portal) decideApproval(w http.ResponseWriter, r *http.Request, account store.Account) {
+	if !p.parseForm(w, r) {
+		return
+	}
+	action := r.PostForm.Get("decision")
+	if action != "approve" && action != "deny" {
+		http.Error(w, "Choose whether to approve this installation.", http.StatusBadRequest)
+		return
+	}
+	a, code, err := p.store.DecideAuthorization(r.Context(), r.PostForm.Get("request"), p.cookie(r, flowCookie), account.ID, action == "approve")
+	if errors.Is(err, store.ErrGrant) {
+		p.expiredApproval(w, r)
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	callback, err := url.Parse(a.RedirectURI)
+	if err != nil || !loopbackRedirect(a.RedirectURI) {
+		http.Error(w, "Invalid Reacher CM callback.", http.StatusBadRequest)
+		return
+	}
+	query := url.Values{"state": {a.State}}
+	if action == "approve" {
+		query.Set("code", code)
+	} else {
+		query.Set("error", "access_denied")
+	}
+	callback.RawQuery = query.Encode()
+	redirect(w, r, callback.String())
+}
+
+func (p *Portal) token(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+	if err := r.ParseForm(); err != nil {
+		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
+		return
+	}
+	form := r.PostForm
+	if form.Get("client_id") != desktopClient || r.Header.Get("Authorization") != "" {
+		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_client"})
+		return
+	}
+	if !p.allowAttempt(r, "") {
+		w.Header().Set("Retry-After", "60")
+		jsonResponse(w, http.StatusTooManyRequests, map[string]string{"error": "temporarily_unavailable"})
+		return
+	}
+	var value store.DeviceTokens
+	var err error
+	switch form.Get("grant_type") {
+	case "authorization_code":
+		verifier, callback := form.Get("code_verifier"), form.Get("redirect_uri")
+		if !pkceValue.MatchString(verifier) || !loopbackRedirect(callback) {
+			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_grant"})
+			return
+		}
+		sum := sha256.Sum256([]byte(verifier))
+		value, err = p.store.ExchangeAuthorization(r.Context(), form.Get("code"), callback, base64.RawURLEncoding.EncodeToString(sum[:]))
+	case "refresh_token":
+		value, err = p.store.RefreshDevice(r.Context(), form.Get("refresh_token"))
+	default:
+		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "unsupported_grant_type"})
+		return
+	}
+	if errors.Is(err, store.ErrGrant) || errors.Is(err, store.ErrDeviceToken) {
+		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_grant"})
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Pragma", "no-cache")
+	jsonResponse(w, http.StatusOK, value)
+}
+
+func (p *Portal) revokeToken(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+	if err := r.ParseForm(); err != nil {
+		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
+		return
+	}
+	if r.PostForm.Get("client_id") != desktopClient || r.Header.Get("Authorization") != "" {
+		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_client"})
+		return
+	}
+	if !p.allowAttempt(r, "") {
+		w.Header().Set("Retry-After", "60")
+		jsonResponse(w, http.StatusTooManyRequests, map[string]string{"error": "temporarily_unavailable"})
+		return
+	}
+	if err := p.store.RevokeByToken(r.Context(), r.PostForm.Get("token")); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}

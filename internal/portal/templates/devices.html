@@ -1,0 +1,56 @@
+{{define "request"}}{{if .Request}}<input type="hidden" name="request" value="{{.Request}}">{{end}}{{end}}
+
+{{define "approve"}}
+  <dl class="device-meta">
+    <div><dt>Sync server</dt><dd>{{.Host}}</dd></div>
+    <div><dt>Signed-in account</dt><dd>{{.Session}}</dd></div>
+    <div><dt>Installation</dt><dd>{{.DeviceLabel}} · {{.DevicePlatform}}</dd></div>
+  </dl>
+  <p>Approving gives this installation access to sync with your account.</p>
+  <form class="actions" action="/oauth/authorize" method="post">
+    {{template "csrf" .}}
+    {{template "request" .}}
+    <button class="button primary" name="decision" value="approve" type="submit">Approve installation</button>
+    <button class="button secondary" name="decision" value="deny" type="submit">Deny</button>
+  </form>
+  <p><a href="/sign-in?request={{.Request}}">Use another account</a></p>
+{{end}}
+
+{{define "devices"}}
+  <p><a class="button primary button-link" href="/devices/add">Add device</a></p>
+  {{if .Devices}}
+    <ul class="device-list">
+      {{range .Devices}}
+        <li>
+          <h2>{{.Label}}</h2>
+          <dl class="device-meta">
+            <div><dt>Platform</dt><dd>{{.Platform}}</dd></div>
+            <div><dt>Enrolled</dt><dd>{{deviceTime .Enrolled}}</dd></div>
+            <div><dt>Last sync contact</dt><dd>{{if .LastContact}}{{deviceTime .LastContact}}{{else}}No sync contact yet{{end}}</dd></div>
+          </dl>
+          <details>
+            <summary>Rename</summary>
+            <form class="rename-form" action="/devices/{{.ID}}/rename" method="post">
+              {{template "csrf" $}}
+              <label for="name-{{.ID}}">Device name</label>
+              <input id="name-{{.ID}}" name="label" value="{{.Label}}" maxlength="64" required>
+              <button class="button secondary" type="submit">Save name</button>
+            </form>
+          </details>
+          <p><a href="/devices/{{.ID}}/remove">Remove device</a></p>
+        </li>
+      {{end}}
+    </ul>
+  {{else}}
+    <p class="muted">No installations enrolled.</p>
+  {{end}}
+{{end}}
+
+{{define "remove-device"}}
+  <p><strong>{{.DeviceLabel}}</strong> will lose access to this sync server. Data already downloaded stays on the installation.</p>
+  <form class="actions" action="/devices/{{.DeviceID}}/remove" method="post">
+    {{template "csrf" .}}
+    <button class="button danger" type="submit">Remove device</button>
+    <a href="/devices">Cancel</a>
+  </form>
+{{end}}

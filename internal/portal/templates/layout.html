@@ -36,7 +36,18 @@
       {{else if or (eq .View "setup") (eq .View "register") (eq .View "reset")}}
         {{template "credentials" .}}
       {{else if eq .View "devices"}}
-        <p class="muted">No installations enrolled. Device enrollment will be available when Reacher CM supports signing in to this server.</p>
+        {{template "devices" .}}
+      {{else if eq .View "approve"}}
+        {{template "approve" .}}
+      {{else if eq .View "add-device"}}
+        <ol>
+          <li>Open <strong>Settings → Account</strong> in Reacher CM on the device.</li>
+          <li>Enter <code>{{.PublicURL}}</code> as the sync server and choose <strong>Sign in</strong>.</li>
+          <li>Review and approve the installation in the browser.</li>
+        </ol>
+        <p><a href="/devices">Back to devices</a></p>
+      {{else if eq .View "remove-device"}}
+        {{template "remove-device" .}}
       {{else if eq .View "account"}}
         {{template "account" .}}
       {{end}}
@@ -56,6 +67,7 @@
 {{define "sign-in"}}
   <form class="fields" action="/sign-in" method="post">
     {{template "csrf" .}}
+    {{template "request" .}}
     <div>{{template "username" .}}</div>
     <div>
       <label for="password">Password</label>
@@ -64,9 +76,9 @@
     <button class="button primary" type="submit">Sign in</button>
   </form>
   <div class="links">
-    {{if .AllowSetup}}<a href="/setup">Set up this instance</a>{{end}}
-    {{if .AllowRegistration}}<a href="/register">Create account</a>{{end}}
-    <a href="/reset-password">Reset password</a>
+    {{if .AllowSetup}}<a href="/setup{{if .Request}}?request={{.Request}}{{end}}">Set up this instance</a>{{end}}
+    {{if .AllowRegistration}}<a href="/register{{if .Request}}?request={{.Request}}{{end}}">Create account</a>{{end}}
+    <a href="/reset-password{{if .Request}}?request={{.Request}}{{end}}">Reset password</a>
   </div>
 {{end}}
 
@@ -76,6 +88,7 @@
   {{if eq .View "reset"}}<p>Ask your server operator for a password reset link.</p>{{end}}
   <form class="fields" action="{{if eq .View "reset"}}/reset-password{{else if eq .View "setup"}}/setup{{else}}/register{{end}}" method="post">
     {{template "csrf" .}}
+    {{template "request" .}}
     {{if .TokenRequired}}
       <div>
         <label for="token">{{if eq .View "setup"}}Setup{{else if eq .View "reset"}}Reset{{else}}Invitation{{end}} token</label>
@@ -87,7 +100,7 @@
     <div>{{template "new-password" .}}</div>
     <button class="button primary" type="submit">{{if eq .View "reset"}}Reset password{{else}}Create account{{end}}</button>
   </form>
-  <div class="links"><a href="/sign-in">Back to sign in</a></div>
+  <div class="links"><a href="/sign-in{{if .Request}}?request={{.Request}}{{end}}">Back to sign in</a></div>
 {{end}}
 
 {{define "new-password"}}
