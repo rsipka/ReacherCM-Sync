@@ -7,3 +7,9 @@ See the [Compose quickstart](docs/self-hosting.md) to run the current build. The
 Read the [web sync backend plan](docs/web-sync-plan.md) for the architecture, API, and milestones.
 
 Read the [web UI plan](docs/web-ui-plan.md) for the account portal, device enrollment, and browser session roadmap.
+
+## License
+
+Copyright (c) 2026 Radek Sipka.
+
+Reacher CM Sync is licensed under the [GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`).
