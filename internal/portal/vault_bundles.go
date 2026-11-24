@@ -150,7 +150,7 @@ func (p *Portal) putVaultBundle(w http.ResponseWriter, r *http.Request) {
 	}
 	sum := sha256.Sum256(data)
 	etag := `"` + hex.EncodeToString(sum[:]) + `"`
-	bundle := store.VaultBundle{ETag: etag, Bytes: data}
+	bundle := store.VaultBundle{ETag: etag, Bytes: data, DisplayName: vaultDisplayName(data, id)}
 	if org == "" {
 		err = p.store.WriteVaultBundle(r.Context(), token, id, expected, bundle)
 	} else {

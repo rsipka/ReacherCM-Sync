@@ -254,15 +254,17 @@ func (s *Store) WriteSharedVault(ctx context.Context, token, org, vault, expecte
 			if count >= 32 {
 				return ErrSharedVaultLimit
 			}
-			_, err := tx.Exec(ctx, `INSERT INTO organization_vaults(organization_id,vault_id,owner_account_id,etag,bundle)
-				VALUES($1,$2,$3,$4,$5)`, org, vault, account.ID, bundle.ETag, bundle.Bytes)
+			_, err := tx.Exec(ctx, `INSERT INTO organization_vaults(organization_id,vault_id,owner_account_id,etag,bundle,display_name,uploaded_at)
+				VALUES($1,$2,$3,$4,$5,$6,clock_timestamp())`, org, vault, account.ID, bundle.ETag, bundle.Bytes, bundle.DisplayName)
 			if err != nil {
 				return err
 			}
 			return recordOrganizationEvent(ctx, tx, org, account.ID, "Vault created", "", vault, "")
 		}
-		result, err := tx.Exec(ctx, `UPDATE organization_vaults SET etag=$4,bundle=$5 WHERE organization_id=$1 AND vault_id=$2
-			AND etag IS NOT DISTINCT FROM NULLIF($3,'') AND key_epoch=$6`, org, vault, expected, bundle.ETag, bundle.Bytes, epoch)
+		result, err := tx.Exec(ctx, `UPDATE organization_vaults SET etag=$4,bundle=$5,
+			display_name=COALESCE(NULLIF($7,''),display_name),uploaded_at=clock_timestamp()
+			WHERE organization_id=$1 AND vault_id=$2 AND etag IS NOT DISTINCT FROM NULLIF($3,'') AND key_epoch=$6`,
+			org, vault, expected, bundle.ETag, bundle.Bytes, epoch, bundle.DisplayName)
 		if err == nil && result.RowsAffected() == 0 {
 			return ErrVaultRevision
 		}

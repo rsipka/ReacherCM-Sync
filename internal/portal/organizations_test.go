@@ -151,8 +151,48 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 		_, etag := apiCall("PUT", path, token, body, match, tag, status)
 		return etag
 	}
+	vaultPage := func(client *http.Client) string {
+		t.Helper()
+		response, err := client.Get(server.URL + "/vaults")
+		return checkResponse(t, response, err, http.StatusOK)
+	}
+	const personal = "70000000-0000-4000-8000-000000000042"
+	put("/api/v1/vaults/"+personal+"/bundle", ownerDevice.Access,
+		`{"format":1,"header":[{"t":"`+personal+`"},{"t":"Private laptop vault"}],"body":"opaque personal body"}`,
+		"If-None-Match", "*", http.StatusNoContent)
+	if page := vaultPage(owner); !strings.Contains(page, "Private laptop vault") || strings.Contains(page, "opaque personal body") {
+		t.Fatal("personal inventory did not show only vault metadata")
+	}
 	put(bundle, outsiderDevice.Access, "outsider", "If-None-Match", "*", http.StatusNotFound)
-	etag := put(bundle, ownerDevice.Access, "opaque encrypted bundle", "If-None-Match", "*", http.StatusNoContent)
+	initialBundle := `{"format":1,"header":[{"t":"` + vault + `"},{"t":"Staging <Lab>"}],"body":"opaque shared body"}`
+	etag := put(bundle, ownerDevice.Access, initialBundle, "If-None-Match", "*", http.StatusNoContent)
+	if page := vaultPage(owner); !strings.Contains(page, "Staging &lt;Lab&gt;") || !strings.Contains(page, "Last upload") ||
+		strings.Contains(page, "opaque shared body") {
+		t.Fatal("owner portal did not show safe vault metadata")
+	}
+	for _, browser := range []*http.Client{member, outsider} {
+		if page := vaultPage(browser); strings.Contains(page, vault) || strings.Contains(page, personal) {
+			t.Fatal("portal listed a vault the account cannot access")
+		}
+	}
+	// Use the same UUID in a different organization to check tenant
+	// scope independently of whether the client normally picks random IDs.
+	_, outsidePath := form(outsider, "/organizations", url.Values{"name": {"Outside Team"}}, http.StatusSeeOther)
+	outsideOrg := strings.TrimPrefix(outsidePath, "/organizations/")
+	outsideBundle := "/api/v1/organizations/" + outsideOrg + "/vaults/" + vault + "/bundle"
+	outsideData := `{"format":1,"header":[{"t":"` + vault + `"},{"t":"Outside team vault"}],"body":"other tenant"}`
+	put(outsideBundle, outsiderDevice.Access, outsideData, "If-None-Match", "*", http.StatusNoContent)
+	get(outsideBundle, ownerDevice.Access, http.StatusNotFound)
+	if got := get(outsideBundle, outsiderDevice.Access, http.StatusOK); got != outsideData {
+		t.Fatal("the other organization could not read its own vault")
+	}
+	if page := vaultPage(outsider); !strings.Contains(page, "Outside team vault") ||
+		strings.Contains(page, "Staging") || strings.Contains(page, personal) {
+		t.Fatal("portal mixed the two organizations' vault metadata")
+	}
+	if strings.Contains(vaultPage(owner), "Outside team vault") {
+		t.Fatal("owner can see the other organization's vault metadata")
+	}
 	put(bundle, ownerDevice.Access, "duplicate", "If-None-Match", "*", http.StatusPreconditionFailed)
 	put(bundle, memberDevice.Access, "takeover", "If-None-Match", "*", http.StatusNotFound)
 	if got := get(api, memberDevice.Access, http.StatusOK); strings.TrimSpace(got) != "[]" {
@@ -181,7 +221,10 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 	if strings.Contains(get(api, ownerDevice.Access, http.StatusOK), wrapped) {
 		t.Fatal("owner sees a different account's key envelope")
 	}
-	if get(bundle, memberDevice.Access, http.StatusOK) != "opaque encrypted bundle" {
+	if page := vaultPage(member); !strings.Contains(page, vault) || !strings.Contains(page, "viewer") || strings.Contains(page, wrapped) {
+		t.Fatal("portal did not show the viewer's vault metadata safely")
+	}
+	if get(bundle, memberDevice.Access, http.StatusOK) != initialBundle {
 		t.Fatal("shared bundle was not preserved")
 	}
 	put(bundle, memberDevice.Access, "viewer changes", "If-Match", etag, http.StatusForbidden)
@@ -229,6 +272,9 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 	put(rotationPath, memberDevice.Access, payload(revoke, "rotated bundle"), "If-Match", newTag, http.StatusForbidden)
 	rotatedTag := put(rotationPath, ownerDevice.Access, payload(revoke, "rotated bundle"), "If-Match", newTag, http.StatusNoContent)
 	get(bundle, memberDevice.Access, http.StatusNotFound)
+	if strings.Contains(vaultPage(member), vault) {
+		t.Fatal("revoked user can still see the vault from the portal")
+	}
 	put(bundle, memberDevice.Access, "revoked change", "If-Match", rotatedTag, http.StatusNotFound)
 	put(bundle, ownerDevice.Access, "old key write", "If-Match", rotatedTag, http.StatusPreconditionFailed)
 	if got := get(bundle, outsiderDevice.Access, http.StatusOK); got != "rotated bundle" {
@@ -250,6 +296,9 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 	if !next.RotationRequired {
 		t.Fatal("affected vault is not awaiting rotation")
 	}
+	if !strings.Contains(vaultPage(owner), "Uploads paused") {
+		t.Fatal("portal did not show that uploads are paused")
+	}
 	finish := store.VaultRotation{
 		KeyEpoch: next.KeyEpoch, ACLVersion: stale.ACLVersion, Complete: true, OwnerKey: wrapped, Grants: revoke.Grants,
 	}
@@ -259,6 +308,9 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 	next = state(ownerDevice.Access)
 	if next.RotationRequired {
 		t.Fatal("uploads remained paused after completing rotation")
+	}
+	if strings.Contains(vaultPage(owner), "Uploads paused") {
+		t.Fatal("portal still showed uploads paused after rotation")
 	}
 
 	put(slot+"/members/outsider", ownerDevice.Access, `{"role":"owner","key_epoch":2,"wrapped_key":`+strconv.Quote(replacement)+`}`,

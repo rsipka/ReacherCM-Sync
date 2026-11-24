@@ -20,6 +20,12 @@ Revoked members can retain previously downloaded data. A completed rotation repl
 
 If a remaining grant was created before this feature, the vault owner must verify and save that member's public key again before rotating. Upgrade the sync server and desktop clients to use this feature. Older clients cannot sync a vault once its key has rotated.
 
+## Vault sync status
+
+Open **Vault sync** in the portal to see which encrypted vaults the server holds for your account. It lists your personal vault and shared vaults you own or have a grant for, with the last accepted upload time and any key rotation pause. An organization role alone does not show its vaults.
+
+The page shows vault names from the bundle header and falls back to the vault ID for older uploads. Bundles stored before the status upgrade have an unknown upload time until the next upload or rotation. The timestamp reports server receipt, so it cannot tell you whether a particular device has downloaded that revision.
+
 ## Audit log
 
 Organization owners and admins can open **Audit log** from the organization's page. It lists successful organization creation, invitations and joins, member role changes and removals, vault creation and grant changes, ownership transfers, revocations, and key rotations. Each entry shows when the action occurred, who performed it, and the affected username or vault ID when applicable.
