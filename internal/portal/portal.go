@@ -102,6 +102,8 @@ func New(s *store.Store, publicURL *url.URL, registration string) http.Handler {
 	mux.HandleFunc("GET /account", p.signedIn(p.account))
 	mux.HandleFunc("POST /account/password", p.signedIn(p.changePassword))
 	mux.HandleFunc("GET /api/v1/me", p.me)
+	mux.HandleFunc("GET /api/v1/preferences", p.preferenceEndpoint)
+	mux.HandleFunc("PATCH /api/v1/preferences", p.preferenceEndpoint)
 
 	sameOrigin := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

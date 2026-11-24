@@ -176,6 +176,79 @@ func TestDeviceEnrollment(t *testing.T) {
 	first := enroll("Primary desktop", "approve", false)
 	second := enroll("Secondary desktop", "approve", true)
 	enroll("Denied desktop", "deny", true)
+
+	preferences := func(client *http.Client, method, bearer, body string, status int) store.Preferences {
+		t.Helper()
+		req, err := http.NewRequest(method, server.URL+"/api/v1/preferences", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bearer != "" {
+			req.Header.Set("Authorization", "Bearer "+bearer)
+		}
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		res, err := client.Do(req)
+		response := checkResponse(t, res, err, status)
+		var prefs store.Preferences
+		if status == http.StatusOK || status == http.StatusConflict {
+			if err := json.Unmarshal([]byte(response), &prefs); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return prefs
+	}
+	const get = http.MethodGet
+	const patch = http.MethodPatch
+	a := preferences(native, get, first.Access, "", http.StatusOK)
+	b := preferences(native, get, second.Access, "", http.StatusOK)
+	if a.Revision != 0 || b.Revision != 0 || a.Values == nil {
+		t.Fatal("new account should have an empty preference snapshot")
+	}
+	preferences(native, patch, first.Access, `{"revision":0,"changes":{"sessionLogFolder":"/example"}}`, http.StatusBadRequest)
+	preferences(native, patch, first.Access, `{"revision":0,"changes":{"theme":"custom"}}`, http.StatusBadRequest)
+	preferences(browser, patch, "", `{"revision":0,"changes":{"theme":"dark"}}`, http.StatusForbidden)
+	a = preferences(native, patch, first.Access, `{"revision":0,"changes":{"theme":"light"}}`, http.StatusOK)
+	b = preferences(native, patch, second.Access, `{"revision":0,"changes":{"terminalCursorStyle":"block"}}`, http.StatusConflict)
+	if a.Revision != 1 || b.Revision != a.Revision || b.Values["theme"] != "light" {
+		t.Fatal("stale write should return the current snapshot")
+	}
+	b = preferences(native, patch, second.Access, `{"revision":1,"changes":{"terminalCursorStyle":"block"}}`, http.StatusOK)
+	if b.Revision != 2 || b.Values["theme"] != "light" || b.Values["terminalCursorStyle"] != "block" {
+		t.Fatal("retry lost an independent edit")
+	}
+	b = preferences(native, patch, second.Access, `{"revision":2,"changes":{"theme":null}}`, http.StatusOK)
+	if b.Revision != 3 || len(b.Values) != 1 || b.Values["terminalCursorStyle"] != "block" {
+		t.Fatal("reset changed fields other than the requested preference")
+	}
+	a = preferences(browser, get, "", "", http.StatusOK)
+	if a.Revision != b.Revision {
+		t.Fatal("portal and devices should read the same account settings")
+	}
+
+	type updateResult struct {
+		conflict bool
+		err      error
+	}
+	updates := make(chan updateResult, 2)
+	for _, item := range []struct{ token, key, value string }{
+		{first.Access, "theme", "dark"}, {second.Access, "locale", "cs"},
+	} {
+		go func() {
+			_, conflict, err := db.PatchPreferences(ctx, store.PreferenceOwner{DeviceToken: item.token}, 3,
+				map[string]*string{item.key: &item.value})
+			updates <- updateResult{conflict, err}
+		}()
+	}
+	firstUpdate, secondUpdate := <-updates, <-updates
+	if firstUpdate.err != nil || secondUpdate.err != nil || firstUpdate.conflict == secondUpdate.conflict {
+		t.Fatalf("simultaneous writes must accept only one: %+v %+v", firstUpdate, secondUpdate)
+	}
+	beforeRemoval := preferences(native, get, second.Access, "", http.StatusOK)
+	if beforeRemoval.Revision != 4 || len(beforeRemoval.Values) != 2 {
+		t.Fatal("simultaneous writes committed more than once")
+	}
 	body, _ := request(native, http.MethodGet, "/api/v1/me", nil, first.Access, http.StatusOK)
 	var identity map[string]string
 	if err := json.Unmarshal([]byte(body), &identity); err != nil || identity["device_id"] != first.DeviceID || identity["username"] != "operator" {
@@ -188,6 +261,10 @@ func TestDeviceEnrollment(t *testing.T) {
 	}
 
 	signIn(other, "/sign-in", "other", "")
+	isolated := preferences(other, get, "", "", http.StatusOK)
+	if isolated.Revision != 0 || len(isolated.Values) != 0 {
+		t.Fatal("different account could see the operator's preferences")
+	}
 	otherPage, _ := request(other, http.MethodGet, "/devices", nil, "", http.StatusOK)
 	request(other, http.MethodPost, "/devices/"+first.DeviceID+"/remove", url.Values{"csrf": {csrf(otherPage)}}, "", http.StatusNotFound)
 	request(native, http.MethodGet, "/api/v1/me", nil, first.Access, http.StatusOK)
@@ -202,6 +279,12 @@ func TestDeviceEnrollment(t *testing.T) {
 	request(browser, http.MethodPost, "/devices/"+first.DeviceID+"/remove", url.Values{"csrf": {csrf(confirm)}}, "", http.StatusSeeOther)
 	request(native, http.MethodGet, "/api/v1/me", nil, first.Access, http.StatusUnauthorized)
 	refresh(first.Refresh, http.StatusBadRequest)
+	preferences(native, get, first.Access, "", http.StatusUnauthorized)
+	preferences(native, patch, first.Access, `{"revision":4,"changes":{"theme":"system"}}`, http.StatusUnauthorized)
+	remaining := preferences(native, get, second.Access, "", http.StatusOK)
+	if remaining.Revision != beforeRemoval.Revision || len(remaining.Values) != len(beforeRemoval.Values) {
+		t.Fatal("revoked installation changed preferences")
+	}
 	request(native, http.MethodGet, "/api/v1/me", nil, second.Access, http.StatusOK)
 
 	rotated := refresh(second.Refresh, http.StatusOK)

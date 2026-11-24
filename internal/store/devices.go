@@ -189,12 +189,18 @@ func (s *Store) RefreshDevice(ctx context.Context, token string) (DeviceTokens, 
 }
 
 func (s *Store) DeviceAccount(ctx context.Context, token string) (Account, string, error) {
+	return deviceAccount(ctx, s.pool, token)
+}
+
+func deviceAccount(ctx context.Context, db interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, token string) (Account, string, error) {
 	if !ValidToken(token) {
 		return Account{}, "", ErrDeviceToken
 	}
 	var account Account
 	var device string
-	err := s.pool.QueryRow(ctx, `UPDATE devices d SET last_contact_at=now() FROM device_tokens t, accounts a
+	err := db.QueryRow(ctx, `UPDATE devices d SET last_contact_at=now() FROM device_tokens t, accounts a
 		WHERE d.id=t.device_id AND a.id=d.account_id AND t.token_digest=$1 AND t.purpose='access'
 		AND t.expires_at > now() AND d.revoked_at IS NULL RETURNING a.id, a.username, d.id`,
 		digest(token)).Scan(&account.ID, &account.Username, &device)
