@@ -87,3 +87,16 @@ dd { margin: 0; }
 .account-form { max-width: 28rem; }
 .account-form button { justify-self: start; }
 code { overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 1rem; }
+.button-link { display: inline-flex; align-items: center; text-decoration: none; }
+.danger { background: var(--error-surface); color: var(--error); border-color: var(--error); }
+.device-list { display: grid; gap: 1rem; padding: 0; list-style: none; }
+.device-list li { border: 1px solid var(--edge); border-radius: 0.4rem; padding: 1rem; }
+.device-list h2 { margin-top: 0; overflow-wrap: anywhere; }
+.device-list li > p { margin-top: 0.5rem; }
+.device-meta { display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; }
+.device-meta dd { overflow-wrap: anywhere; }
+.device-meta > div { min-width: 0; }
+.rename-form { margin-top: 0.65rem; max-width: 25rem; }
+.rename-form button { margin-top: 0.5rem; }
+summary { cursor: pointer; color: var(--accent); width: fit-content; }

@@ -1,0 +1,234 @@
+package portal
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rsipka/ReacherCM-Sync/internal/store"
+)
+
+func TestLoopbackRedirect(t *testing.T) {
+	for _, allowed := range []string{
+		"http://127.0.0.1:35671/oauth/callback",
+		"http://[::1]:35671/oauth/callback",
+	} {
+		if !loopbackRedirect(allowed) {
+			t.Errorf("rejected callback %s", allowed)
+		}
+	}
+	for _, rejected := range []string{
+		"https://127.0.0.1:35671/oauth/callback",
+		"http://localhost:35671/oauth/callback",
+		"http://127.0.0.1/oauth/callback",
+		"http://127.0.0.1:0/oauth/callback",
+		"http://127.0.0.1:65536/oauth/callback",
+		"http://127.0.0.1:35671/oauth/callback?next=other",
+		"http://127.0.0.1:35671/oauth/callback#fragment",
+		"http://127.0.0.1:35671/oauth/call%62ack",
+		"http://example.com@127.0.0.1:35671/oauth/callback",
+		"http://127.0.0.1.example.com:35671/oauth/callback",
+	} {
+		if loopbackRedirect(rejected) {
+			t.Errorf("accepted callback %s", rejected)
+		}
+	}
+}
+
+func TestDeviceEnrollment(t *testing.T) {
+	db, _ := testStore(t)
+	ctx := t.Context()
+	setup, err := db.IssueGrant(ctx, "setup", "", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := hashPassword(testPassword)
+	if err := db.CreateAccount(ctx, "operator", hash, "setup", setup); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateAccount(ctx, "other", hash, "open", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	origin, _ := url.Parse("http://localhost:8080")
+	server := httptest.NewServer(New(db, origin, "invite"))
+	t.Cleanup(server.Close)
+	browser := deviceTestClient(t)
+	other := deviceTestClient(t)
+	native := &http.Client{Timeout: 5 * time.Second}
+	request := func(client *http.Client, method, path string, form url.Values, bearer string, status int) (string, string) {
+		t.Helper()
+		req, err := http.NewRequest(method, server.URL+path, strings.NewReader(form.Encode()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if form != nil {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+		if bearer != "" {
+			req.Header.Set("Authorization", "Bearer "+bearer)
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return checkResponse(t, res, nil, status), res.Header.Get("Location")
+	}
+	csrf := func(body string) string {
+		t.Helper()
+		match := csrfField.FindStringSubmatch(body)
+		if len(match) != 2 {
+			t.Fatalf("missing form token in %s", body)
+		}
+		return match[1]
+	}
+	signIn := func(client *http.Client, path, username, requestID string) string {
+		t.Helper()
+		page, _ := request(client, http.MethodGet, path, nil, "", http.StatusOK)
+		_, next := request(client, http.MethodPost, "/sign-in",
+			url.Values{"csrf": {csrf(page)}, "request": {requestID}, "username": {username}, "password": {testPassword}}, "", http.StatusSeeOther)
+		return next
+	}
+	const callback = "http://127.0.0.1:35671/oauth/callback"
+	start := func(label, target, verifier, state string) url.Values {
+		t.Helper()
+		sum := sha256.Sum256([]byte(verifier))
+		return url.Values{
+			"client_id": {desktopClient}, "response_type": {"code"}, "redirect_uri": {target},
+			"state": {state}, "code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])},
+			"code_challenge_method": {"S256"}, "device_name": {label}, "platform": {"Linux"},
+		}
+	}
+	callbackURL := func(location, state string) *url.URL {
+		t.Helper()
+		u, err := url.Parse(location)
+		if err != nil || u.Scheme+"://"+u.Host+u.Path != callback || u.Query().Get("state") != state {
+			t.Fatalf("unexpected callback URL")
+		}
+		return u
+	}
+	refresh := func(token string, status int) store.DeviceTokens {
+		t.Helper()
+		body, _ := request(native, http.MethodPost, "/oauth/token",
+			url.Values{"grant_type": {"refresh_token"}, "client_id": {desktopClient}, "refresh_token": {token}}, "", status)
+		var issued store.DeviceTokens
+		if err := json.Unmarshal([]byte(body), &issued); err != nil {
+			t.Fatal(err)
+		}
+		return issued
+	}
+	verifier, state := store.NewToken(), store.NewToken()
+	request(browser, http.MethodGet, "/oauth/authorize?"+start("Desktop", "http://example.com/oauth/callback", verifier, state).Encode(), nil, "", http.StatusBadRequest)
+
+	enroll := func(label, decision string, initiallySignedIn bool) store.DeviceTokens {
+		t.Helper()
+		v, state := store.NewToken(), store.NewToken()
+		_, approval := request(browser, http.MethodGet, "/oauth/authorize?"+start(label, callback, v, state).Encode(), nil, "", http.StatusSeeOther)
+		request(other, http.MethodGet, approval, nil, "", http.StatusBadRequest)
+		parsed, _ := url.Parse(approval)
+		id := parsed.Query().Get("request")
+		if !initiallySignedIn {
+			_, login := request(browser, http.MethodGet, approval, nil, "", http.StatusSeeOther)
+			if login != "/sign-in?request="+id || signIn(browser, login, "operator", id) != approval {
+				t.Fatal("sign-in did not return to the pending approval")
+			}
+		}
+		page, _ := request(browser, http.MethodGet, approval, nil, "", http.StatusOK)
+		if !strings.Contains(page, label) || !strings.Contains(page, "operator") {
+			t.Fatal("installation or account missing from approval")
+		}
+		form := url.Values{"csrf": {csrf(page)}, "request": {id}, "decision": {decision}}
+		_, location := request(browser, http.MethodPost, "/oauth/authorize", form, "", http.StatusSeeOther)
+		u := callbackURL(location, state)
+		request(browser, http.MethodPost, "/oauth/authorize", form, "", http.StatusBadRequest)
+		if decision == "deny" {
+			if u.Query().Get("error") != "access_denied" || u.Query().Has("code") {
+				t.Fatal("denial returned an unexpected response")
+			}
+			return store.DeviceTokens{}
+		}
+		exchange := url.Values{
+			"grant_type": {"authorization_code"}, "client_id": {desktopClient}, "code": {u.Query().Get("code")},
+			"redirect_uri": {callback}, "code_verifier": {store.NewToken()},
+		}
+		request(native, http.MethodPost, "/oauth/token", exchange, "", http.StatusBadRequest)
+		exchange.Set("code_verifier", v)
+		exchange.Set("redirect_uri", "http://127.0.0.1:35672/oauth/callback")
+		request(native, http.MethodPost, "/oauth/token", exchange, "", http.StatusBadRequest)
+		exchange.Set("redirect_uri", callback)
+		body, _ := request(native, http.MethodPost, "/oauth/token", exchange, "", http.StatusOK)
+		var tokens store.DeviceTokens
+		if err := json.Unmarshal([]byte(body), &tokens); err != nil || !store.ValidToken(tokens.Access) ||
+			!store.ValidToken(tokens.Refresh) || !store.ValidToken(tokens.DeviceID) {
+			t.Fatal("token endpoint did not return installation credentials")
+		}
+		request(native, http.MethodPost, "/oauth/token", exchange, "", http.StatusBadRequest)
+		return tokens
+	}
+
+	first := enroll("Primary desktop", "approve", false)
+	second := enroll("Secondary desktop", "approve", true)
+	enroll("Denied desktop", "deny", true)
+	body, _ := request(native, http.MethodGet, "/api/v1/me", nil, first.Access, http.StatusOK)
+	var identity map[string]string
+	if err := json.Unmarshal([]byte(body), &identity); err != nil || identity["device_id"] != first.DeviceID || identity["username"] != "operator" {
+		t.Fatal("native identity endpoint returned the wrong account or device")
+	}
+	list, _ := request(browser, http.MethodGet, "/api/v1/devices", nil, "", http.StatusOK)
+	var devices []store.Device
+	if err := json.Unmarshal([]byte(list), &devices); err != nil || len(devices) != 2 || devices[1].LastContact == nil {
+		t.Fatal("portal device list did not show both installations and last contact")
+	}
+
+	signIn(other, "/sign-in", "other", "")
+	otherPage, _ := request(other, http.MethodGet, "/devices", nil, "", http.StatusOK)
+	request(other, http.MethodPost, "/devices/"+first.DeviceID+"/remove", url.Values{"csrf": {csrf(otherPage)}}, "", http.StatusNotFound)
+	request(native, http.MethodGet, "/api/v1/me", nil, first.Access, http.StatusOK)
+
+	confirm, _ := request(browser, http.MethodGet, "/devices/"+first.DeviceID+"/remove", nil, "", http.StatusOK)
+	request(browser, http.MethodPost, "/devices/"+first.DeviceID+"/rename",
+		url.Values{"csrf": {csrf(confirm)}, "label": {"Renamed desktop"}}, "", http.StatusSeeOther)
+	confirm, _ = request(browser, http.MethodGet, "/devices/"+first.DeviceID+"/remove", nil, "", http.StatusOK)
+	if !strings.Contains(confirm, "Renamed desktop") {
+		t.Fatal("the confirmation did not name the renamed installation")
+	}
+	request(browser, http.MethodPost, "/devices/"+first.DeviceID+"/remove", url.Values{"csrf": {csrf(confirm)}}, "", http.StatusSeeOther)
+	request(native, http.MethodGet, "/api/v1/me", nil, first.Access, http.StatusUnauthorized)
+	refresh(first.Refresh, http.StatusBadRequest)
+	request(native, http.MethodGet, "/api/v1/me", nil, second.Access, http.StatusOK)
+
+	rotated := refresh(second.Refresh, http.StatusOK)
+	if rotated.DeviceID != second.DeviceID || rotated.Refresh == second.Refresh {
+		t.Fatal("refresh did not rotate credentials for the original device")
+	}
+	request(native, http.MethodGet, "/api/v1/me", nil, rotated.Access, http.StatusOK)
+	refresh(second.Refresh, http.StatusBadRequest)
+	request(native, http.MethodGet, "/api/v1/me", nil, rotated.Access, http.StatusUnauthorized)
+	refresh(rotated.Refresh, http.StatusBadRequest)
+
+	signedOut := enroll("Signing out desktop", "approve", true)
+	revoke := url.Values{"client_id": {desktopClient}, "token": {signedOut.Refresh}}
+	request(native, http.MethodPost, "/oauth/revoke", revoke, "", http.StatusOK)
+	request(native, http.MethodPost, "/oauth/revoke", revoke, "", http.StatusOK)
+	request(native, http.MethodGet, "/api/v1/me", nil, signedOut.Access, http.StatusUnauthorized)
+	refresh(signedOut.Refresh, http.StatusBadRequest)
+}
+
+func deviceTestClient(t *testing.T) *http.Client {
+	t.Helper()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &http.Client{
+		Jar: jar, Timeout: 5 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}

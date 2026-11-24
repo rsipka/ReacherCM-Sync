@@ -21,7 +21,7 @@ import (
 //go:embed templates/*.html static/*
 var assets embed.FS
 
-var pages = template.Must(template.ParseFS(assets, "templates/*.html"))
+var pages = template.Must(template.New("portal").Funcs(template.FuncMap{"deviceTime": deviceTime}).ParseFS(assets, "templates/*.html"))
 var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{2,31}$`)
 
 const sessionLifetime = 12 * time.Hour
@@ -49,6 +49,12 @@ type page struct {
 	TokenRequired     bool
 	AllowRegistration bool
 	AllowSetup        bool
+	Request           string
+	DeviceID          string
+	DeviceLabel       string
+	DevicePlatform    string
+	Devices           []store.Device
+	PublicURL         string
 }
 
 func Username(value string) string {
@@ -81,6 +87,17 @@ func New(s *store.Store, publicURL *url.URL, registration string) http.Handler {
 	mux.HandleFunc("GET /reset-password", p.resetPage)
 	mux.HandleFunc("POST /reset-password", p.resetPassword)
 	mux.HandleFunc("GET /devices", p.signedIn(p.devices))
+	mux.HandleFunc("GET /devices/add", p.signedIn(p.addDevice))
+	mux.HandleFunc("GET /devices/{id}/remove", p.signedIn(p.confirmRemove))
+	mux.HandleFunc("POST /devices/{id}/rename", p.signedIn(p.renameDevice))
+	mux.HandleFunc("POST /devices/{id}/remove", p.signedIn(p.removeDevice))
+	mux.HandleFunc("GET /oauth/authorize", p.authorization)
+	mux.HandleFunc("POST /oauth/authorize", p.signedIn(p.decideApproval))
+	mux.HandleFunc("POST /oauth/token", p.token)
+	mux.HandleFunc("POST /oauth/revoke", p.revokeToken)
+	mux.HandleFunc("GET /api/v1/devices", p.browserAPI(p.listDeviceAPI))
+	mux.HandleFunc("PATCH /api/v1/devices/{id}", p.browserAPI(p.changeDeviceAPI))
+	mux.HandleFunc("DELETE /api/v1/devices/{id}", p.browserAPI(p.changeDeviceAPI))
 	mux.HandleFunc("GET /account", p.signedIn(p.account))
 	mux.HandleFunc("POST /account/password", p.signedIn(p.changePassword))
 	mux.HandleFunc("GET /api/v1/me", p.me)
@@ -141,6 +158,7 @@ func (p *Portal) cookie(r *http.Request, name string) string {
 
 func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data page) {
 	data.Host = p.publicURL.Host
+	data.PublicURL = p.publicURL.String()
 	data.CSRF = p.cookie(r, "csrf")
 	if !store.ValidToken(data.CSRF) {
 		data.CSRF = store.NewToken()
@@ -162,12 +180,16 @@ func (p *Portal) parseForm(w http.ResponseWriter, r *http.Request) bool {
 		http.Error(w, "Invalid form", http.StatusBadRequest)
 		return false
 	}
-	token := p.cookie(r, "csrf")
-	if !store.ValidToken(token) || subtle.ConstantTimeCompare([]byte(token), []byte(r.PostForm.Get("csrf"))) != 1 {
+	if !p.validCSRF(r, r.PostForm.Get("csrf")) {
 		http.Error(w, "Form expired. Reload the page and try again.", http.StatusForbidden)
 		return false
 	}
 	return true
+}
+
+func (p *Portal) validCSRF(r *http.Request, submitted string) bool {
+	token := p.cookie(r, "csrf")
+	return store.ValidToken(token) && subtle.ConstantTimeCompare([]byte(token), []byte(submitted)) == 1
 }
 
 func (p *Portal) currentAccount(r *http.Request) (store.Account, error) {

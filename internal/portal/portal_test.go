@@ -36,31 +36,8 @@ func TestPasswordVerification(t *testing.T) {
 }
 
 func TestAccountPortal(t *testing.T) {
-	databaseURL := os.Getenv("REACHERSYNC_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set REACHERSYNC_TEST_DATABASE_URL to run the Postgres integration test")
-	}
+	db, databaseURL := testStore(t)
 	ctx := t.Context()
-	conn, err := pgx.Connect(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = conn.Close(context.Background()) })
-	schema := pgx.Identifier{"reacher_test_" + strings.ToLower(store.NewToken()[:16])}.Sanitize()
-	if _, err := conn.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if _, err := conn.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
-			t.Error(err)
-		}
-	})
-	databaseURL = addSearchPath(t, databaseURL, schema)
-	db, err := store.Open(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
 	reopened, err := store.Open(ctx, databaseURL)
 	if err != nil {
 		t.Fatalf("reapplying existing migrations: %v", err)
@@ -168,6 +145,36 @@ func TestAccountPortal(t *testing.T) {
 	submit("/sign-in", credentials(signIn, "owner", testPassword, ""), http.StatusSeeOther)
 	submit("/sign-out", url.Values{"csrf": {csrf(get("/devices", http.StatusOK))}}, http.StatusSeeOther)
 	get("/api/v1/me", http.StatusUnauthorized)
+}
+
+func testStore(t *testing.T) (*store.Store, string) {
+	t.Helper()
+	databaseURL := os.Getenv("REACHERSYNC_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("set REACHERSYNC_TEST_DATABASE_URL to run the Postgres integration test")
+	}
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close(context.Background()) })
+	schema := pgx.Identifier{"reacher_test_" + strings.ToLower(store.NewToken()[:16])}.Sanitize()
+	if _, err := conn.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := conn.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+			t.Error(err)
+		}
+	})
+	databaseURL = addSearchPath(t, databaseURL, schema)
+	db, err := store.Open(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	return db, databaseURL
 }
 
 func addSearchPath(t *testing.T, databaseURL, schema string) string {

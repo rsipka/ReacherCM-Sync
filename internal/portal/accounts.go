@@ -1,9 +1,9 @@
 package portal
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
@@ -15,7 +15,7 @@ func (p *Portal) signInPage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	data := page{Title: "Sign in", View: "sign-in", AllowRegistration: ready, AllowSetup: !ready}
+	data := page{Title: "Sign in", View: "sign-in", AllowRegistration: ready, AllowSetup: !ready, Request: requestID(r.URL.Query().Get("request"))}
 	switch r.URL.Query().Get("from") {
 	case "new":
 		data.Message = "Your account is ready. Sign in to continue."
@@ -29,10 +29,11 @@ func (p *Portal) signIn(w http.ResponseWriter, r *http.Request) {
 	if !p.parseForm(w, r) {
 		return
 	}
+	request := requestID(r.PostForm.Get("request"))
 	username := Username(r.PostForm.Get("username"))
 	password := r.PostForm.Get("password")
 	if !usernamePattern.MatchString(username) || len(password) > 1024 {
-		p.rejectSignIn(w, r, "")
+		p.rejectSignIn(w, r, "", request)
 		return
 	}
 	if !p.allowPasswordWork(w, r, username) {
@@ -47,7 +48,7 @@ func (p *Portal) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if valid := verifyPassword(password, hash); !valid || account.ID == 0 {
-		p.rejectSignIn(w, r, username)
+		p.rejectSignIn(w, r, username, request)
 		return
 	}
 	if old := p.cookie(r, "session"); old != "" {
@@ -58,7 +59,7 @@ func (p *Portal) signIn(w http.ResponseWriter, r *http.Request) {
 	}
 	session, err := p.store.StartSession(r.Context(), account, hash, time.Now().Add(sessionLifetime))
 	if errors.Is(err, store.ErrAccount) {
-		p.rejectSignIn(w, r, username)
+		p.rejectSignIn(w, r, username, request)
 		return
 	}
 	if err != nil {
@@ -67,12 +68,16 @@ func (p *Portal) signIn(w http.ResponseWriter, r *http.Request) {
 	}
 	p.setCookie(w, "session", session, sessionLifetime)
 	p.setCookie(w, "csrf", store.NewToken(), sessionLifetime)
+	if request != "" {
+		redirect(w, r, approvalPath(request))
+		return
+	}
 	redirect(w, r, "/devices")
 }
 
-func (p *Portal) rejectSignIn(w http.ResponseWriter, r *http.Request, username string) {
+func (p *Portal) rejectSignIn(w http.ResponseWriter, r *http.Request, username, request string) {
 	p.render(w, r, http.StatusUnauthorized, page{
-		Title: "Sign in", View: "sign-in", Username: username, AllowRegistration: true,
+		Title: "Sign in", View: "sign-in", Username: username, AllowRegistration: true, Request: request,
 		Error: "The username or password is incorrect.",
 	})
 }
@@ -117,6 +122,7 @@ func (p *Portal) registrationPage(w http.ResponseWriter, r *http.Request, mode s
 func (p *Portal) createAccountPage(mode string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if data, ok := p.registrationPage(w, r, mode); ok {
+			data.Request = requestID(r.URL.Query().Get("request"))
 			p.render(w, r, http.StatusOK, data)
 		}
 	}
@@ -131,6 +137,7 @@ func (p *Portal) createAccount(mode string) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		data.Request = requestID(r.PostForm.Get("request"))
 		data.Username = Username(r.PostForm.Get("username"))
 		password := r.PostForm.Get("password")
 		token := r.PostForm.Get("token")
@@ -157,7 +164,7 @@ func (p *Portal) createAccount(mode string) http.HandlerFunc {
 		err := p.store.CreateAccount(r.Context(), data.Username, hashPassword(password), purpose, token)
 		switch {
 		case err == nil:
-			redirect(w, r, "/sign-in?from=new")
+			redirect(w, r, withApproval("/sign-in?from=new", data.Request))
 		case errors.Is(err, store.ErrSetup):
 			redirect(w, r, "/sign-in")
 		case errors.Is(err, store.ErrGrant):
@@ -173,14 +180,14 @@ func (p *Portal) createAccount(mode string) http.HandlerFunc {
 }
 
 func (p *Portal) resetPage(w http.ResponseWriter, r *http.Request) {
-	p.render(w, r, http.StatusOK, page{Title: "Reset password", View: "reset", TokenRequired: true})
+	p.render(w, r, http.StatusOK, page{Title: "Reset password", View: "reset", TokenRequired: true, Request: requestID(r.URL.Query().Get("request"))})
 }
 
 func (p *Portal) resetPassword(w http.ResponseWriter, r *http.Request) {
 	if !p.parseForm(w, r) {
 		return
 	}
-	data := page{Title: "Reset password", View: "reset", TokenRequired: true}
+	data := page{Title: "Reset password", View: "reset", TokenRequired: true, Request: requestID(r.PostForm.Get("request"))}
 	token := r.PostForm.Get("token")
 	password := r.PostForm.Get("password")
 	data.Error = passwordError(password)
@@ -205,11 +212,7 @@ func (p *Portal) resetPassword(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	redirect(w, r, "/sign-in?from=password")
-}
-
-func (p *Portal) devices(w http.ResponseWriter, r *http.Request, account store.Account) {
-	p.render(w, r, http.StatusOK, page{Title: "Devices", View: "devices", Session: account.Username})
+	redirect(w, r, withApproval("/sign-in?from=password", data.Request))
 }
 
 func (p *Portal) account(w http.ResponseWriter, r *http.Request, account store.Account) {
@@ -258,16 +261,40 @@ func (p *Portal) changePassword(w http.ResponseWriter, r *http.Request, account 
 }
 
 func (p *Portal) me(w http.ResponseWriter, r *http.Request) {
-	account, err := p.currentAccount(r)
-	if err != nil && !errors.Is(err, store.ErrAccount) {
+	var account store.Account
+	var device string
+	var err error
+	if header := r.Header.Get("Authorization"); header != "" {
+		scheme, token, found := strings.Cut(header, " ")
+		if !found || !strings.EqualFold(scheme, "Bearer") {
+			err = store.ErrDeviceToken
+		} else {
+			account, device, err = p.store.DeviceAccount(r.Context(), token)
+		}
+		if errors.Is(err, store.ErrDeviceToken) {
+			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+		}
+	} else {
+		account, err = p.currentAccount(r)
+	}
+	if errors.Is(err, store.ErrAccount) || errors.Is(err, store.ErrDeviceToken) {
+		jsonResponse(w, http.StatusUnauthorized, map[string]string{"error": "sign_in_required"})
+		return
+	}
+	if err != nil {
 		fail(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	if errors.Is(err, store.ErrAccount) {
-		w.WriteHeader(http.StatusUnauthorized)
-		_ = json.NewEncoder(w).Encode(map[string]string{"error": "sign_in_required"})
-		return
+	response := map[string]string{"username": account.Username}
+	if device != "" {
+		response["device_id"] = device
 	}
-	_ = json.NewEncoder(w).Encode(map[string]string{"username": account.Username})
+	jsonResponse(w, http.StatusOK, response)
+}
+
+func requestID(value string) string {
+	if store.ValidToken(value) {
+		return value
+	}
+	return ""
 }
