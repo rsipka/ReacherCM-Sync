@@ -1,42 +1,99 @@
-{{define "vault-title"}}{{if and .DisplayName (ne .DisplayName "__personal__")}}{{.DisplayName}}{{else if .OrganizationID}}Shared vault{{else}}Personal vault{{end}}{{end}}
+{{define "vault-title"}}{{if .PortalLabel}}{{.PortalLabel}}{{else if and .DisplayName (ne .DisplayName "__personal__")}}{{.DisplayName}}{{else if .OrganizationID}}Shared vault{{else}}Personal vault{{end}}{{end}}
+{{define "vault-path"}}/vaults/{{if .OrganizationID}}organizations/{{.OrganizationID}}/{{end}}{{.ID}}{{end}}
+{{define "vault-upload"}}{{if .UploadedAt}}<time datetime="{{.UploadedAt.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.UploadedAt.UTC.Format "02 Jan 2006, 15:04 UTC"}}</time>{{else}}Unavailable{{end}}{{end}}
 
 {{define "vault-status"}}
-  <p class="muted">Vaults stored on this server. Last upload shows when the server accepted a bundle.</p>
+  <p class="muted">View synced vaults, their latest uploads, and the devices that have applied them.</p>
   {{if .VaultStatuses}}
-    <ul class="device-list">
+    <ul class="vault-grid">
       {{range .VaultStatuses}}
-        <li>
-          <strong>{{template "vault-title" .}}</strong>
-          <div>{{if .OrganizationID}}<a href="/organizations/{{.OrganizationID}}">{{.OrganizationName}}</a> · {{.Role}}{{else}}Personal{{end}}</div>
-          <div class="muted"><code>{{.ID}}</code></div>
-          <div>
-            {{if .UploadedAt}}Last upload <time datetime="{{.UploadedAt.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.UploadedAt.UTC.Format "02 Jan 2006, 15:04:05 UTC"}}</time>{{else}}Upload time unavailable{{end}}
+        <li class="vault-card">
+          <div class="card-header">
+            <h2>{{template "vault-title" .}}</h2>
+            {{if .OrganizationID}}<span class="badge">Shared</span>{{else}}<span class="badge">Personal</span>{{end}}
           </div>
-          <p><a href="{{if .OrganizationID}}/vaults/organizations/{{.OrganizationID}}/{{.ID}}/devices{{else}}/vaults/{{.ID}}/devices{{end}}">View device status</a></p>
-          {{if .RotationRequired}}<p class="muted">Uploads paused until the vault owner rotates its key.</p>{{end}}
+          {{if .OrganizationID}}<p><a href="/organizations/{{.OrganizationID}}">{{.OrganizationName}}</a> <span class="muted">· {{.Role}}</span></p>{{end}}
+          <dl class="vault-meta"><div><dt>Last upload</dt><dd>{{template "vault-upload" .}}</dd></div></dl>
+          {{if .RotationRequired}}<p class="notice warning">Uploads paused pending key rotation.</p>{{end}}
+          <a class="button secondary compact button-link" href="{{template "vault-path" .}}/devices">{{if eq .Role "owner"}}Manage vault{{else}}View device status{{end}}</a>
         </li>
       {{end}}
     </ul>
   {{else}}
-    <p>No synced vaults are available for this account.</p>
+    <p class="empty-state">No synced vaults are available for this account.</p>
   {{end}}
 {{end}}
 
 {{define "vault-devices"}}
-  <p><a href="/vaults">Back to vault sync</a></p>
-  <h2>{{template "vault-title" .VaultStatus}}</h2>
-  <p class="muted">Status is based on reports from the devices signed in to your account.</p>
-  {{if .VaultDevices}}
-    <ul class="device-list">
-      {{range .VaultDevices}}
-        <li>
-          <strong>{{.Label}}</strong> · {{.Platform}}
-          <div>{{if not .ReportedAt}}No report yet{{else if .Current}}Up to date{{else}}Behind{{end}}</div>
-          {{if .ReportedAt}}<div class="muted">Last report {{.ReportedAt.UTC.Format "02 Jan 2006, 15:04:05 UTC"}}</div>{{end}}
-        </li>
-      {{end}}
-    </ul>
-  {{else}}
-    <p>No active devices for this account.</p>
+  <p><a href="/vaults">Back to vaults</a></p>
+  <div class="detail-heading">
+    <h2>{{template "vault-title" .VaultStatus}}</h2>
+    <span class="badge">{{.VaultStatus.Role}}</span>
+  </div>
+  <dl class="vault-meta">
+    <div><dt>Last upload</dt><dd>{{template "vault-upload" .VaultStatus}}</dd></div>
+    <div><dt>Vault ID</dt><dd><code>{{.VaultStatus.ID}}</code></dd></div>
+  </dl>
+  {{if .VaultStatus.RotationRequired}}
+    <p class="notice warning">Uploads are paused. The vault owner must complete key rotation in Reacher CM.</p>
   {{end}}
+  <div class="detail-grid">
+    <section class="detail-card">
+      <h2>Device status</h2>
+      <p class="muted">Reports from devices signed in to your account.</p>
+      {{if .VaultDevices}}
+        <ul class="compact-list">
+          {{range .VaultDevices}}
+            <li>
+              <div class="card-header">
+                <strong>{{.Label}}</strong>
+                {{if not .ReportedAt}}<span class="badge neutral">No report yet</span>{{else if .Current}}<span class="badge success">Up to date</span>{{else}}<span class="badge warning">Behind</span>{{end}}
+              </div>
+              <p class="muted">{{.Platform}}{{if .ReportedAt}} · {{deviceTime .ReportedAt}}{{end}}</p>
+            </li>
+          {{end}}
+        </ul>
+      {{else}}
+        <p class="empty-state">No active devices for this account.</p>
+      {{end}}
+    </section>
+    {{if eq .VaultStatus.Role "owner"}}
+      <section class="detail-card">
+        <h2>Vault settings</h2>
+        <form class="fields" action="{{template "vault-path" .VaultStatus}}/label" method="post">
+          {{template "csrf" .}}
+          <div>
+            <label for="vault-label">Portal label</label>
+            <input id="vault-label" name="label" maxlength="64" value="{{.VaultStatus.PortalLabel}}" aria-describedby="vault-label-hint">
+            <p id="vault-label-hint" class="hint">Shown in this portal. Clear the field to use the synced vault name.</p>
+          </div>
+          <button class="button secondary" type="submit">Save label</button>
+        </form>
+        {{if .VaultStatus.OrganizationID}}
+          <h2>Shared access</h2>
+          <p class="muted">Use Reacher CM to grant access and rotate encryption keys.</p>
+          {{if .VaultMembers}}
+            <ul class="compact-list">
+              {{range .VaultMembers}}
+                <li>
+                  <div class="card-header"><strong>{{.Username}}</strong> <span class="badge">{{.Role}}</span></div>
+                  <details>
+                    <summary>Remove access</summary>
+                    <p class="hint">Uploads pause until you rotate the vault key in Reacher CM.</p>
+                    <form class="actions" action="{{template "vault-path" $.VaultStatus}}/revoke" method="post">
+                      {{template "csrf" $}}
+                      <input type="hidden" name="username" value="{{.Username}}">
+                      <button class="button danger compact" type="submit">Revoke access for {{.Username}}</button>
+                    </form>
+                  </details>
+                </li>
+              {{end}}
+            </ul>
+          {{else}}
+            <p class="empty-state">No shared access grants.</p>
+          {{end}}
+        {{end}}
+      </section>
+    {{end}}
+  </div>
 {{end}}

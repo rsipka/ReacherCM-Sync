@@ -10,6 +10,7 @@ import (
 type VaultStatus struct {
 	ID               string
 	DisplayName      string
+	PortalLabel      string
 	OrganizationID   string
 	OrganizationName string
 	Role             string
@@ -20,10 +21,10 @@ type VaultStatus struct {
 
 // The inventory projects metadata only. Organization roles do not give
 // visibility into a vault unless the account owns it or has a grant.
-const visibleVaults = `SELECT vault_id::text AS vault_id,display_name,'' AS organization_id,
+const visibleVaults = `SELECT vault_id::text AS vault_id,display_name,portal_label,'' AS organization_id,
 	'' AS organization_name,'owner',uploaded_at,false,etag FROM personal_vault_bundles WHERE account_id=$1
 	UNION ALL
-	SELECT v.vault_id::text,v.display_name,o.id::text,o.name,
+	SELECT v.vault_id::text,v.display_name,v.portal_label,o.id::text,o.name,
 		CASE WHEN v.owner_account_id=$1 THEN 'owner' ELSE g.role END,v.uploaded_at,v.rotation_required,v.etag
 	FROM organization_vaults v
 	JOIN organizations o ON o.id=v.organization_id
@@ -32,7 +33,7 @@ const visibleVaults = `SELECT vault_id::text AS vault_id,display_name,'' AS orga
 	WHERE v.etag IS NOT NULL AND (v.owner_account_id=$1 OR g.account_id IS NOT NULL)`
 
 func (s *Store) VaultStatuses(ctx context.Context, accountID int64) ([]VaultStatus, error) {
-	rows, err := s.pool.Query(ctx, visibleVaults+` ORDER BY organization_name,display_name,vault_id`, accountID)
+	rows, err := s.pool.Query(ctx, `SELECT * FROM (`+visibleVaults+`) AS allowed ORDER BY organization_name,COALESCE(NULLIF(portal_label,''),display_name),vault_id`, accountID)
 	if err != nil {
 		return nil, err
 	}

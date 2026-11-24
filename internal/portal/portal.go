@@ -2,6 +2,7 @@ package portal
 
 import (
 	"bytes"
+	"context"
 	"crypto/subtle"
 	"embed"
 	"errors"
@@ -40,7 +41,15 @@ type Portal struct {
 	limitUntil    time.Time
 }
 
+type serverAdminContextKey struct{}
+
 type page struct {
+	ServerAdmin       bool
+	Users             []store.AdminUser
+	UserQuery         string
+	UserNext          string
+	AdminLink         string
+	VaultMembers      []store.VaultMember
 	VaultStatuses     []store.VaultStatus
 	VaultStatus       store.VaultStatus
 	VaultDevices      []store.VaultDeviceStatus
@@ -122,6 +131,12 @@ func New(s *store.Store, publicURL *url.URL, registration string, vaultMaxBytes 
 	mux.HandleFunc("GET /api/v1/devices", p.browserAPI(p.listDeviceAPI))
 	mux.HandleFunc("PATCH /api/v1/devices/{id}", p.browserAPI(p.changeDeviceAPI))
 	mux.HandleFunc("DELETE /api/v1/devices/{id}", p.browserAPI(p.changeDeviceAPI))
+	mux.HandleFunc("GET /admin/users", p.serverAdmin(p.adminUsers))
+	mux.HandleFunc("POST /admin/users/invite", p.serverAdmin(p.issueAdminLink))
+	mux.HandleFunc("POST /admin/users/{username}/reset", p.serverAdmin(p.issueAdminLink))
+	mux.HandleFunc("POST /vaults/{id}/label", p.signedIn(p.updateVaultLabel))
+	mux.HandleFunc("POST /vaults/organizations/{org}/{id}/label", p.signedIn(p.updateVaultLabel))
+	mux.HandleFunc("POST /vaults/organizations/{org}/{id}/revoke", p.signedIn(p.revokeVaultMember))
 	mux.HandleFunc("GET /account", p.signedIn(p.account))
 	mux.HandleFunc("POST /account/email", p.signedIn(p.changeEmail))
 	mux.HandleFunc("POST /account/password", p.signedIn(p.changePassword))
@@ -206,6 +221,7 @@ func (p *Portal) cookie(r *http.Request, name string) string {
 }
 
 func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data page) {
+	data.ServerAdmin, _ = r.Context().Value(serverAdminContextKey{}).(bool)
 	data.Host = p.publicURL.Host
 	data.PublicURL = p.publicURL.String()
 	data.CSRF = p.cookie(r, "csrf")
@@ -256,8 +272,18 @@ func (p *Portal) signedIn(handler func(http.ResponseWriter, *http.Request, store
 			fail(w, err)
 			return
 		}
-		handler(w, r, account)
+		handler(w, r.WithContext(context.WithValue(r.Context(), serverAdminContextKey{}, account.ServerAdmin)), account)
 	}
+}
+
+func (p *Portal) serverAdmin(handler func(http.ResponseWriter, *http.Request, store.Account)) http.HandlerFunc {
+	return p.signedIn(func(w http.ResponseWriter, r *http.Request, account store.Account) {
+		if !account.ServerAdmin {
+			http.Error(w, "Server administrator access required.", http.StatusForbidden)
+			return
+		}
+		handler(w, r, account)
+	})
 }
 
 func redirect(w http.ResponseWriter, r *http.Request, path string) {

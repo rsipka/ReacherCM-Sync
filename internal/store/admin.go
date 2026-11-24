@@ -1,0 +1,52 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+var ErrServerAdmin = errors.New("server administrator access required")
+
+const AdminUserPageSize = 50
+
+type AdminUser struct {
+	Username      string
+	ServerAdmin   bool
+	CreatedAt     time.Time
+	ActiveDevices int
+}
+
+func (s *Store) AdminUsers(ctx context.Context, query, after string) ([]AdminUser, error) {
+	rows, err := s.pool.Query(ctx, `SELECT a.username,a.server_admin,a.created_at,
+		(SELECT count(*) FROM devices d WHERE d.account_id=a.id AND d.revoked_at IS NULL)
+		FROM accounts a WHERE strpos(a.username,$1)>0 AND a.username>$2
+		ORDER BY a.username LIMIT $3`, query, after, AdminUserPageSize+1)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[AdminUser])
+}
+
+func (s *Store) SetServerAdmin(ctx context.Context, username string, grant bool) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockAccounts(ctx, tx); err != nil {
+			return err
+		}
+		var id int64
+		err := tx.QueryRow(ctx, `UPDATE accounts SET server_admin=$2 WHERE username=$1 RETURNING id`, username, grant).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrAccount
+		}
+		if err != nil {
+			return err
+		}
+		// A server-admin promotion must invalidate earlier support reset links.
+		if grant {
+			_, err = tx.Exec(ctx, `DELETE FROM account_grants WHERE account_id=$1 AND purpose='reset'`, id)
+		}
+		return err
+	})
+}

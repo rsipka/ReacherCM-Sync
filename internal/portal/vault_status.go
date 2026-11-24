@@ -50,7 +50,7 @@ func (p *Portal) vaultStatusPage(w http.ResponseWriter, r *http.Request, account
 		return
 	}
 	p.render(w, r, http.StatusOK, page{
-		Title: "Vault sync", View: "vault-status", Session: account.Username, VaultStatuses: vaults,
+		Title: "Vaults", View: "vault-status", Session: account.Username, VaultStatuses: vaults,
 	})
 }
 
@@ -60,7 +60,7 @@ func (p *Portal) vaultDevicesPage(w http.ResponseWriter, r *http.Request, accoun
 		http.NotFound(w, r)
 		return
 	}
-	vault, devices, err := p.store.VaultDeviceStatuses(r.Context(), account.ID, org, id)
+	vault, devices, members, err := p.store.VaultDeviceStatuses(r.Context(), account.ID, org, id)
 	if errors.Is(err, store.ErrVaultBundleMissing) {
 		http.NotFound(w, r)
 		return
@@ -69,10 +69,17 @@ func (p *Portal) vaultDevicesPage(w http.ResponseWriter, r *http.Request, accoun
 		fail(w, err)
 		return
 	}
-	p.render(w, r, http.StatusOK, page{
-		Title: "Vault sync by device", View: "vault-devices", Session: account.Username,
-		VaultStatus: vault, VaultDevices: devices,
-	})
+	data := page{
+		Title: "Vault details", View: "vault-devices", Session: account.Username,
+		VaultStatus: vault, VaultDevices: devices, VaultMembers: members,
+	}
+	switch r.URL.Query().Get("saved") {
+	case "label":
+		data.Message = "Vault label saved."
+	case "access":
+		data.Message = "Access revoked. Complete key rotation from Reacher CM."
+	}
+	p.render(w, r, http.StatusOK, data)
 }
 
 func (p *Portal) reportVaultApplied(w http.ResponseWriter, r *http.Request) {

@@ -16,8 +16,9 @@
       {{if .Session}}
         <nav aria-label="Main">
           <a href="/devices" {{if eq .View "devices"}}aria-current="page"{{end}}>Devices</a>
-          <a href="/vaults" {{if or (eq .View "vault-status") (eq .View "vault-devices")}}aria-current="page"{{end}}>Vault sync</a>
+          <a href="/vaults" {{if or (eq .View "vault-status") (eq .View "vault-devices")}}aria-current="page"{{end}}>Vaults</a>
           <a href="/organizations" {{if or (eq .View "organizations") (eq .View "organization") (eq .View "organization-audit")}}aria-current="page"{{end}}>Organizations</a>
+          {{if .ServerAdmin}}<a href="/admin/users" {{if eq .View "admin-users"}}aria-current="page"{{end}}>Users</a>{{end}}
           <a href="/account" {{if eq .View "account"}}aria-current="page"{{end}}>Account</a>
           <form action="/sign-out" method="post">
             {{template "csrf" .}}
@@ -67,6 +68,8 @@
         {{template "organization-audit" .}}
       {{else if eq .View "join-organization"}}
         {{template "join-organization" .}}
+      {{else if eq .View "admin-users"}}
+        {{template "admin-users" .}}
       {{else if eq .View "account"}}
         {{template "account" .}}
       {{end}}

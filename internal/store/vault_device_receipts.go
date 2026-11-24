@@ -54,9 +54,10 @@ func (s *Store) ReportVaultApplied(ctx context.Context, token, org, vault, revis
 	})
 }
 
-func (s *Store) VaultDeviceStatuses(ctx context.Context, accountID int64, org, id string) (VaultStatus, []VaultDeviceStatus, error) {
+func (s *Store) VaultDeviceStatuses(ctx context.Context, accountID int64, org, id string) (VaultStatus, []VaultDeviceStatus, []VaultMember, error) {
 	var vault VaultStatus
 	var devices []VaultDeviceStatus
+	var members []VaultMember
 	// The inventory authorization and device receipts should all reflect
 	// the same snapshot when a revision changes or an account loses a grant.
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
@@ -81,7 +82,17 @@ func (s *Store) VaultDeviceStatuses(ctx context.Context, accountID int64, org, i
 			return err
 		}
 		devices, err = pgx.CollectRows(rows, pgx.RowToStructByPos[VaultDeviceStatus])
+		if err != nil || vault.Role != "owner" || org == "" {
+			return err
+		}
+		rows, err = tx.Query(ctx, `SELECT a.username,g.role FROM organization_vault_grants g
+			JOIN accounts a ON a.id=g.account_id
+			WHERE g.organization_id=$1 AND g.vault_id=$2 ORDER BY a.username`, org, id)
+		if err != nil {
+			return err
+		}
+		members, err = pgx.CollectRows(rows, pgx.RowToStructByPos[VaultMember])
 		return err
 	})
-	return vault, devices, err
+	return vault, devices, members, err
 }

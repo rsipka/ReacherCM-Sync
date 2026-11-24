@@ -104,6 +104,7 @@ func TestAccountPortal(t *testing.T) {
 	get("/", http.StatusSeeOther)
 	get("/devices", http.StatusSeeOther)
 	get("/api/v1/me", http.StatusUnauthorized)
+	get("/admin/users", http.StatusSeeOther)
 	setup := get("/setup", http.StatusOK)
 	get("/static/token.js", http.StatusOK)
 	get("/static/portal.css", http.StatusOK)
@@ -149,7 +150,34 @@ func TestAccountPortal(t *testing.T) {
 	if strings.Contains(get("/account", http.StatusOK), "User&#43;tag@example.com") {
 		t.Fatal("another account's email was visible")
 	}
+	admin := get("/admin/users", http.StatusOK)
+	if !strings.Contains(admin, "Server admin") || !strings.Contains(admin, "member") || strings.Contains(admin, "example.com") {
+		t.Fatal("admin directory did not show usernames and roles with private emails omitted")
+	}
+	adminCSRF := url.Values{"csrf": {csrf(admin)}}
+	submit("/admin/users/invite", url.Values{}, http.StatusForbidden)
+	if body := submit("/admin/users/invite", adminCSRF, http.StatusOK); !strings.Contains(body, "/register#") {
+		t.Fatal("administrator could not generate an invitation")
+	}
+	if body := submit("/admin/users/member/reset", adminCSRF, http.StatusOK); !strings.Contains(body, "/reset-password#") {
+		t.Fatal("administrator could not generate a member reset link")
+	}
+	submit("/admin/users/owner/reset", adminCSRF, http.StatusNotFound)
+	if body := get("/admin/users?q=does-not-exist", http.StatusOK); !strings.Contains(body, "No users match") {
+		t.Fatal("admin user filter did not narrow the results")
+	}
 	submit("/sign-in", credentials(get("/sign-in", http.StatusOK), "member", testPassword, ""), http.StatusSeeOther)
+
+	get("/admin/users", http.StatusForbidden)
+	submit("/admin/users/invite", url.Values{"csrf": {csrf(get("/account", http.StatusOK))}}, http.StatusForbidden)
+	if err := db.SetServerAdmin(ctx, "member", true); err != nil {
+		t.Fatal(err)
+	}
+	get("/admin/users", http.StatusOK)
+	if err := db.SetServerAdmin(ctx, "member", false); err != nil {
+		t.Fatal(err)
+	}
+	get("/admin/users", http.StatusForbidden)
 	memberAccount := get("/account", http.StatusOK)
 	if !strings.Contains(memberAccount, `name="email" type="email" value="User&#43;tag@example.com"`) {
 		t.Fatal("registration email was not saved")
