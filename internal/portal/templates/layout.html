@@ -1,0 +1,112 @@
+{{define "layout"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · Reacher CM Sync</title>
+  <link rel="stylesheet" href="/static/portal.css">
+  {{if .TokenRequired}}<script src="/static/token.js" defer></script>{{end}}
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="bar-content">
+      <a href="/" class="wordmark"><span class="mark" aria-hidden="true">›_</span>Reacher CM Sync</a>
+      {{if .Session}}
+        <nav aria-label="Main">
+          <a href="/devices" {{if eq .View "devices"}}aria-current="page"{{end}}>Devices</a>
+          <a href="/account" {{if eq .View "account"}}aria-current="page"{{end}}>Account</a>
+          <form action="/sign-out" method="post">
+            {{template "csrf" .}}
+            <button class="button secondary compact" type="submit">Sign out</button>
+          </form>
+        </nav>
+      {{end}}
+    </div>
+  </header>
+  <main id="main" class="{{if .Session}}workspace{{else}}auth-page{{end}}">
+    <section class="panel">
+      <h1>{{.Title}}</h1>
+      {{if not .Session}}<p class="muted instance">{{.Host}}</p>{{end}}
+      {{if .Error}}<p id="form-error" class="notice error" role="alert">{{.Error}}</p>{{end}}
+      {{if .Message}}<p class="notice success" role="status">{{.Message}}</p>{{end}}
+      {{if eq .View "sign-in"}}
+        {{template "sign-in" .}}
+      {{else if or (eq .View "setup") (eq .View "register") (eq .View "reset")}}
+        {{template "credentials" .}}
+      {{else if eq .View "devices"}}
+        <p class="muted">No installations enrolled. Device enrollment will be available when Reacher CM supports signing in to this server.</p>
+      {{else if eq .View "account"}}
+        {{template "account" .}}
+      {{end}}
+    </section>
+  </main>
+</body>
+</html>
+{{end}}
+
+{{define "csrf"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}
+
+{{define "username"}}
+  <label for="username">Username</label>
+  <input id="username" name="username" value="{{.Username}}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required{{if .Error}} aria-describedby="form-error"{{end}}>
+{{end}}
+
+{{define "sign-in"}}
+  <form class="fields" action="/sign-in" method="post">
+    {{template "csrf" .}}
+    <div>{{template "username" .}}</div>
+    <div>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required{{if .Error}} aria-describedby="form-error"{{end}}>
+    </div>
+    <button class="button primary" type="submit">Sign in</button>
+  </form>
+  <div class="links">
+    {{if .AllowSetup}}<a href="/setup">Set up this instance</a>{{end}}
+    {{if .AllowRegistration}}<a href="/register">Create account</a>{{end}}
+    <a href="/reset-password">Reset password</a>
+  </div>
+{{end}}
+
+{{define "credentials"}}
+  {{if eq .View "setup"}}<p>Generate a setup link on the Compose host with <code>docker compose exec app /reachersync setup</code>.</p>{{end}}
+  {{if and (eq .View "register") .TokenRequired}}<p>Ask your server operator for an invitation link.</p>{{end}}
+  {{if eq .View "reset"}}<p>Ask your server operator for a password reset link.</p>{{end}}
+  <form class="fields" action="{{if eq .View "reset"}}/reset-password{{else if eq .View "setup"}}/setup{{else}}/register{{end}}" method="post">
+    {{template "csrf" .}}
+    {{if .TokenRequired}}
+      <div>
+        <label for="token">{{if eq .View "setup"}}Setup{{else if eq .View "reset"}}Reset{{else}}Invitation{{end}} token</label>
+        <input id="token" name="token" type="password" autocomplete="off" required maxlength="43"{{if .Error}} aria-describedby="form-error"{{end}}>
+        <p class="hint" id="token-ready" hidden>Token loaded from your link.</p>
+      </div>
+    {{end}}
+    {{if ne .View "reset"}}<div>{{template "username" .}}</div>{{end}}
+    <div>{{template "new-password" .}}</div>
+    <button class="button primary" type="submit">{{if eq .View "reset"}}Reset password{{else}}Create account{{end}}</button>
+  </form>
+  <div class="links"><a href="/sign-in">Back to sign in</a></div>
+{{end}}
+
+{{define "new-password"}}
+  <label for="password">New password</label>
+  <input id="password" name="password" type="password" autocomplete="new-password" minlength="15" maxlength="1024" required aria-describedby="password-hint{{if .Error}} form-error{{end}}">
+  <p class="hint" id="password-hint">Use at least 15 characters.</p>
+{{end}}
+
+{{define "account"}}
+  <dl class="profile"><dt>Username</dt><dd>{{.Session}}</dd></dl>
+  <h2>Change password</h2>
+  <p class="muted">Changing your password signs you out of all browser sessions.</p>
+  <form class="fields account-form" action="/account/password" method="post">
+    {{template "csrf" .}}
+    <div>
+      <label for="current-password">Current password</label>
+      <input id="current-password" name="current_password" type="password" autocomplete="current-password" required{{if .Error}} aria-describedby="form-error"{{end}}>
+    </div>
+    <div>{{template "new-password" .}}</div>
+    <button class="button primary" type="submit">Change password</button>
+  </form>
+{{end}}

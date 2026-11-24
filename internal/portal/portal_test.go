@@ -1,0 +1,199 @@
+package portal
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/rsipka/ReacherCM-Sync/internal/store"
+)
+
+const testPassword = "test account initial password"
+const newPassword = "test account replacement password"
+
+var csrfField = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
+
+func TestPasswordVerification(t *testing.T) {
+	hash := hashPassword(testPassword)
+	if !verifyPassword(testPassword, hash) || verifyPassword(newPassword, hash) ||
+		verifyPassword(testPassword, passwordPrefix+"invalid$invalid") {
+		t.Fatal("password verification accepted the wrong input")
+	}
+	if hash == hashPassword(testPassword) {
+		t.Fatal("each password hash must have a fresh salt")
+	}
+}
+
+func TestAccountPortal(t *testing.T) {
+	databaseURL := os.Getenv("REACHERSYNC_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("set REACHERSYNC_TEST_DATABASE_URL to run the Postgres integration test")
+	}
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close(context.Background()) })
+	schema := pgx.Identifier{"reacher_test_" + strings.ToLower(store.NewToken()[:16])}.Sanitize()
+	if _, err := conn.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := conn.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+			t.Error(err)
+		}
+	})
+	databaseURL = addSearchPath(t, databaseURL, schema)
+	db, err := store.Open(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	reopened, err := store.Open(ctx, databaseURL)
+	if err != nil {
+		t.Fatalf("reapplying existing migrations: %v", err)
+	}
+	reopened.Close()
+	publicURL, _ := url.Parse("http://localhost:8080")
+	server := httptest.NewServer(New(db, publicURL, "invite"))
+	t.Cleanup(server.Close)
+
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{
+		Jar:           jar,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Timeout:       5 * time.Second,
+	}
+	get := func(path string, status int) string {
+		t.Helper()
+		res, err := client.Get(server.URL + path)
+		return checkResponse(t, res, err, status)
+	}
+	submit := func(path string, form url.Values, status int) string {
+		t.Helper()
+		res, err := client.PostForm(server.URL+path, form)
+		return checkResponse(t, res, err, status)
+	}
+	token := func(purpose, username string, ttl time.Duration) string {
+		t.Helper()
+		value, err := db.IssueGrant(ctx, purpose, username, ttl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	csrf := func(body string) string {
+		t.Helper()
+		parts := csrfField.FindStringSubmatch(body)
+		if len(parts) != 2 {
+			t.Fatal("the form has no CSRF field")
+		}
+		return parts[1]
+	}
+	credentials := func(body, username, password, token string) url.Values {
+		t.Helper()
+		return url.Values{"csrf": {csrf(body)}, "username": {username}, "password": {password}, "token": {token}}
+	}
+
+	get("/healthz", http.StatusNoContent)
+	get("/", http.StatusSeeOther)
+	get("/devices", http.StatusSeeOther)
+	get("/api/v1/me", http.StatusUnauthorized)
+	setup := get("/setup", http.StatusOK)
+	get("/static/token.js", http.StatusOK)
+	get("/static/portal.css", http.StatusOK)
+	expired := token("setup", "", -time.Minute)
+	submit("/setup", credentials(setup, "owner", testPassword, expired), http.StatusBadRequest)
+	valid := token("setup", "", time.Minute)
+	submit("/setup", credentials(setup, "owner", testPassword, valid), http.StatusSeeOther)
+	get("/setup", http.StatusSeeOther)
+	if _, err := db.IssueGrant(ctx, "setup", "", time.Minute); !errors.Is(err, store.ErrSetup) {
+		t.Fatalf("setup after bootstrap returned %v", err)
+	}
+
+	registration := get("/register", http.StatusOK)
+	submit("/register", credentials(registration, "member", testPassword, ""), http.StatusBadRequest)
+	invite := token("invite", "", time.Minute)
+	submit("/register", credentials(registration, "owner", testPassword, invite), http.StatusConflict)
+	submit("/register", credentials(registration, "member", testPassword, invite), http.StatusSeeOther)
+	submit("/register", credentials(registration, "another", testPassword, invite), http.StatusBadRequest)
+
+	signIn := get("/sign-in", http.StatusOK)
+	submit("/sign-in", url.Values{"username": {"owner"}, "password": {testPassword}}, http.StatusForbidden)
+	foreign := credentials(signIn, "owner", testPassword, "")
+	request, _ := http.NewRequest(http.MethodPost, server.URL+"/sign-in", strings.NewReader(foreign.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("Origin", "https://example.com")
+	res, err := client.Do(request)
+	checkResponse(t, res, err, http.StatusForbidden)
+	submit("/sign-in", credentials(signIn, "owner", newPassword, ""), http.StatusUnauthorized)
+	submit("/sign-in", credentials(signIn, "OWNER", testPassword, ""), http.StatusSeeOther)
+	devices := get("/devices", http.StatusOK)
+	if !strings.Contains(devices, "No installations enrolled") {
+		t.Fatal("the initial device state is missing")
+	}
+	var me map[string]string
+	if err := json.Unmarshal([]byte(get("/api/v1/me", http.StatusOK)), &me); err != nil || me["username"] != "owner" {
+		t.Fatalf("unexpected account response: %v", me)
+	}
+
+	reset := token("reset", "owner", time.Minute)
+	submit("/reset-password", credentials(get("/reset-password", http.StatusOK), "", newPassword, reset), http.StatusSeeOther)
+	get("/api/v1/me", http.StatusUnauthorized)
+	submit("/reset-password", credentials(get("/reset-password", http.StatusOK), "", testPassword, reset), http.StatusBadRequest)
+	signIn = get("/sign-in", http.StatusOK)
+	submit("/sign-in", credentials(signIn, "owner", testPassword, ""), http.StatusUnauthorized)
+	submit("/sign-in", credentials(signIn, "owner", newPassword, ""), http.StatusSeeOther)
+	account := get("/account", http.StatusOK)
+	submit("/account/password", url.Values{
+		"csrf": {csrf(account)}, "current_password": {testPassword}, "password": {testPassword},
+	}, http.StatusForbidden)
+	submit("/account/password", url.Values{
+		"csrf": {csrf(account)}, "current_password": {newPassword}, "password": {testPassword},
+	}, http.StatusSeeOther)
+	get("/api/v1/me", http.StatusUnauthorized)
+	signIn = get("/sign-in", http.StatusOK)
+	submit("/sign-in", credentials(signIn, "owner", testPassword, ""), http.StatusSeeOther)
+	submit("/sign-out", url.Values{"csrf": {csrf(get("/devices", http.StatusOK))}}, http.StatusSeeOther)
+	get("/api/v1/me", http.StatusUnauthorized)
+}
+
+func addSearchPath(t *testing.T, databaseURL, schema string) string {
+	t.Helper()
+	u, err := url.Parse(databaseURL)
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+		t.Fatal("test database configuration must be a PostgreSQL URL")
+	}
+	query := u.Query()
+	query.Set("search_path", schema)
+	u.RawQuery = query.Encode()
+	return u.String()
+}
+
+func checkResponse(t *testing.T, res *http.Response, err error, status int) string {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != status {
+		t.Fatalf("%s %s returned %d, want %d: %s", res.Request.Method, res.Request.URL.Path, res.StatusCode, status, body)
+	}
+	return string(body)
+}

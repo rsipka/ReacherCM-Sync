@@ -1,0 +1,259 @@
+package portal
+
+import (
+	"bytes"
+	"crypto/subtle"
+	"embed"
+	"errors"
+	"html/template"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rsipka/ReacherCM-Sync/internal/store"
+)
+
+//go:embed templates/*.html static/*
+var assets embed.FS
+
+var pages = template.Must(template.ParseFS(assets, "templates/*.html"))
+var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{2,31}$`)
+
+const sessionLifetime = 12 * time.Hour
+
+type Portal struct {
+	store         *store.Store
+	publicURL     *url.URL
+	registration  string
+	dummyHash     string
+	passwordSlots chan struct{}
+	limitMu       sync.Mutex
+	attempts      map[string]int
+	limitUntil    time.Time
+}
+
+type page struct {
+	Title             string
+	View              string
+	CSRF              string
+	Username          string
+	Error             string
+	Message           string
+	Host              string
+	Session           string
+	TokenRequired     bool
+	AllowRegistration bool
+	AllowSetup        bool
+}
+
+func Username(value string) string {
+	return strings.ToLower(strings.TrimSpace(value))
+}
+
+func New(s *store.Store, publicURL *url.URL, registration string) http.Handler {
+	p := &Portal{
+		store: s, publicURL: publicURL, registration: registration,
+		dummyHash: hashPassword(store.NewToken()), passwordSlots: make(chan struct{}, 4),
+		attempts: make(map[string]int),
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", p.home)
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.Ping(r.Context()); err != nil {
+			http.Error(w, "Database unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.Handle("GET /static/", http.FileServerFS(assets))
+	mux.HandleFunc("GET /setup", p.createAccountPage("setup"))
+	mux.HandleFunc("POST /setup", p.createAccount("setup"))
+	mux.HandleFunc("GET /register", p.createAccountPage("register"))
+	mux.HandleFunc("POST /register", p.createAccount("register"))
+	mux.HandleFunc("GET /sign-in", p.signInPage)
+	mux.HandleFunc("POST /sign-in", p.signIn)
+	mux.HandleFunc("POST /sign-out", p.signOut)
+	mux.HandleFunc("GET /reset-password", p.resetPage)
+	mux.HandleFunc("POST /reset-password", p.resetPassword)
+	mux.HandleFunc("GET /devices", p.signedIn(p.devices))
+	mux.HandleFunc("GET /account", p.signedIn(p.account))
+	mux.HandleFunc("POST /account/password", p.signedIn(p.changePassword))
+	mux.HandleFunc("GET /api/v1/me", p.me)
+
+	sameOrigin := http.NewCrossOriginProtection().Handler(mux)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		if !strings.HasPrefix(r.URL.Path, "/static/") {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		sameOrigin.ServeHTTP(w, r)
+	})
+}
+
+func (p *Portal) home(w http.ResponseWriter, r *http.Request) {
+	if _, err := p.currentAccount(r); err == nil {
+		redirect(w, r, "/devices")
+		return
+	} else if !errors.Is(err, store.ErrAccount) {
+		fail(w, err)
+		return
+	}
+	ready, err := p.store.Initialized(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !ready {
+		redirect(w, r, "/setup")
+		return
+	}
+	redirect(w, r, "/sign-in")
+}
+
+func (p *Portal) cookieName(name string) string {
+	if p.publicURL.Scheme == "https" {
+		return "__Host-reachersync_" + name
+	}
+	return "reachersync_" + name
+}
+
+func (p *Portal) setCookie(w http.ResponseWriter, name, value string, lifetime time.Duration) {
+	http.SetCookie(w, &http.Cookie{
+		Name: p.cookieName(name), Value: value, Path: "/", MaxAge: int(lifetime.Seconds()),
+		HttpOnly: true, Secure: p.publicURL.Scheme == "https", SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func (p *Portal) cookie(r *http.Request, name string) string {
+	c, err := r.Cookie(p.cookieName(name))
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data page) {
+	data.Host = p.publicURL.Host
+	data.CSRF = p.cookie(r, "csrf")
+	if !store.ValidToken(data.CSRF) {
+		data.CSRF = store.NewToken()
+		p.setCookie(w, "csrf", data.CSRF, sessionLifetime)
+	}
+	var output bytes.Buffer
+	if err := pages.ExecuteTemplate(&output, "layout", data); err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = output.WriteTo(w)
+}
+
+func (p *Portal) parseForm(w http.ResponseWriter, r *http.Request) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Invalid form", http.StatusBadRequest)
+		return false
+	}
+	token := p.cookie(r, "csrf")
+	if !store.ValidToken(token) || subtle.ConstantTimeCompare([]byte(token), []byte(r.PostForm.Get("csrf"))) != 1 {
+		http.Error(w, "Form expired. Reload the page and try again.", http.StatusForbidden)
+		return false
+	}
+	return true
+}
+
+func (p *Portal) currentAccount(r *http.Request) (store.Account, error) {
+	return p.store.Session(r.Context(), p.cookie(r, "session"))
+}
+
+func (p *Portal) signedIn(handler func(http.ResponseWriter, *http.Request, store.Account)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		account, err := p.currentAccount(r)
+		if errors.Is(err, store.ErrAccount) {
+			redirect(w, r, "/sign-in")
+			return
+		}
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		handler(w, r, account)
+	}
+}
+
+func redirect(w http.ResponseWriter, r *http.Request, path string) {
+	http.Redirect(w, r, path, http.StatusSeeOther)
+}
+
+func fail(w http.ResponseWriter, err error) {
+	// Database and request errors may contain connection or account data.
+	slog.Error("Portal operation failed", "error_type", errorType(err))
+	http.Error(w, "The service could not complete your request.", http.StatusServiceUnavailable)
+}
+
+func errorType(err error) string {
+	var typed interface{ SQLState() string }
+	if errors.As(err, &typed) {
+		return typed.SQLState()
+	}
+	return "internal"
+}
+
+func (p *Portal) allowPasswordWork(w http.ResponseWriter, r *http.Request, username string) bool {
+	if !p.allowAttempt(r, username) {
+		w.Header().Set("Retry-After", "60")
+		http.Error(w, "Too many requests. Try again shortly.", http.StatusTooManyRequests)
+		return false
+	}
+	select {
+	case p.passwordSlots <- struct{}{}:
+		return true
+	default:
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, "The server is busy. Try again shortly.", http.StatusServiceUnavailable)
+		return false
+	}
+}
+
+func (p *Portal) allowAttempt(r *http.Request, username string) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	now := time.Now()
+	p.limitMu.Lock()
+	defer p.limitMu.Unlock()
+	if !now.Before(p.limitUntil) {
+		clear(p.attempts)
+		p.limitUntil = now.Add(time.Minute)
+	}
+	sourceKey := "source:" + host
+	if p.attempts[sourceKey] >= 60 || len(p.attempts) >= 8192 {
+		return false
+	}
+	p.attempts[sourceKey]++
+	if username == "" {
+		return true
+	}
+	accountKey := "username:" + username
+	if p.attempts[accountKey] >= 10 {
+		return false
+	}
+	p.attempts[accountKey]++
+	return true
+}
+
+func passwordError(password string) string {
+	if len(password) > 1024 || len([]rune(password)) < 15 {
+		return "Use a password of at least 15 characters and at most 1,024 bytes."
+	}
+	return ""
+}
