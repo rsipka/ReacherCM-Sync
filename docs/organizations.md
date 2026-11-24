@@ -24,7 +24,9 @@ If a remaining grant was created before this feature, the vault owner must verif
 
 Open **Vault sync** in the portal to see which encrypted vaults the server holds for your account. It lists your personal vault and shared vaults you own or have a grant for, with the last accepted upload time and any key rotation pause. An organization role alone does not show its vaults.
 
-The page shows vault names from the bundle header and falls back to the vault ID for older uploads. Bundles stored before the status upgrade have an unknown upload time until the next upload or rotation. The timestamp reports server receipt, so it cannot tell you whether a particular device has downloaded that revision.
+The page shows vault names from the bundle header and falls back to the vault ID for older uploads. Bundles stored before the status upgrade have an unknown upload time until the next upload or rotation. The timestamp reports server receipt.
+
+Select **View device status** on a vault to see the active devices signed in to your account. **Up to date** means a device reported applying the current revision. **Behind** means its last report was for an earlier revision. **No report yet** means the server has received no confirmation for that device and vault. Update the app and let it sync to populate this view. Organization members and admins see their own devices, and revoked devices no longer appear.
 
 ## Audit log
 
@@ -42,10 +44,13 @@ Use a device access token with `Authorization: Bearer <token>`. Organization and
 | GET | `/api/v1/organizations/{org}/vaults` | Vaults accessible to the caller, with their role and their own wrapped key if present |
 | GET | `/api/v1/organizations/{org}/vaults/{id}/bundle` | Vault bytes and ETag |
 | PUT | `/api/v1/organizations/{org}/vaults/{id}/bundle` | Create a vault and upload its first bundle atomically with `If-None-Match: *`, or update it with `If-Match: <etag>` |
+| POST | `/api/v1/organizations/{org}/vaults/{id}/applied` | Report that this device applied the current vault revision |
 | GET | `/api/v1/organizations/{org}/vaults/{id}/members` | Vault owner's grant list, without wrapped keys |
 | PUT | `/api/v1/organizations/{org}/vaults/{id}/members/{username}` | Grant viewer or editor access or transfer ownership |
 | GET | `/api/v1/organizations/{org}/vaults/{id}/rotation` | Owner-only bundle revision, key and grant versions, rotation status, and recipient proofs |
 | PUT | `/api/v1/organizations/{org}/vaults/{id}/rotation` | Atomically replace the ciphertext and all key envelopes, and optionally revoke a grant |
+
+An updated client sends an empty receipt request with `If-Match: <etag>` after verifying and applying the bundle locally. For a personal vault, use `POST /api/v1/vaults/{id}/applied`. A successful receipt returns `204`. If a newer revision is already available, the receipt returns `412` and the last accepted report stays intact. Bundle uploads and downloads do not create receipts.
 
 Bundle requests use the same size limits and preconditions as [personal vault bundles](vault-bundles.md). To grant access, send JSON with `role` set to `viewer`, `editor`, or `owner` and `wrapped_key` set to the Base64-encoded client key envelope. Include `key_epoch` from the vault listing and the desktop's `recipient_proof` for viewer and editor grants. Normal uploads send the current epoch in `X-Reacher-Vault-Key-Epoch`.
 

@@ -3,6 +3,7 @@ package portal
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -51,4 +52,52 @@ func (p *Portal) vaultStatusPage(w http.ResponseWriter, r *http.Request, account
 	p.render(w, r, http.StatusOK, page{
 		Title: "Vault sync", View: "vault-status", Session: account.Username, VaultStatuses: vaults,
 	})
+}
+
+func (p *Portal) vaultDevicesPage(w http.ResponseWriter, r *http.Request, account store.Account) {
+	org, id := r.PathValue("org"), r.PathValue("id")
+	if !vaultID.MatchString(id) || (org != "" && !vaultID.MatchString(org)) {
+		http.NotFound(w, r)
+		return
+	}
+	vault, devices, err := p.store.VaultDeviceStatuses(r.Context(), account.ID, org, id)
+	if errors.Is(err, store.ErrVaultBundleMissing) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	p.render(w, r, http.StatusOK, page{
+		Title: "Vault sync by device", View: "vault-devices", Session: account.Username,
+		VaultStatus: vault, VaultDevices: devices,
+	})
+}
+
+func (p *Portal) reportVaultApplied(w http.ResponseWriter, r *http.Request) {
+	token, ok := deviceRouteToken(w, r)
+	if !ok {
+		return
+	}
+	match := r.Header.Values("If-Match")
+	if len(match) == 0 {
+		jsonResponse(w, http.StatusPreconditionRequired, map[string]string{"error": "vault_revision_required"})
+		return
+	}
+	if len(match) != 1 || !vaultETag.MatchString(match[0]) {
+		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_vault_precondition"})
+		return
+	}
+	err := p.store.ReportVaultApplied(r.Context(), token, r.PathValue("org"), r.PathValue("id"), match[0])
+	switch {
+	case errors.Is(err, store.ErrVaultRevision):
+		jsonResponse(w, http.StatusPreconditionFailed, map[string]string{"error": "vault_revision_changed"})
+	case errors.Is(err, store.ErrVaultBundleMissing):
+		http.NotFound(w, r)
+	case err != nil:
+		sharedVaultError(w, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
