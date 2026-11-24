@@ -41,6 +41,7 @@ type Portal struct {
 }
 
 type page struct {
+	VaultStatuses     []store.VaultStatus
 	Organizations     []store.Organization
 	Organization      store.Organization
 	OrgMembers        []store.OrganizationMember
@@ -100,6 +101,7 @@ func New(s *store.Store, publicURL *url.URL, registration string, vaultMaxBytes 
 	mux.HandleFunc("GET /reset-password", p.resetPage)
 	mux.HandleFunc("POST /reset-password", p.resetPassword)
 	mux.HandleFunc("GET /devices", p.signedIn(p.devices))
+	mux.HandleFunc("GET /vaults", p.signedIn(p.vaultStatusPage))
 	mux.HandleFunc("GET /devices/add", p.signedIn(p.addDevice))
 	mux.HandleFunc("POST /devices/add/pair", p.signedIn(p.beginPairing))
 	mux.HandleFunc("GET /devices/add/pair/{id}", p.signedIn(p.viewPairing))

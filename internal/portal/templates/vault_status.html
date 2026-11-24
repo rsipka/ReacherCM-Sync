@@ -1,0 +1,20 @@
+{{define "vault-status"}}
+  <p class="muted">Vaults stored on this server. Last upload shows when the server accepted a bundle.</p>
+  {{if .VaultStatuses}}
+    <ul class="device-list">
+      {{range .VaultStatuses}}
+        <li>
+          <strong>{{if and .DisplayName (ne .DisplayName "__personal__")}}{{.DisplayName}}{{else if .OrganizationID}}Shared vault{{else}}Personal vault{{end}}</strong>
+          <div>{{if .OrganizationID}}<a href="/organizations/{{.OrganizationID}}">{{.OrganizationName}}</a> · {{.Role}}{{else}}Personal{{end}}</div>
+          <div class="muted"><code>{{.ID}}</code></div>
+          <div>
+            {{if .UploadedAt}}Last upload <time datetime="{{.UploadedAt.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.UploadedAt.UTC.Format "02 Jan 2006, 15:04:05 UTC"}}</time>{{else}}Upload time unavailable{{end}}
+          </div>
+          {{if .RotationRequired}}<p class="muted">Uploads paused until the vault owner rotates its key.</p>{{end}}
+        </li>
+      {{end}}
+    </ul>
+  {{else}}
+    <p>No synced vaults are available for this account.</p>
+  {{end}}
+{{end}}

@@ -73,7 +73,7 @@ func (p *Portal) putVaultRotation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sum := sha256.Sum256(data)
-	bundle := store.VaultBundle{ETag: `"` + hex.EncodeToString(sum[:]) + `"`, Bytes: data}
+	bundle := store.VaultBundle{ETag: `"` + hex.EncodeToString(sum[:]) + `"`, Bytes: data, DisplayName: vaultDisplayName(data, id)}
 	err = p.store.RotateSharedVault(r.Context(), token, org, id, match[0], rotation, bundle)
 	switch {
 	case errors.Is(err, store.ErrVaultRevision):

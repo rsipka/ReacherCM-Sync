@@ -12,8 +12,9 @@ var ErrVaultAlreadyExists = errors.New("account already has a different personal
 var ErrVaultRevision = errors.New("vault bundle revision does not match")
 
 type VaultBundle struct {
-	ETag  string
-	Bytes []byte
+	ETag        string
+	Bytes       []byte
+	DisplayName string
 }
 
 func (s *Store) VaultIDs(ctx context.Context, token string) ([]string, error) {
@@ -62,15 +63,16 @@ func (s *Store) WriteVaultBundle(ctx context.Context, token, vault, expected str
 			return err
 		}
 		if expected != "" {
-			result, err := tx.Exec(ctx, `UPDATE personal_vault_bundles SET etag=$4,bundle=$5
-				WHERE account_id=$1 AND vault_id=$2 AND etag=$3`, account.ID, vault, expected, bundle.ETag, bundle.Bytes)
+			result, err := tx.Exec(ctx, `UPDATE personal_vault_bundles SET etag=$4,bundle=$5,
+				display_name=COALESCE(NULLIF($6,''),display_name),uploaded_at=clock_timestamp()
+				WHERE account_id=$1 AND vault_id=$2 AND etag=$3`, account.ID, vault, expected, bundle.ETag, bundle.Bytes, bundle.DisplayName)
 			if err == nil && result.RowsAffected() == 0 {
 				return ErrVaultRevision
 			}
 			return err
 		}
-		result, err := tx.Exec(ctx, `INSERT INTO personal_vault_bundles (account_id,vault_id,etag,bundle)
-			VALUES ($1,$2,$3,$4) ON CONFLICT (account_id) DO NOTHING`, account.ID, vault, bundle.ETag, bundle.Bytes)
+		result, err := tx.Exec(ctx, `INSERT INTO personal_vault_bundles (account_id,vault_id,etag,bundle,display_name,uploaded_at)
+			VALUES ($1,$2,$3,$4,$5,clock_timestamp()) ON CONFLICT (account_id) DO NOTHING`, account.ID, vault, bundle.ETag, bundle.Bytes, bundle.DisplayName)
 		if err != nil || result.RowsAffected() == 1 {
 			return err
 		}
