@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -173,6 +174,16 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 	if page := vaultPage(owner); !strings.Contains(page, "Private laptop vault") || strings.Contains(page, "opaque personal body") {
 		t.Fatal("personal inventory did not show only vault metadata")
 	}
+	personalURL := "/vaults/" + personal
+	action(owner, personalURL+"/devices", personalURL+"/label", url.Values{"label": {"Laptop daily"}}, http.StatusSeeOther)
+	if page := vaultPage(owner); !strings.Contains(page, "Laptop daily") {
+		t.Fatal("personal portal label did not appear in inventory")
+	}
+	action(outsider, "/account", personalURL+"/label", url.Values{"label": {"Foreign label"}}, http.StatusNotFound)
+	action(owner, personalURL+"/devices", personalURL+"/label", url.Values{"label": {""}}, http.StatusSeeOther)
+	if page := vaultPage(owner); !strings.Contains(page, "Private laptop vault") {
+		t.Fatal("clearing the portal label did not restore the uploaded name")
+	}
 	put(bundle, outsiderDevice.Access, "outsider", "If-None-Match", "*", http.StatusNotFound)
 	initialBundle := `{"format":1,"header":[{"t":"` + vault + `"},{"t":"Staging <Lab>"}],"body":"opaque shared body"}`
 	etag := put(bundle, ownerDevice.Access, initialBundle, "If-None-Match", "*", http.StatusNoContent)
@@ -245,8 +256,16 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 		t.Fatal("viewer's receipt was not visible to the viewer")
 	}
 	res, err = owner.Get(server.URL + statusURL)
-	if page := checkResponse(t, res, err, http.StatusOK); strings.Contains(page, "Up to date") {
-		t.Fatal("owner saw the viewer's device receipt")
+	if page := checkResponse(t, res, err, http.StatusOK); strings.Contains(page, "Up to date") ||
+		!strings.Contains(page, "Revoke access for new-member") || strings.Contains(page, wrapped) {
+		t.Fatal("vault owner view did not show grants and only own device receipts")
+	}
+	managePath := strings.TrimSuffix(statusURL, "/devices")
+	action(member, statusURL, managePath+"/label", url.Values{"label": {"Edited by viewer"}}, http.StatusNotFound)
+	action(member, statusURL, managePath+"/revoke", url.Values{"username": {"new-member"}}, http.StatusNotFound)
+	action(owner, statusURL, managePath+"/label", url.Values{"label": {"Production vault"}}, http.StatusSeeOther)
+	if page := vaultPage(member); !strings.Contains(page, "Production vault") {
+		t.Fatal("shared portal label did not reach authorized viewers")
 	}
 
 	put(grantPath, memberDevice.Access, grant("editor"), "", "", http.StatusForbidden)
@@ -371,6 +390,23 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 	}
 	res, err = outsider.Get(server.URL + path + "/audit")
 	checkResponse(t, res, err, http.StatusForbidden)
+
+	// A shared-vault owner can revoke a grant from the portal even if the
+	// departing recipient is the organization owner.
+	next = state(outsiderDevice.Access)
+	put(slot+"/members/owner", outsiderDevice.Access,
+		fmt.Sprintf(`{"role":"viewer","key_epoch":%d,"wrapped_key":%q}`, next.KeyEpoch, wrapped), "", "", http.StatusNoContent)
+	get(bundle, ownerDevice.Access, http.StatusOK)
+	action(outsider, statusURL, managePath+"/revoke", url.Values{"username": {"owner"}}, http.StatusSeeOther)
+	get(bundle, ownerDevice.Access, http.StatusNotFound)
+	next = state(outsiderDevice.Access)
+	if !next.RotationRequired {
+		t.Fatal("portal revocation did not require key rotation")
+	}
+	put(bundle, outsiderDevice.Access, "old key", "If-Match", next.Revision, http.StatusConflict)
+	complete := store.VaultRotation{KeyEpoch: next.KeyEpoch, ACLVersion: next.ACLVersion, Complete: true, OwnerKey: wrapped}
+	put(rotationPath, outsiderDevice.Access, payload(complete, "portal rotated bundle"), "If-Match", next.Revision, http.StatusNoContent)
+	get(bundle, ownerDevice.Access, http.StatusNotFound)
 
 	// Organization removal is scoped. The original account can still use
 	// other organizations and its personal sync identity.

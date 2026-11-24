@@ -1,0 +1,56 @@
+{{define "admin-users"}}
+  <p class="muted">Invite users to this server and issue one-time password reset links.</p>
+  <div class="management-toolbar">
+    <form class="search-form" action="/admin/users">
+      <label for="user-search">Search by username</label>
+      <div class="inline-form">
+        <input type="search" id="user-search" name="q" value="{{.UserQuery}}" maxlength="32">
+        <button class="button secondary" type="submit">Search</button>
+        {{if .UserQuery}}<a href="/admin/users">Clear</a>{{end}}
+      </div>
+    </form>
+    {{if .AllowRegistration}}
+      <a class="button button-link secondary" href="/register">Open registration</a>
+    {{else}}
+      <form action="/admin/users/invite" method="post">
+        {{template "csrf" .}}
+        <button class="button primary" type="submit">Create invitation</button>
+      </form>
+    {{end}}
+  </div>
+  {{if .AdminLink}}
+    <div class="link-result notice success" role="status">
+      <label for="admin-link">One-time link</label>
+      <input id="admin-link" type="url" value="{{.AdminLink}}" readonly>
+      <p class="hint">Share this link privately with the intended user.</p>
+    </div>
+  {{end}}
+  {{if .Users}}
+    <div class="table-scroll" role="region" aria-label="User directory" tabindex="0">
+      <table class="management-table" aria-label="Server users">
+        <thead><tr><th scope="col">Username</th><th scope="col">Role</th><th scope="col">Joined</th><th scope="col">Active devices</th><th scope="col">Actions</th></tr></thead>
+        <tbody>
+          {{range .Users}}
+            <tr>
+              <th scope="row">{{.Username}}</th>
+              <td>{{if .ServerAdmin}}<span class="badge">Server admin</span>{{else}}User{{end}}</td>
+              <td>{{.CreatedAt.UTC.Format "02 Jan 2006"}}</td>
+              <td>{{.ActiveDevices}}</td>
+              <td>
+                {{if not .ServerAdmin}}
+                  <form action="/admin/users/{{.Username}}/reset" method="post">
+                    {{template "csrf" $}}
+                    <button class="button secondary compact" type="submit" aria-label="Create password reset link for {{.Username}}">Create reset link</button>
+                  </form>
+                {{else}}<span class="muted">Server operator only</span>{{end}}
+              </td>
+            </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{if .UserNext}}<p><a href="?q={{.UserQuery}}&amp;after={{.UserNext}}">Next page</a></p>{{end}}
+  {{else}}
+    <p class="empty-state">No users match this search.</p>
+  {{end}}
+{{end}}

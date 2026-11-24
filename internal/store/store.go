@@ -55,10 +55,14 @@ var vaultDeviceReceiptsMigration string
 //go:embed migrations/010_account_email.sql
 var accountEmailMigration string
 
+//go:embed migrations/011_portal_management.sql
+var portalManagementMigration string
+
 type Account struct {
-	ID       int64
-	Username string
-	Email    string `json:"-"`
+	ID          int64
+	Username    string
+	Email       string `json:"-"`
+	ServerAdmin bool   `json:"-"`
 }
 
 type Store struct {
@@ -89,7 +93,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)`); err != nil {
 			return err
 		}
-		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration} {
+		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration, portalManagementMigration} {
 			version := index + 1
 			var applied bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied); err != nil {
@@ -147,10 +151,30 @@ func (s *Store) Initialized(ctx context.Context) (bool, error) {
 }
 
 func (s *Store) IssueGrant(ctx context.Context, purpose, username string, lifetime time.Duration) (string, error) {
+	return s.issueGrant(ctx, 0, purpose, username, lifetime)
+}
+
+func (s *Store) IssueAdminGrant(ctx context.Context, actorID int64, username string) (string, error) {
+	if username == "" {
+		return s.issueGrant(ctx, actorID, "invite", "", 24*time.Hour)
+	}
+	return s.issueGrant(ctx, actorID, "reset", username, 30*time.Minute)
+}
+
+func (s *Store) issueGrant(ctx context.Context, actorID int64, purpose, username string, lifetime time.Duration) (string, error) {
 	token := NewToken()
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockAccounts(ctx, tx); err != nil {
 			return err
+		}
+		if actorID != 0 {
+			var admin bool
+			if err := tx.QueryRow(ctx, `SELECT server_admin FROM accounts WHERE id=$1`, actorID).Scan(&admin); err != nil {
+				return err
+			}
+			if !admin {
+				return ErrServerAdmin
+			}
 		}
 		ready, err := initialized(ctx, tx)
 		if err != nil {
@@ -171,7 +195,7 @@ func (s *Store) IssueGrant(ctx context.Context, purpose, username string, lifeti
 			}
 			if purpose == "reset" {
 				var id int64
-				err := tx.QueryRow(ctx, `SELECT id FROM accounts WHERE username = $1`, username).Scan(&id)
+				err := tx.QueryRow(ctx, `SELECT id FROM accounts WHERE username=$1 AND ($2::bigint=0 OR NOT server_admin)`, username, actorID).Scan(&id)
 				if errors.Is(err, pgx.ErrNoRows) {
 					return ErrAccount
 				}
@@ -239,7 +263,7 @@ func (s *Store) CreateAccount(ctx context.Context, username, email, hash, purpos
 				return err
 			}
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO accounts (username, email, password_hash) VALUES ($1, NULLIF($2, ''), $3)`, username, email, hash)
+		_, err = tx.Exec(ctx, `INSERT INTO accounts (username, email, password_hash, server_admin) VALUES ($1, NULLIF($2, ''), $3, $4)`, username, email, hash, purpose == "setup")
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return ErrUsername
@@ -330,9 +354,9 @@ func (s *Store) Session(ctx context.Context, token string) (Account, error) {
 		return Account{}, ErrAccount
 	}
 	var account Account
-	err := s.pool.QueryRow(ctx, `SELECT a.id, a.username, COALESCE(a.email, '') FROM browser_sessions AS s
+	err := s.pool.QueryRow(ctx, `SELECT a.id, a.username, COALESCE(a.email, ''), a.server_admin FROM browser_sessions AS s
 		JOIN accounts AS a ON a.id = s.account_id WHERE s.token_digest = $1 AND s.expires_at > now()`,
-		digest(token)).Scan(&account.ID, &account.Username, &account.Email)
+		digest(token)).Scan(&account.ID, &account.Username, &account.Email, &account.ServerAdmin)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrAccount
 	}

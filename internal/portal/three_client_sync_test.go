@@ -117,7 +117,7 @@ func TestThreeNativeClients(t *testing.T) {
 		if len(statuses) != 1 || statuses[0].DisplayName != "Synthetic shared vault" || statuses[0].UploadedAt == nil {
 			t.Fatalf("%s did not see the stored vault and upload time", username)
 		}
-		_, receipts, err := db.VaultDeviceStatuses(ctx, account.ID, org.ID, statuses[0].ID)
+		_, receipts, _, err := db.VaultDeviceStatuses(ctx, account.ID, org.ID, statuses[0].ID)
 		if err != nil || len(receipts) != 1 || !receipts[0].Current || receipts[0].ReportedAt == nil {
 			t.Fatalf("%s did not report the final revision from the native client: %v", username, err)
 		}

@@ -33,6 +33,7 @@ func run(args []string) error {
 		return healthcheck()
 	}
 	var purpose, path, username string
+	var adminAction string
 	var lifetime time.Duration
 	switch {
 	case len(args) == 1 && args[0] == "serve":
@@ -43,8 +44,10 @@ func run(args []string) error {
 	case len(args) == 2 && args[0] == "reset-password":
 		purpose, path, lifetime = "reset", "/reset-password", 30*time.Minute
 		username = portal.Username(args[1])
+	case len(args) == 3 && args[0] == "admin" && (args[1] == "grant" || args[1] == "revoke"):
+		adminAction, username = args[1], portal.Username(args[2])
 	default:
-		return errors.New("usage: reachersync serve | setup | invite | reset-password USERNAME | healthcheck")
+		return errors.New("usage: reachersync serve | setup | invite | reset-password USERNAME | admin (grant|revoke) USERNAME | healthcheck")
 	}
 
 	publicURL, err := publicOrigin(env("PUBLIC_URL", "http://localhost:8080"))
@@ -69,6 +72,9 @@ func run(args []string) error {
 		return fmt.Errorf("database startup failed (%T); check the connection settings and schema", err)
 	}
 	defer s.Close()
+	if adminAction != "" {
+		return s.SetServerAdmin(startupContext, username, adminAction == "grant")
+	}
 	if purpose != "" {
 		token, err := s.IssueGrant(startupContext, purpose, username, lifetime)
 		if err != nil {

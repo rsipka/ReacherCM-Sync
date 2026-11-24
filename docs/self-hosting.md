@@ -24,6 +24,17 @@ docker compose exec app /reachersync invite
 docker compose exec app /reachersync reset-password USERNAME
 ```
 
+The first account created during setup can open **Users** in the portal to search accounts and generate invitations or password reset links for members. On existing installations, grant access to a trusted administrator from the Compose host:
+
+```sh
+docker compose exec app /reachersync admin grant USERNAME
+docker compose exec app /reachersync admin revoke USERNAME
+```
+
+Administrators can issue reset links for regular users, so grant this role only to people you trust with that responsibility. Reset links for server administrators are issued from the Compose host. Server administration and organization membership are separate roles.
+
+Under **Vaults**, owners can set a portal label and revoke a shared vault grant. Revocation pauses uploads until the vault owner completes key rotation in Reacher CM.
+
 Share the resulting link privately. Invitations expire after 24 hours. Reset links expire after 30 minutes. Each link works once. A successful reset ends existing browser sessions for that account. For an instance where anyone who can reach the portal may register, set `REGISTRATION_MODE=open` and recreate the app container.
 
 ## Serve over HTTPS
