@@ -6,7 +6,7 @@ The Go suite uses a disposable PostgreSQL database. It creates a separate schema
 go test -race -count=1 ./...
 ```
 
-The test suite checks organization invitations, owner and admin permissions, grant isolation, audit visibility, viewer and editor access, stale writes, revocation, ownership transfer, key rotation, and the portal vault inventory.
+The test suite checks organization invitations, owner and admin permissions, grant isolation, audit visibility, viewer and editor access, stale writes, revocation, ownership transfer, key rotation, the portal vault inventory, and device receipt states and privacy.
 
 ## Three native clients and the Go server
 
@@ -23,4 +23,4 @@ In the server checkout, set `REACHER_NATIVE_SYNC_TEST_BIN` to the absolute path 
 go test -race -count=1 -run TestThreeNativeClients -v ./internal/portal
 ```
 
-The Go test starts the real HTTP portal on loopback and creates three synthetic accounts with enrolled devices. It passes their temporary credentials to the native test executable on standard input. Each client uses its own temporary vault directory. They edit the same session from the same starting revision, sync an independent addition and deletion, and compare their final records. The owner then revokes one client and rotates the key. The test verifies that the old key cannot open the new bundle, the revoked account loses visibility, and the remaining editor's pending offline change syncs after rotation.
+The Go test starts the real HTTP portal on loopback and creates three synthetic accounts with enrolled devices. It passes their temporary credentials to the native test executable on standard input. Each client uses its own temporary vault directory. They edit the same session from the same starting revision, sync an independent addition and deletion, and compare their final records. The owner then revokes one client and rotates the key. The test verifies that the old key cannot open the new bundle, the revoked account loses visibility, the remaining editor's pending offline change syncs after rotation, and the server receives the final applied-revision receipt from both remaining clients.

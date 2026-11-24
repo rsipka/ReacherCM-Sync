@@ -228,6 +228,17 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 		t.Fatal("shared bundle was not preserved")
 	}
 	put(bundle, memberDevice.Access, "viewer changes", "If-Match", etag, http.StatusForbidden)
+	apiCall("POST", slot+"/applied", memberDevice.Access, "", "If-Match", etag, http.StatusNoContent)
+	statusURL := "/vaults/organizations/" + org + "/" + vault + "/devices"
+	res, err = member.Get(server.URL + statusURL)
+	if page := checkResponse(t, res, err, http.StatusOK); !strings.Contains(page, "Up to date") {
+		t.Fatal("viewer's receipt was not visible to the viewer")
+	}
+	res, err = owner.Get(server.URL + statusURL)
+	if page := checkResponse(t, res, err, http.StatusOK); strings.Contains(page, "Up to date") {
+		t.Fatal("owner saw the viewer's device receipt")
+	}
+
 	put(grantPath, memberDevice.Access, grant("editor"), "", "", http.StatusForbidden)
 	put(grantPath, ownerDevice.Access, grant("editor"), "", "", http.StatusNoContent)
 	newTag := put(bundle, memberDevice.Access, "editor changes", "If-Match", etag, http.StatusNoContent)
@@ -275,6 +286,10 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 	if strings.Contains(vaultPage(member), vault) {
 		t.Fatal("revoked user can still see the vault from the portal")
 	}
+	apiCall("POST", slot+"/applied", memberDevice.Access, "", "If-Match", rotatedTag, http.StatusNotFound)
+	res, err = member.Get(server.URL + statusURL)
+	checkResponse(t, res, err, http.StatusNotFound)
+
 	put(bundle, memberDevice.Access, "revoked change", "If-Match", rotatedTag, http.StatusNotFound)
 	put(bundle, ownerDevice.Access, "old key write", "If-Match", rotatedTag, http.StatusPreconditionFailed)
 	if got := get(bundle, outsiderDevice.Access, http.StatusOK); got != "rotated bundle" {
