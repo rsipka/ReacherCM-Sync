@@ -44,7 +44,7 @@ func TestAccountPortal(t *testing.T) {
 	}
 	reopened.Close()
 	publicURL, _ := url.Parse("http://localhost:8080")
-	server := httptest.NewServer(New(db, publicURL, "invite"))
+	server := httptest.NewServer(New(db, publicURL, "invite", DefaultVaultMaxBytes))
 	t.Cleanup(server.Close)
 
 	jar, _ := cookiejar.New(nil)

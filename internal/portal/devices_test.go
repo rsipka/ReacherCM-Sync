@@ -58,7 +58,7 @@ func TestDeviceEnrollment(t *testing.T) {
 	}
 
 	origin, _ := url.Parse("http://localhost:8080")
-	server := httptest.NewServer(New(db, origin, "invite"))
+	server := httptest.NewServer(New(db, origin, "invite", 1024))
 	t.Cleanup(server.Close)
 	browser := deviceTestClient(t)
 	other := deviceTestClient(t)
@@ -175,6 +175,56 @@ func TestDeviceEnrollment(t *testing.T) {
 
 	first := enroll("Primary desktop", "approve", false)
 	second := enroll("Secondary desktop", "approve", true)
+
+	const vault = "/api/v1/vaults/70000000-0000-4000-8000-000000000001/bundle"
+	const otherVault = "/api/v1/vaults/70000000-0000-4000-8000-000000000002/bundle"
+	bundle := func(method, path, token, header, condition, data string, status int) (string, string) {
+		t.Helper()
+		req, err := http.NewRequest(method, server.URL+path, strings.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		if header != "" {
+			req.Header.Set(header, condition)
+		}
+		res, err := native.Do(req)
+		body := checkResponse(t, res, err, status)
+		return body, res.Header.Get("ETag")
+	}
+	getBundle := func(token, tag string, status int) (string, string) {
+		t.Helper()
+		return bundle(http.MethodGet, vault, token, "If-None-Match", tag, "", status)
+	}
+	putBundle := func(path, token, header, tag, data string, status int) string {
+		t.Helper()
+		_, etag := bundle(http.MethodPut, path, token, header, tag, data, status)
+		return etag
+	}
+
+	getBundle(first.Access, "", http.StatusNotFound)
+	getBundle("", "", http.StatusUnauthorized)
+	putBundle(vault, first.Access, "", "", "opaque", http.StatusPreconditionRequired)
+	putBundle(vault, first.Access, "If-None-Match", "*", strings.Repeat("a", 1025), http.StatusRequestEntityTooLarge)
+	const encrypted = "\x00\xffopaque data"
+	oldETag := putBundle(vault, first.Access, "If-None-Match", "*", encrypted, http.StatusNoContent)
+	if body, tag := getBundle(second.Access, "", http.StatusOK); body != encrypted || tag != oldETag || !vaultETag.MatchString(tag) {
+		t.Fatal("bundle did not round trip byte for byte")
+	}
+	getBundle(second.Access, "W/"+oldETag, http.StatusNotModified)
+	putBundle(vault, second.Access, "If-None-Match", "*", "duplicate", http.StatusPreconditionFailed)
+	putBundle(otherVault, second.Access, "If-None-Match", "*", "different id", http.StatusConflict)
+	newETag := putBundle(vault, first.Access, "If-Match", oldETag, "updated opaque data", http.StatusNoContent)
+	putBundle(vault, second.Access, "If-Match", oldETag, "stale opaque data", http.StatusPreconditionFailed)
+	if body, tag := getBundle(second.Access, "", http.StatusOK); body != "updated opaque data" || tag != newETag || tag == oldETag {
+		t.Fatal("stale write replaced the newer bundle")
+	}
+	listed, _ := bundle(http.MethodGet, "/api/v1/vaults", second.Access, "", "", "", http.StatusOK)
+	if !strings.Contains(listed, "70000000-0000-4000-8000-000000000001") {
+		t.Fatal("account vault list did not contain its personal vault")
+	}
 	enroll("Denied desktop", "deny", true)
 
 	preferences := func(client *http.Client, method, bearer, body string, status int) store.Preferences {
@@ -261,6 +311,26 @@ func TestDeviceEnrollment(t *testing.T) {
 	}
 
 	signIn(other, "/sign-in", "other", "")
+	foreignAccount, _, err := db.Credentials(ctx, "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	challenge := store.NewToken()
+	foreignBrowser := store.NewToken()
+	foreignAuth, err := db.BeginAuthorization(ctx, store.Authorization{RedirectURI: callback, Challenge: challenge, Label: "Other account", Platform: "Linux"}, foreignBrowser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, foreignCode, err := db.DecideAuthorization(ctx, foreignAuth, foreignBrowser, foreignAccount.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreignTokens, err := db.ExchangeAuthorization(ctx, foreignCode, callback, challenge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	getBundle(foreignTokens.Access, "", http.StatusNotFound)
+	putBundle(vault, foreignTokens.Access, "If-Match", newETag, "another account", http.StatusPreconditionFailed)
 	isolated := preferences(other, get, "", "", http.StatusOK)
 	if isolated.Revision != 0 || len(isolated.Values) != 0 {
 		t.Fatal("different account could see the operator's preferences")
@@ -279,6 +349,11 @@ func TestDeviceEnrollment(t *testing.T) {
 	request(browser, http.MethodPost, "/devices/"+first.DeviceID+"/remove", url.Values{"csrf": {csrf(confirm)}}, "", http.StatusSeeOther)
 	request(native, http.MethodGet, "/api/v1/me", nil, first.Access, http.StatusUnauthorized)
 	refresh(first.Refresh, http.StatusBadRequest)
+	getBundle(first.Access, "", http.StatusUnauthorized)
+	putBundle(vault, first.Access, "If-Match", newETag, "revoked", http.StatusUnauthorized)
+	if body, _ := getBundle(second.Access, "", http.StatusOK); body != "updated opaque data" {
+		t.Fatal("revocation affected a different device or modified the bundle")
+	}
 	preferences(native, get, first.Access, "", http.StatusUnauthorized)
 	preferences(native, patch, first.Access, `{"revision":4,"changes":{"theme":"system"}}`, http.StatusUnauthorized)
 	remaining := preferences(native, get, second.Access, "", http.StatusOK)
