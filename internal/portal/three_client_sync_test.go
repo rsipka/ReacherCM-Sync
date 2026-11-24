@@ -28,7 +28,7 @@ func TestThreeNativeClients(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash := hashPassword(testPassword)
-	if err := db.CreateAccount(ctx, "owner", hash, "setup", setup); err != nil {
+	if err := db.CreateAccount(ctx, "owner", "", hash, "setup", setup); err != nil {
 		t.Fatal(err)
 	}
 	owner, _, err := db.Credentials(ctx, "owner")
@@ -44,7 +44,7 @@ func TestThreeNativeClients(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.RedeemOrganizationInvite(ctx, invite, username, hash, 0); err != nil {
+		if _, err := db.RedeemOrganizationInvite(ctx, invite, username, "", hash, 0); err != nil {
 			t.Fatal(err)
 		}
 	}

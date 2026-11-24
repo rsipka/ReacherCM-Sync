@@ -6,6 +6,8 @@ See the [Compose quickstart](docs/self-hosting.md) to run the current build. The
 
 Read the [web sync backend plan](docs/web-sync-plan.md) for the architecture, API, and milestones.
 
+Users can add an optional email address during registration or edit it in the portal under **Account**. Remove it by clearing the field and saving. The address is stored in the server database and shown on the user's Account page. Usernames still identify accounts for sign-in and organization invitations. Password recovery uses operator-issued reset links.
+
 Read the [web UI plan](docs/web-ui-plan.md) for the account portal, device enrollment, and browser session roadmap.
 
 ## License

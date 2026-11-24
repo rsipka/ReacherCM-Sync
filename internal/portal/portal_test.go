@@ -35,6 +35,22 @@ func TestPasswordVerification(t *testing.T) {
 	}
 }
 
+func TestOptionalEmailValidation(t *testing.T) {
+	for _, email := range []string{"", "User+tag@example.com"} {
+		if !validOptionalEmail(email) {
+			t.Errorf("rejected %q", email)
+		}
+	}
+	for _, email := range []string{
+		"user", "Name <user@example.com>", "user@example.com, another@example.com",
+		"user@example.com\n", "user@example.com (name)", strings.Repeat("x", 250) + "@example.com",
+	} {
+		if validOptionalEmail(email) {
+			t.Errorf("accepted %q", email)
+		}
+	}
+}
+
 func TestAccountPortal(t *testing.T) {
 	db, databaseURL := testStore(t)
 	ctx := t.Context()
@@ -104,7 +120,11 @@ func TestAccountPortal(t *testing.T) {
 	submit("/register", credentials(registration, "member", testPassword, ""), http.StatusBadRequest)
 	invite := token("invite", "", time.Minute)
 	submit("/register", credentials(registration, "owner", testPassword, invite), http.StatusConflict)
-	submit("/register", credentials(registration, "member", testPassword, invite), http.StatusSeeOther)
+	memberRegistration := credentials(registration, "member", testPassword, invite)
+	memberRegistration.Set("email", "invalid")
+	submit("/register", memberRegistration, http.StatusBadRequest)
+	memberRegistration.Set("email", "  User+tag@example.com  ")
+	submit("/register", memberRegistration, http.StatusSeeOther)
 	submit("/register", credentials(registration, "another", testPassword, invite), http.StatusBadRequest)
 
 	signIn := get("/sign-in", http.StatusOK)
@@ -125,6 +145,35 @@ func TestAccountPortal(t *testing.T) {
 	if err := json.Unmarshal([]byte(get("/api/v1/me", http.StatusOK)), &me); err != nil || me["username"] != "owner" {
 		t.Fatalf("unexpected account response: %v", me)
 	}
+
+	if strings.Contains(get("/account", http.StatusOK), "User&#43;tag@example.com") {
+		t.Fatal("another account's email was visible")
+	}
+	submit("/sign-in", credentials(get("/sign-in", http.StatusOK), "member", testPassword, ""), http.StatusSeeOther)
+	memberAccount := get("/account", http.StatusOK)
+	if !strings.Contains(memberAccount, `name="email" type="email" value="User&#43;tag@example.com"`) {
+		t.Fatal("registration email was not saved")
+	}
+	submit("/account/email", url.Values{"email": {"changed@example.com"}}, http.StatusForbidden)
+	emailForm := url.Values{"csrf": {csrf(memberAccount)}, "email": {"Name <changed@example.com>"}}
+	submit("/account/email", emailForm, http.StatusBadRequest)
+	if !strings.Contains(get("/account", http.StatusOK), "User&#43;tag@example.com") {
+		t.Fatal("invalid update modified the email")
+	}
+	emailForm.Set("email", " changed@example.com ")
+	submit("/account/email", emailForm, http.StatusSeeOther)
+	if !strings.Contains(get("/account", http.StatusOK), `name="email" type="email" value="changed@example.com"`) {
+		t.Fatal("email was not updated")
+	}
+	if strings.Contains(get("/api/v1/me", http.StatusOK), "email") {
+		t.Fatal("profile email appeared in the sync identity API")
+	}
+	emailForm.Set("email", "")
+	submit("/account/email", emailForm, http.StatusSeeOther)
+	if !strings.Contains(get("/account", http.StatusOK), `name="email" type="email" value=""`) {
+		t.Fatal("email was not removed")
+	}
+	submit("/sign-in", credentials(get("/sign-in", http.StatusOK), "owner", testPassword, ""), http.StatusSeeOther)
 
 	reset := token("reset", "owner", time.Minute)
 	submit("/reset-password", credentials(get("/reset-password", http.StatusOK), "", newPassword, reset), http.StatusSeeOther)

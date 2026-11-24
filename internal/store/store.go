@@ -52,9 +52,13 @@ var vaultSyncStatusMigration string
 //go:embed migrations/009_vault_device_receipts.sql
 var vaultDeviceReceiptsMigration string
 
+//go:embed migrations/010_account_email.sql
+var accountEmailMigration string
+
 type Account struct {
 	ID       int64
 	Username string
+	Email    string `json:"-"`
 }
 
 type Store struct {
@@ -85,7 +89,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)`); err != nil {
 			return err
 		}
-		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration} {
+		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration} {
 			version := index + 1
 			var applied bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied); err != nil {
@@ -209,7 +213,7 @@ func consumeGrant(ctx context.Context, tx pgx.Tx, purpose, token string) (*int64
 	return accountID, err
 }
 
-func (s *Store) CreateAccount(ctx context.Context, username, hash, purpose, token string) error {
+func (s *Store) CreateAccount(ctx context.Context, username, email, hash, purpose, token string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockAccounts(ctx, tx); err != nil {
 			return err
@@ -235,7 +239,7 @@ func (s *Store) CreateAccount(ctx context.Context, username, hash, purpose, toke
 				return err
 			}
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO accounts (username, password_hash) VALUES ($1, $2)`, username, hash)
+		_, err = tx.Exec(ctx, `INSERT INTO accounts (username, email, password_hash) VALUES ($1, NULLIF($2, ''), $3)`, username, email, hash)
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return ErrUsername
@@ -326,13 +330,21 @@ func (s *Store) Session(ctx context.Context, token string) (Account, error) {
 		return Account{}, ErrAccount
 	}
 	var account Account
-	err := s.pool.QueryRow(ctx, `SELECT a.id, a.username FROM browser_sessions AS s
+	err := s.pool.QueryRow(ctx, `SELECT a.id, a.username, COALESCE(a.email, '') FROM browser_sessions AS s
 		JOIN accounts AS a ON a.id = s.account_id WHERE s.token_digest = $1 AND s.expires_at > now()`,
-		digest(token)).Scan(&account.ID, &account.Username)
+		digest(token)).Scan(&account.ID, &account.Username, &account.Email)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrAccount
 	}
 	return account, err
+}
+
+func (s *Store) UpdateAccountEmail(ctx context.Context, accountID int64, email string) error {
+	result, err := s.pool.Exec(ctx, `UPDATE accounts SET email = NULLIF($2, '') WHERE id = $1`, accountID, email)
+	if err == nil && result.RowsAffected() == 0 {
+		return ErrAccount
+	}
+	return err
 }
 
 func (s *Store) EndSession(ctx context.Context, token string) error {

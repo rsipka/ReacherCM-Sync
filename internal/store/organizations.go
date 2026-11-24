@@ -116,7 +116,7 @@ func (s *Store) IssueOrganizationInvite(ctx context.Context, org string, actorID
 
 // An invitation can add an existing signed-in account or create a local
 // account for the named recipient. Both consume the invitation transactionally.
-func (s *Store) RedeemOrganizationInvite(ctx context.Context, token, username, passwordHash string, signedInID int64) (string, error) {
+func (s *Store) RedeemOrganizationInvite(ctx context.Context, token, username, email, passwordHash string, signedInID int64) (string, error) {
 	if !ValidToken(token) {
 		return "", ErrGrant
 	}
@@ -142,7 +142,7 @@ func (s *Store) RedeemOrganizationInvite(ctx context.Context, token, username, p
 		}
 		account := signedInID
 		if account == 0 {
-			err = tx.QueryRow(ctx, `INSERT INTO accounts(username,password_hash) VALUES ($1,$2) RETURNING id`, username, passwordHash).Scan(&account)
+			err = tx.QueryRow(ctx, `INSERT INTO accounts(username,email,password_hash) VALUES ($1,NULLIF($2,''),$3) RETURNING id`, username, email, passwordHash).Scan(&account)
 			var pgErr *pgconn.PgError
 			if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 				return ErrUsername

@@ -83,6 +83,11 @@
   <input id="username" name="username" value="{{.Username}}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required{{if .Error}} aria-describedby="form-error"{{end}}>
 {{end}}
 
+{{define "email"}}
+  <label for="email">Email address (optional)</label>
+  <input id="email" name="email" type="email" value="{{.Email}}" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254"{{if .Error}} aria-describedby="form-error"{{end}}>
+{{end}}
+
 {{define "sign-in"}}
   <form class="fields" action="/sign-in" method="post">
     {{template "csrf" .}}
@@ -115,7 +120,10 @@
         <p class="hint" id="token-ready" hidden>Token loaded from your link.</p>
       </div>
     {{end}}
-    {{if ne .View "reset"}}<div>{{template "username" .}}</div>{{end}}
+    {{if ne .View "reset"}}
+      <div>{{template "username" .}}</div>
+      <div>{{template "email" .}}</div>
+    {{end}}
     <div>{{template "new-password" .}}</div>
     <button class="button primary" type="submit">{{if eq .View "reset"}}Reset password{{else}}Create account{{end}}</button>
   </form>
@@ -130,6 +138,13 @@
 
 {{define "account"}}
   <dl class="profile"><dt>Username</dt><dd>{{.Session}}</dd></dl>
+  <h2>Email address</h2>
+  <p class="muted">You sign in with your username. To remove your email, clear the field and save.</p>
+  <form class="fields account-form" action="/account/email" method="post">
+    {{template "csrf" .}}
+    <div>{{template "email" .}}</div>
+    <button class="button primary" type="submit">Save email address</button>
+  </form>
   <h2>Change password</h2>
   <p class="muted">Changing your password signs you out of all browser sessions.</p>
   <form class="fields account-form" action="/account/password" method="post">
