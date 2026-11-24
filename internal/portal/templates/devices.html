@@ -54,3 +54,33 @@
     <a href="/devices">Cancel</a>
   </form>
 {{end}}
+
+{{define "device-pair"}}
+  {{if .PairQR}}
+    <p>In Reacher CM on your phone, open <strong>Settings → Account → Scan pairing QR</strong>. The QR expires in five minutes.</p>
+    <img class="pair-qr" src="{{.PairQR}}" alt="Mobile pairing QR code" width="300" height="300">
+    <details class="fields">
+      <summary>Enter a pairing code instead</summary>
+      <label for="pair-code">Pairing code</label>
+      <input id="pair-code" value="{{.PairCode}}" readonly>
+    </details>
+  {{end}}
+  {{if .Pair.Approved}}
+    <p class="notice success" role="status">Device approved. Return to Reacher CM on your phone to finish.</p>
+  {{else if .Pair.ID}}
+    {{if .Pair.Code}}
+      <p>Approve <strong>{{.Pair.Label}}</strong> ({{.Pair.Platform}}) only if its code matches <strong><code>{{.Pair.Code}}</code></strong>.</p>
+    {{else}}
+      <p><a class="button secondary" href="/devices/add/pair/{{.Pair.ID}}">Check for phone</a></p>
+    {{end}}
+    <form action="/devices/add/pair/{{.Pair.ID}}" method="post" class="actions">
+      {{template "csrf" .}}
+      {{if .Pair.Code}}
+        <input type="hidden" name="code" value="{{.Pair.Code}}">
+        <button class="button primary" type="submit" name="decision" value="approve">Approve device</button>
+      {{end}}
+      <button class="button secondary" type="submit" name="decision" value="cancel">Cancel pairing</button>
+    </form>
+  {{end}}
+  <p><a href="/devices">Back to devices</a> · <a href="/devices/add">Start a new pairing</a></p>
+{{end}}

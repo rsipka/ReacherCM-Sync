@@ -17,6 +17,7 @@
 
 {{define "organization"}}
   <p><a href="/organizations">All organizations</a></p>
+  {{if ne .Organization.Role "member"}}<p><a href="/organizations/{{.Organization.ID}}/audit">Audit log</a></p>{{end}}
   <h2>Members</h2>
   <ul class="device-list">
     {{range .OrgMembers}}
@@ -73,4 +74,23 @@
     {{end}}
     <button class="button primary" type="submit">Join organization</button>
   </form>
+{{end}}
+
+{{define "organization-audit"}}
+  <p><a href="/organizations/{{.Organization.ID}}">Back to organization</a></p>
+  {{if .AuditEvents}}
+    <ol class="device-list">
+      {{range .AuditEvents}}
+        <li>
+          <strong>{{.Action}}</strong> · {{.Actor}}
+          {{if .Subject}}<span class="muted">· {{.Subject}}</span>{{end}}
+          {{if .Role}}<span class="muted">· {{.Role}}</span>{{end}}
+          <div class="muted">{{deviceTime .OccurredAt}}{{if .VaultID}} · Vault <code>{{.VaultID}}</code>{{end}}</div>
+        </li>
+      {{end}}
+    </ol>
+    {{if .AuditNext}}<p><a href="?before={{.AuditNext}}">Older events</a></p>{{end}}
+  {{else}}
+    <p class="muted">No audit events on this page.</p>
+  {{end}}
 {{end}}

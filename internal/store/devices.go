@@ -113,15 +113,19 @@ func (s *Store) ExchangeAuthorization(ctx context.Context, code, redirect, chall
 		if err != nil {
 			return err
 		}
-		device := NewToken()
-		if _, err := tx.Exec(ctx, `INSERT INTO devices(id,account_id,label,platform) VALUES ($1,$2,$3,$4)`,
-			device, accountID, label, platform); err != nil {
-			return err
-		}
-		tokens, err = issueDeviceTokens(ctx, tx, device)
+		tokens, err = enrollDevice(ctx, tx, accountID, label, platform)
 		return err
 	})
 	return tokens, err
+}
+
+func enrollDevice(ctx context.Context, tx pgx.Tx, accountID int64, label, platform string) (DeviceTokens, error) {
+	device := NewToken()
+	if _, err := tx.Exec(ctx, `INSERT INTO devices(id,account_id,label,platform) VALUES ($1,$2,$3,$4)`,
+		device, accountID, label, platform); err != nil {
+		return DeviceTokens{}, err
+	}
+	return issueDeviceTokens(ctx, tx, device)
 }
 
 func (s *Store) pruneDeviceTokens(ctx context.Context) error {

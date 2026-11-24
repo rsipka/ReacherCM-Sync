@@ -43,6 +43,9 @@ var organizationsMigration string
 //go:embed migrations/006_vault_key_rotation.sql
 var vaultKeyRotationMigration string
 
+//go:embed migrations/007_audit_and_pairing.sql
+var auditAndPairingMigration string
+
 type Account struct {
 	ID       int64
 	Username string
@@ -76,7 +79,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)`); err != nil {
 			return err
 		}
-		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration} {
+		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration} {
 			version := index + 1
 			var applied bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied); err != nil {
@@ -272,7 +275,10 @@ func updatePassword(ctx context.Context, tx pgx.Tx, accountID int64, hash string
 	if _, err := tx.Exec(ctx, `DELETE FROM account_grants WHERE account_id = $1`, accountID); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `DELETE FROM browser_sessions WHERE account_id = $1`, accountID)
+	if _, err := tx.Exec(ctx, `DELETE FROM browser_sessions WHERE account_id = $1`, accountID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `DELETE FROM device_pairings WHERE account_id = $1`, accountID)
 	return err
 }
 

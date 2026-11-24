@@ -1,6 +1,8 @@
-# Desktop device enrollment
+# Device enrollment
 
-The portal supports desktop browser approval and device management. Integrate a desktop client using
+## Desktop browser approval
+
+Integrate a desktop client using
 the public client ID `reachercm-desktop`. The app generates an independent random state and
 PKCE verifier for each attempt and listens only on an ephemeral loopback port while signing in.
 
@@ -34,3 +36,16 @@ local data stays on the device.
 Portal sessions can also call `GET /api/v1/devices`, `PATCH /api/v1/devices/{id}` with a JSON
 `label` field, or `DELETE /api/v1/devices/{id}`. The write requests require an
 `X-CSRF-Token` header matching the current portal form token.
+
+
+## Pair a phone or tablet
+
+Use a publicly trusted HTTPS origin reachable from the phone. In the web portal, sign in to the account and open **Devices → Add device → Pair a phone or tablet**. The portal renders the QR locally and provides a copyable pairing code if the phone cannot use its camera.
+
+1. In Reacher CM on Android or iOS, open **Settings → Account** and select **Scan pairing QR** or paste the pairing code. Check the displayed server, enter a device name, and select **Pair this device**.
+2. In the portal, select **Check for phone**. Compare the six-digit verification code with the one shown on the phone and select **Approve device**.
+3. The phone appears in **Devices** and can opt in to account preference sync. The QR enrolls the device in the account. Vault key transfer remains a separate workflow.
+
+Each QR expires in five minutes and can be claimed once. Starting another pairing replaces the existing request for that account. The phone generates a separate secret and uses it to redeem the approval once. The portal never places an access token, refresh token, or vault key in the QR. A password change discards pending pairings.
+
+The native client sends form POSTs to `/api/v1/device-pairing/claim` with `secret`, `proof`, `device_name`, and `platform` (`Android` or `iOS`). The response contains the comparison `code`. Poll `/api/v1/device-pairing/redeem` with `secret` and `proof`. A pending approval returns `202` with `Retry-After: 3`. Success returns the same device token response as desktop enrollment. A canceled, expired, or already used pairing returns `410`.

@@ -66,7 +66,8 @@ func (s *Store) SharedVaultRotation(ctx context.Context, token, org, vault strin
 
 func (s *Store) RotateSharedVault(ctx context.Context, token, org, vault, revision string, rotation VaultRotation, bundle VaultBundle) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := vaultOwner(ctx, tx, token, org, vault); err != nil {
+		owner, err := vaultOwner(ctx, tx, token, org, vault)
+		if err != nil {
 			return err
 		}
 		var current string
@@ -131,6 +132,14 @@ func (s *Store) RotateSharedVault(ctx context.Context, token, org, vault, revisi
 		_, err = tx.Exec(ctx, `UPDATE organization_vaults SET etag=$3,bundle=$4,key_epoch=key_epoch+1,
 			acl_version=acl_version+1,rotation_required=false,owner_wrapped_key=$5 WHERE organization_id=$1 AND vault_id=$2`,
 			org, vault, bundle.ETag, bundle.Bytes, rotation.OwnerKey)
-		return err
+		if err != nil {
+			return err
+		}
+		if rotation.Revoke != "" {
+			if err := recordOrganizationEvent(ctx, tx, org, owner.ID, "Vault access revoked", rotation.Revoke, vault, ""); err != nil {
+				return err
+			}
+		}
+		return recordOrganizationEvent(ctx, tx, org, owner.ID, "Vault key rotated", "", vault, "")
 	})
 }

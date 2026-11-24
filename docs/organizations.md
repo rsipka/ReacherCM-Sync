@@ -20,6 +20,12 @@ Revoked members can retain previously downloaded data. A completed rotation repl
 
 If a remaining grant was created before this feature, the vault owner must verify and save that member's public key again before rotating. Upgrade the sync server and desktop clients to use this feature. Older clients cannot sync a vault once its key has rotated.
 
+## Audit log
+
+Organization owners and admins can open **Audit log** from the organization's page. It lists successful organization creation, invitations and joins, member role changes and removals, vault creation and grant changes, ownership transfers, revocations, and key rotations. Each entry shows when the action occurred, who performed it, and the affected username or vault ID when applicable.
+
+The server writes events in the same transaction as the action and starts recording them after this upgrade. Failed attempts and earlier actions do not appear. Vault contents, pairing and invitation secrets, access tokens, and cryptographic keys are excluded. The audit history is stored in the server database.
+
 ## Device API
 
 Use a device access token with `Authorization: Bearer <token>`. Organization and vault IDs are UUIDs.

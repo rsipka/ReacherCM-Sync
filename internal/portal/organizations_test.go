@@ -93,6 +93,8 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 	signIn(member, "new-member")
 	form(member, "/organizations/join", url.Values{"token": {invite}}, http.StatusBadRequest)
 	action(member, path, path+"/invites", url.Values{"username": {"different"}}, http.StatusForbidden)
+	res, err = member.Get(server.URL + path + "/audit")
+	checkResponse(t, res, err, http.StatusForbidden)
 	action(owner, path, path+"/members", url.Values{"username": {"owner"}, "role": {"remove"}}, http.StatusConflict)
 	action(owner, path, path+"/members", url.Values{"username": {"new-member"}, "role": {"admin"}}, http.StatusSeeOther)
 	action(member, path, path+"/members", url.Values{"username": {"owner"}, "role": {"remove"}}, http.StatusConflict)
@@ -272,6 +274,26 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 	put(rotationPath, outsiderDevice.Access, payload(transfer, "transfer bundle"), "If-Match", next.Revision, http.StatusNoContent)
 
 	action(owner, path, path+"/members", url.Values{"username": {"outsider"}, "role": {"remove"}}, http.StatusConflict)
+
+	res, err = owner.Get(server.URL + path + "/audit")
+	audit := checkResponse(t, res, err, http.StatusOK)
+	for _, label := range []string{"Organization created", "Invitation issued", "Member joined",
+		"Member role changed", "Member removed", "Vault created", "Vault access saved",
+		"Vault access revoked", "Vault ownership transferred", "Vault key rotated", vault} {
+		if !strings.Contains(audit, label) {
+			t.Errorf("audit did not show %q", label)
+		}
+	}
+	for _, secret := range []string{existingToken, invite, wrapped, replacement, "rotated bundle", ownerDevice.Access} {
+		if strings.Contains(audit, secret) {
+			t.Fatal("audit exposed sensitive material")
+		}
+	}
+	if count := strings.Count(audit, "Vault key rotated"); count != 3 {
+		t.Fatalf("audit recorded %d completed rotations, want 3", count)
+	}
+	res, err = outsider.Get(server.URL + path + "/audit")
+	checkResponse(t, res, err, http.StatusForbidden)
 
 	// Organization removal is scoped. The original account can still use
 	// other organizations and its personal sync identity.

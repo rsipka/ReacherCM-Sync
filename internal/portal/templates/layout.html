@@ -16,7 +16,7 @@
       {{if .Session}}
         <nav aria-label="Main">
           <a href="/devices" {{if eq .View "devices"}}aria-current="page"{{end}}>Devices</a>
-          <a href="/organizations" {{if or (eq .View "organizations") (eq .View "organization")}}aria-current="page"{{end}}>Organizations</a>
+          <a href="/organizations" {{if or (eq .View "organizations") (eq .View "organization") (eq .View "organization-audit")}}aria-current="page"{{end}}>Organizations</a>
           <a href="/account" {{if eq .View "account"}}aria-current="page"{{end}}>Account</a>
           <form action="/sign-out" method="post">
             {{template "csrf" .}}
@@ -46,13 +46,20 @@
           <li>Enter <code>{{.PublicURL}}</code> as the sync server and choose <strong>Sign in</strong>.</li>
           <li>Review and approve the installation in the browser.</li>
         </ol>
+        <form action="/devices/add/pair" method="post" class="actions">
+          {{template "csrf" .}}<button class="button primary" type="submit">Pair a phone or tablet</button>
+        </form>
         <p><a href="/devices">Back to devices</a></p>
+      {{else if eq .View "device-pair"}}
+        {{template "device-pair" .}}
       {{else if eq .View "remove-device"}}
         {{template "remove-device" .}}
       {{else if eq .View "organizations"}}
         {{template "organizations" .}}
       {{else if eq .View "organization"}}
         {{template "organization" .}}
+      {{else if eq .View "organization-audit"}}
+        {{template "organization-audit" .}}
       {{else if eq .View "join-organization"}}
         {{template "join-organization" .}}
       {{else if eq .View "account"}}
