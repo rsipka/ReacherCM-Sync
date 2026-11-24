@@ -175,6 +175,24 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 			t.Fatal("portal listed a vault the account cannot access")
 		}
 	}
+	// Use the same UUID in a different organization to check tenant
+	// scope independently of whether the client normally picks random IDs.
+	_, outsidePath := form(outsider, "/organizations", url.Values{"name": {"Outside Team"}}, http.StatusSeeOther)
+	outsideOrg := strings.TrimPrefix(outsidePath, "/organizations/")
+	outsideBundle := "/api/v1/organizations/" + outsideOrg + "/vaults/" + vault + "/bundle"
+	outsideData := `{"format":1,"header":[{"t":"` + vault + `"},{"t":"Outside team vault"}],"body":"other tenant"}`
+	put(outsideBundle, outsiderDevice.Access, outsideData, "If-None-Match", "*", http.StatusNoContent)
+	get(outsideBundle, ownerDevice.Access, http.StatusNotFound)
+	if got := get(outsideBundle, outsiderDevice.Access, http.StatusOK); got != outsideData {
+		t.Fatal("the other organization could not read its own vault")
+	}
+	if page := vaultPage(outsider); !strings.Contains(page, "Outside team vault") ||
+		strings.Contains(page, "Staging") || strings.Contains(page, personal) {
+		t.Fatal("portal mixed the two organizations' vault metadata")
+	}
+	if strings.Contains(vaultPage(owner), "Outside team vault") {
+		t.Fatal("owner can see the other organization's vault metadata")
+	}
 	put(bundle, ownerDevice.Access, "duplicate", "If-None-Match", "*", http.StatusPreconditionFailed)
 	put(bundle, memberDevice.Access, "takeover", "If-None-Match", "*", http.StatusNotFound)
 	if got := get(api, memberDevice.Access, http.StatusOK); strings.TrimSpace(got) != "[]" {
