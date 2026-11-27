@@ -41,6 +41,14 @@ Share the resulting link privately. Invitations expire after 24 hours. Reset lin
 
 Run a TLS reverse proxy on the host and forward to the app's loopback port while preserving the original `Host` header. Set `PUBLIC_URL` to the exact external HTTPS origin, then recreate the app container. PostgreSQL stays on the Compose network. The portal starts with secure browser cookies when its configured origin uses HTTPS.
 
+## Sign in with a passkey
+
+Sign in and open **Account → Passkeys**. Enter a name and your current password, then select **Add passkey**. Your browser opens its passkey picker so you can save the credential to a password manager, a device, or a compatible security key. The portal lists registered passkeys and their last use. To remove one, select **Remove passkey** and confirm with your password.
+
+On the sign-in page, choose **Sign in with a passkey**. You can use it for portal sign-in and when approving a Reacher CM desktop installation in the browser. Username and password sign-in remains available.
+
+Passkeys require a browser with WebAuthn support and an HTTPS hostname in `PUBLIC_URL`. Loopback development can use `http://localhost`. Open the portal at the configured origin. Moving to a new hostname requires adding passkeys again for that hostname.
+
 ## Server settings
 
 Sign in as a server administrator and open **Settings** in the navigation. Changes to registration, OpenID Connect, and SMTP take effect when saved. The page requires your current password for changes and test emails.

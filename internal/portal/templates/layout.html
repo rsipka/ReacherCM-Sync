@@ -7,6 +7,7 @@
   <title>{{.Title}} · Reacher CM Sync</title>
   <link rel="stylesheet" href="/static/portal.css">
   {{if .TokenRequired}}<script src="/static/token.js" defer></script>{{end}}
+  {{if .PasskeysEnabled}}<script src="/static/passkeys.js" defer></script>{{end}}
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -109,6 +110,7 @@
     </div>
     <button class="button primary" type="submit">Sign in</button>
   </form>
+  {{if .PasskeysEnabled}}{{template "passkey-sign-in" .}}{{end}}
   {{if .OIDCName}}
     <form class="fields" action="/oidc/sign-in" method="post">
       {{template "csrf" .}}
@@ -174,6 +176,7 @@
       <button class="button secondary" type="submit">{{if .OIDCLinked}}Unlink{{else}}Link{{end}} {{.OIDCName}}</button>
     </form>
   {{end}}
+  {{if .PasskeysEnabled}}{{template "account-passkeys" .}}{{end}}
   <h2>Change password</h2>
   <p class="muted">Changing your password signs you out of all browser sessions.</p>
   <form class="fields account-form" action="/account/password" method="post">

@@ -51,7 +51,7 @@ func (p *Portal) renderBackups(w http.ResponseWriter, r *http.Request, account s
 }
 
 func (p *Portal) saveBackupSchedule(w http.ResponseWriter, r *http.Request, account store.Account) {
-	hash, ok := p.confirmSettingsPassword(w, r, account, func() {
+	hash, ok := p.confirmCurrentPassword(w, r, account, func() {
 		p.renderBackups(w, r, account, http.StatusForbidden, "", "Enter your current password to save the backup schedule.")
 	})
 	if !ok {
@@ -79,7 +79,7 @@ func (p *Portal) saveBackupSchedule(w http.ResponseWriter, r *http.Request, acco
 }
 
 func (p *Portal) runBackupNow(w http.ResponseWriter, r *http.Request, account store.Account) {
-	hash, ok := p.confirmSettingsPassword(w, r, account, func() {
+	hash, ok := p.confirmCurrentPassword(w, r, account, func() {
 		p.renderBackups(w, r, account, http.StatusForbidden, "", "Enter your current password to request a backup.")
 	})
 	if ok && backupActionSucceeded(w, p.store.RequestBackup(r.Context(), account.ID, hash)) {
