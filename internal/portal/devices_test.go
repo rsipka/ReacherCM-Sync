@@ -227,7 +227,11 @@ func TestDeviceEnrollment(t *testing.T) {
 	}
 	enroll("Denied desktop", "deny", true)
 
-	preferences := func(client *http.Client, method, bearer, body string, status int) store.Preferences {
+	type preferenceResponse struct {
+		store.Preferences
+		Supported []string `json:"supported"`
+	}
+	preferences := func(client *http.Client, method, bearer, body string, status int) preferenceResponse {
 		t.Helper()
 		req, err := http.NewRequest(method, server.URL+"/api/v1/preferences", strings.NewReader(body))
 		if err != nil {
@@ -241,7 +245,7 @@ func TestDeviceEnrollment(t *testing.T) {
 		}
 		res, err := client.Do(req)
 		response := checkResponse(t, res, err, status)
-		var prefs store.Preferences
+		var prefs preferenceResponse
 		if status == http.StatusOK || status == http.StatusConflict {
 			if err := json.Unmarshal([]byte(response), &prefs); err != nil {
 				t.Fatal(err)
@@ -256,10 +260,13 @@ func TestDeviceEnrollment(t *testing.T) {
 	if a.Revision != 0 || b.Revision != 0 || a.Values == nil {
 		t.Fatal("new account should have an empty preference snapshot")
 	}
+	if !strings.Contains(strings.Join(a.Supported, ","), "fontSize") {
+		t.Fatal("snapshot did not advertise the expanded preferences")
+	}
 	preferences(native, patch, first.Access, `{"revision":0,"changes":{"sessionLogFolder":"/example"}}`, http.StatusBadRequest)
 	preferences(native, patch, first.Access, `{"revision":0,"changes":{"theme":"custom"}}`, http.StatusBadRequest)
 	preferences(browser, patch, "", `{"revision":0,"changes":{"theme":"dark"}}`, http.StatusForbidden)
-	a = preferences(native, patch, first.Access, `{"revision":0,"changes":{"theme":"light"}}`, http.StatusOK)
+	a = preferences(native, patch, first.Access, `{"revision":0,"changes":{"theme":"light","fontSize":"18","compactLayout":"false"}}`, http.StatusOK)
 	res, err := browser.Get(server.URL + "/account")
 	accountPage := checkResponse(t, res, err, http.StatusOK)
 	if !strings.Contains(accountPage, `<option value="light" selected>`) || strings.Contains(accountPage, "/static/portal-dark.css") {
@@ -274,7 +281,8 @@ func TestDeviceEnrollment(t *testing.T) {
 		t.Fatal("retry lost an independent edit")
 	}
 	b = preferences(native, patch, second.Access, `{"revision":2,"changes":{"theme":null}}`, http.StatusOK)
-	if b.Revision != 3 || len(b.Values) != 1 || b.Values["terminalCursorStyle"] != "block" {
+	if b.Revision != 3 || len(b.Values) != 3 || b.Values["terminalCursorStyle"] != "block" ||
+		b.Values["fontSize"] != "18" || b.Values["compactLayout"] != "false" {
 		t.Fatal("reset changed fields other than the requested preference")
 	}
 	a = preferences(browser, get, "", "", http.StatusOK)
@@ -301,7 +309,7 @@ func TestDeviceEnrollment(t *testing.T) {
 		t.Fatalf("simultaneous writes must accept only one: %+v %+v", firstUpdate, secondUpdate)
 	}
 	beforeRemoval := preferences(native, get, second.Access, "", http.StatusOK)
-	if beforeRemoval.Revision != 4 || len(beforeRemoval.Values) != 2 {
+	if beforeRemoval.Revision != 4 || len(beforeRemoval.Values) != len(b.Values)+1 {
 		t.Fatal("simultaneous writes committed more than once")
 	}
 	body, _ := request(native, http.MethodGet, "/api/v1/me", nil, first.Access, http.StatusOK)
