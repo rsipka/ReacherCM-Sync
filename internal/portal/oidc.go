@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -24,11 +25,12 @@ type OIDCConfig struct {
 }
 
 type OIDCProvider struct {
-	issuer   string
-	name     string
-	oauth    oauth2.Config
-	verifier *oidc.IDTokenVerifier
-	client   *http.Client
+	authorizationOrigin string
+	issuer              string
+	name                string
+	oauth               oauth2.Config
+	verifier            *oidc.IDTokenVerifier
+	client              *http.Client
 }
 
 func LoadOIDC(ctx context.Context, config OIDCConfig, publicURL *url.URL) (*OIDCProvider, error) {
@@ -55,21 +57,26 @@ func loadOIDC(ctx context.Context, config OIDCConfig, publicURL *url.URL, transp
 		return nil, errors.New("could not discover the configured OIDC provider")
 	}
 	endpoint := provider.Endpoint()
+	authorization, err := secureOIDCURL(endpoint.AuthURL)
+	if err != nil {
+		return nil, errors.New("OIDC authorization endpoint must use HTTPS")
+	}
 	var discovery struct {
 		JWKSURL string `json:"jwks_uri"`
 	}
 	if err := provider.Claims(&discovery); err != nil {
 		return nil, errors.New("invalid OIDC provider metadata")
 	}
-	for _, endpointURL := range []string{endpoint.AuthURL, endpoint.TokenURL, discovery.JWKSURL} {
+	for _, endpointURL := range []string{endpoint.TokenURL, discovery.JWKSURL} {
 		if _, err := secureOIDCURL(endpointURL); err != nil {
-			return nil, errors.New("OIDC authorization, token, and signing-key endpoints must use HTTPS")
+			return nil, errors.New("OIDC token and signing-key endpoints must use HTTPS")
 		}
 	}
 	callback := *publicURL
 	callback.Path = "/oidc/callback"
 	return &OIDCProvider{
-		issuer: config.Issuer, name: config.Name, client: client,
+		authorizationOrigin: authorization.Scheme + "://" + authorization.Host,
+		issuer:              config.Issuer, name: config.Name, client: client,
 		oauth: oauth2.Config{
 			ClientID: config.ClientID, ClientSecret: config.ClientSecret,
 			RedirectURL: callback.String(), Endpoint: endpoint, Scopes: []string{oidc.ScopeOpenID},
@@ -81,6 +88,10 @@ func loadOIDC(ctx context.Context, config OIDCConfig, publicURL *url.URL, transp
 func secureOIDCURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
+		return nil, errors.New("invalid HTTPS URL")
+	}
+	// The authorization endpoint host is also used as a literal CSP source.
+	if strings.ContainsAny(u.Host, "*;") {
 		return nil, errors.New("invalid HTTPS URL")
 	}
 	return u, nil

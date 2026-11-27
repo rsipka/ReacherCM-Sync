@@ -143,6 +143,18 @@ func TestOptionalOIDC(t *testing.T) {
 		res, err := client.PostForm(origin+path, values)
 		return res, checkResponse(t, res, err, status)
 	}
+	expectFormPolicy := func(client *http.Client, base, path, destination string) {
+		t.Helper()
+		res, err := client.Get(base + path)
+		checkResponse(t, res, err, http.StatusOK)
+		want := pagePolicy
+		if destination != "" {
+			want = strings.Replace(pagePolicy, "form-action 'self'", "form-action 'self' "+destination, 1)
+		}
+		if got := res.Header.Get("Content-Security-Policy"); got != want {
+			t.Fatalf("unexpected form policy for %s: %s", path, got)
+		}
+	}
 	csrf := func(client *http.Client, origin, path string) string {
 		t.Helper()
 		match := csrfField.FindStringSubmatch(get(client, origin, path, http.StatusOK))
@@ -194,6 +206,7 @@ func TestOptionalOIDC(t *testing.T) {
 	}
 
 	localOnly := browser()
+	expectFormPolicy(localOnly, disabled.URL, "/sign-in", "")
 	if strings.Contains(get(localOnly, disabled.URL, "/sign-in", http.StatusOK), "/oidc/sign-in") {
 		t.Fatal("disabled portal showed the OIDC button")
 	}
@@ -205,6 +218,7 @@ func TestOptionalOIDC(t *testing.T) {
 	}
 
 	guest := browser()
+	expectFormPolicy(guest, server.URL, "/sign-in", issuer)
 	if !strings.Contains(get(guest, server.URL, "/sign-in", http.StatusOK), "Continue with Test identity provider") {
 		t.Fatal("enabled portal did not show its provider")
 	}
@@ -215,6 +229,8 @@ func TestOptionalOIDC(t *testing.T) {
 
 	member := browser()
 	localSignIn(member, server.URL, "member")
+	expectFormPolicy(member, server.URL, "/devices", "")
+	expectFormPolicy(member, server.URL, "/account", issuer)
 	post(member, server.URL, "/account/oidc/link", url.Values{
 		"csrf": {csrf(member, server.URL, "/account")}, "oidc_password": {"wrong password"},
 	}, http.StatusForbidden)
@@ -243,6 +259,7 @@ func TestOptionalOIDC(t *testing.T) {
 	if !strings.Contains(get(member, server.URL, "/account", http.StatusOK), "Linked to Test identity provider") {
 		t.Fatal("account did not show its saved link")
 	}
+	expectFormPolicy(member, server.URL, "/account", "")
 
 	operator := browser()
 	localSignIn(operator, server.URL, "operator")
