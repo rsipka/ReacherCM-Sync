@@ -106,7 +106,7 @@ func (p *Portal) showApproval(w http.ResponseWriter, r *http.Request, id string)
 	// Some browsers apply form-action to redirects after a form submission.
 	// The stored response target was validated as a literal loopback callback.
 	if loopbackRedirect(a.RedirectURI) {
-		w.Header().Set("Content-Security-Policy", strings.Replace(pagePolicy, "form-action 'self'", "form-action 'self' "+a.RedirectURI, 1))
+		allowFormRedirect(w, a.RedirectURI)
 	}
 	p.render(w, r, http.StatusOK, page{
 		Title: "Allow this installation to sync?", View: "approve", Session: account.Username,

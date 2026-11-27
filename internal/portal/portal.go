@@ -248,6 +248,11 @@ func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data
 			}
 			data.OIDCName, data.OIDCLinked = p.oidc.name, linked
 		}
+		// Chromium applies form-action to the redirect from an OIDC form.
+		// Allow only the configured authorization origin on pages with one.
+		if data.OIDCName != "" && (data.View == "sign-in" || !data.OIDCLinked) {
+			allowFormRedirect(w, p.oidc.authorizationOrigin)
+		}
 	}
 	data.Host = p.publicURL.Host
 	data.PublicURL = p.publicURL.String()
@@ -311,6 +316,11 @@ func (p *Portal) serverAdmin(handler func(http.ResponseWriter, *http.Request, st
 		}
 		handler(w, r, account)
 	})
+}
+
+// The destination must already be validated for this form.
+func allowFormRedirect(w http.ResponseWriter, destination string) {
+	w.Header().Set("Content-Security-Policy", strings.Replace(pagePolicy, "form-action 'self'", "form-action 'self' "+destination, 1))
 }
 
 func redirect(w http.ResponseWriter, r *http.Request, path string) {
