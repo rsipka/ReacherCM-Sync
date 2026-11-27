@@ -397,6 +397,25 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 	put(slot+"/members/owner", outsiderDevice.Access,
 		fmt.Sprintf(`{"role":"viewer","key_epoch":%d,"wrapped_key":%q}`, next.KeyEpoch, wrapped), "", "", http.StatusNoContent)
 	get(bundle, ownerDevice.Access, http.StatusOK)
+	policy := func(refresh string) store.DeviceVaultPolicy {
+		t.Helper()
+		var policy store.DeviceVaultPolicy
+		if err := json.Unmarshal([]byte(get("/api/v1/device-vault-policy", refresh, http.StatusOK)), &policy); err != nil {
+			t.Fatal(err)
+		}
+		return policy
+	}
+	grantID := func() string {
+		t.Helper()
+		var vaults []store.SharedVault
+		if err := json.Unmarshal([]byte(get(api, ownerDevice.Access, http.StatusOK)), &vaults); err != nil ||
+			len(vaults) != 1 || vaults[0].GrantID == nil {
+			t.Fatalf("missing managed grant generation: %v", err)
+		}
+		return *vaults[0].GrantID
+	}
+	firstGrant := grantID()
+	get("/api/v1/device-vault-policy", ownerDevice.Access, http.StatusUnauthorized)
 	action(outsider, statusURL, managePath+"/revoke", url.Values{"username": {"owner"}}, http.StatusSeeOther)
 	get(bundle, ownerDevice.Access, http.StatusNotFound)
 	next = state(outsiderDevice.Access)
@@ -407,6 +426,37 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 	complete := store.VaultRotation{KeyEpoch: next.KeyEpoch, ACLVersion: next.ACLVersion, Complete: true, OwnerKey: wrapped}
 	put(rotationPath, outsiderDevice.Access, payload(complete, "portal rotated bundle"), "If-Match", next.Revision, http.StatusNoContent)
 	get(bundle, ownerDevice.Access, http.StatusNotFound)
+
+	if current := policy(ownerDevice.Refresh); current.State != "active" || len(current.Removals) != 0 {
+		t.Fatalf("ordinary revocation queued a managed removal: %+v", current)
+	}
+	next = state(outsiderDevice.Access)
+	put(slot+"/members/owner", outsiderDevice.Access,
+		fmt.Sprintf(`{"role":"viewer","key_epoch":%d,"wrapped_key":%q}`, next.KeyEpoch, wrapped), "", "", http.StatusNoContent)
+	latestGrant := grantID()
+	if latestGrant == firstGrant {
+		t.Fatal("regrant reused the previous grant generation")
+	}
+	action(outsider, statusURL, managePath+"/revoke", url.Values{
+		"username": {"owner"}, "remove_copy": {"yes"},
+	}, http.StatusSeeOther)
+	got := policy(ownerDevice.Refresh)
+	if got.Username != "owner" || got.DeviceID != ownerDevice.DeviceID || len(got.Removals) != 1 ||
+		got.Removals[0] != (store.ManagedVaultRemoval{OrganizationID: org, VaultID: vault, GrantID: latestGrant}) {
+		t.Fatalf("wrong managed removal: %+v", got)
+	}
+	if got := policy(outsiderDevice.Refresh); len(got.Removals) != 0 {
+		t.Fatal("managed removal leaked to another account")
+	}
+	next = state(outsiderDevice.Access)
+	complete = store.VaultRotation{KeyEpoch: next.KeyEpoch, ACLVersion: next.ACLVersion, Complete: true, OwnerKey: wrapped}
+	put(rotationPath, outsiderDevice.Access, payload(complete, "managed rotated bundle"), "If-Match", next.Revision, http.StatusNoContent)
+	next = state(outsiderDevice.Access)
+	put(slot+"/members/owner", outsiderDevice.Access,
+		fmt.Sprintf(`{"role":"viewer","key_epoch":%d,"wrapped_key":%q}`, next.KeyEpoch, wrapped), "", "", http.StatusNoContent)
+	if got := policy(ownerDevice.Refresh); len(got.Removals) != 0 {
+		t.Fatal("regrant left an obsolete managed removal queued")
+	}
 
 	// Organization removal is scoped. The original account can still use
 	// other organizations and its personal sync identity.

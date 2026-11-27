@@ -83,6 +83,10 @@
                     <form class="actions" action="{{template "vault-path" $.VaultStatus}}/revoke" method="post">
                       {{template "csrf" $}}
                       <input type="hidden" name="username" value="{{.Username}}">
+                      <label class="settings-toggle">
+                        <input type="checkbox" name="remove_copy" value="yes">
+                        Also delete this vault copy on installations that allow managed removal, including unsynced edits
+                      </label>
                       <button class="button danger compact" type="submit">Revoke access for {{.Username}}</button>
                     </form>
                   </details>

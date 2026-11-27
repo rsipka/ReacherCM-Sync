@@ -19,6 +19,7 @@ type SharedVault struct {
 	WrappedKey       *string `json:"wrapped_key,omitempty"`
 	KeyEpoch         int64   `json:"key_epoch"`
 	RotationRequired bool    `json:"rotation_required,omitempty"`
+	GrantID          *string `json:"grant_id,omitempty"`
 }
 
 func organizationDevice(ctx context.Context, tx pgx.Tx, token, org string) (Account, error) {
@@ -62,7 +63,7 @@ func (s *Store) SharedVaults(ctx context.Context, token, org string) ([]SharedVa
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT v.vault_id::text,CASE WHEN v.owner_account_id=$2 THEN 'owner' ELSE g.role END,
-			CASE WHEN v.owner_account_id=$2 THEN v.owner_wrapped_key ELSE g.wrapped_key END, v.key_epoch, v.rotation_required
+			CASE WHEN v.owner_account_id=$2 THEN v.owner_wrapped_key ELSE g.wrapped_key END, v.key_epoch, v.rotation_required, CASE WHEN v.owner_account_id<>$2 THEN g.grant_id::text END
 			FROM organization_vaults v LEFT JOIN organization_vault_grants g
 			ON g.organization_id=v.organization_id AND g.vault_id=v.vault_id AND g.account_id=$2
 			WHERE v.organization_id=$1 AND (v.owner_account_id=$2 OR g.account_id IS NOT NULL) ORDER BY v.vault_id`,
@@ -155,6 +156,9 @@ func (s *Store) ChangeSharedVaultGrant(ctx context.Context, token, org, vault, u
 			if err != nil {
 				return err
 			}
+			if err := cancelManagedVaultRemoval(ctx, tx, org, vault, recipient); err != nil {
+				return err
+			}
 			return recordOrganizationEvent(ctx, tx, org, account.ID, "Vault ownership transferred", username, vault, "owner")
 		}
 		result, err := tx.Exec(ctx, `UPDATE organization_vaults SET acl_version=acl_version+1
@@ -170,6 +174,9 @@ func (s *Store) ChangeSharedVaultGrant(ctx context.Context, token, org, vault, u
 			DO UPDATE SET role=excluded.role,wrapped_key=excluded.wrapped_key,recipient_proof=excluded.recipient_proof`,
 			org, vault, recipient, role, wrappedKey, proof)
 		if err != nil {
+			return err
+		}
+		if err := cancelManagedVaultRemoval(ctx, tx, org, vault, recipient); err != nil {
 			return err
 		}
 		return recordOrganizationEvent(ctx, tx, org, account.ID, "Vault access saved", username, vault, role)

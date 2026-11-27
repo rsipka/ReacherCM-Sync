@@ -40,7 +40,7 @@ func (p *Portal) revokeVaultMember(w http.ResponseWriter, r *http.Request, accou
 		http.Error(w, "Enter a valid username.", http.StatusBadRequest)
 		return
 	}
-	err := p.store.RevokeVaultMember(r.Context(), account.ID, org, id, username)
+	err := p.store.RevokeVaultMember(r.Context(), account.ID, org, id, username, r.PostForm.Get("remove_copy") == "yes")
 	p.finishVaultChange(w, r, err, "access")
 }
 

@@ -77,7 +77,7 @@ Share the resulting link privately. Invitations expire after 24 hours. Reset lin
 
 In **Users**, open a username to see its status, active devices, and recent access changes. **Revoke all sessions and devices** signs the user out and requires fresh approval for every installation. **Suspend account** also blocks sign-in until an administrator selects **Reactivate account**. Reactivating an account allows sign-in again. Previously revoked sessions and devices still require fresh approval.
 
-These actions cancel pending device approvals and password reset links. Vault data and organization memberships are retained. Copies already downloaded to a device remain there. Server administrator accounts are protected from these web controls.
+These actions cancel pending device approvals and password reset links. Vault data and organization memberships are retained. Updated clients lock this account’s Sync-backed vaults when they receive the suspension status. Local data stays on the device and can be reopened after the user signs in and enrolls again. An offline device learns about the suspension when it checks in. Server administrator accounts are protected from these web controls.
 
 ## Serve over HTTPS
 

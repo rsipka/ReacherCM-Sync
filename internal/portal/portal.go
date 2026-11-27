@@ -180,6 +180,7 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("POST /account/theme", p.signedIn(p.changeTheme))
 	mux.HandleFunc("POST /account/password", p.signedIn(p.changePassword))
 	mux.HandleFunc("GET /api/v1/me", p.me)
+	mux.HandleFunc("GET /api/v1/device-vault-policy", p.deviceVaultPolicy)
 	mux.HandleFunc("GET /organizations", p.signedIn(p.organizations))
 	mux.HandleFunc("POST /organizations", p.signedIn(p.createOrganization))
 	mux.HandleFunc("GET /organizations/{org}", p.signedIn(p.viewOrganization))

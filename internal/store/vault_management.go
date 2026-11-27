@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -26,7 +27,7 @@ func (s *Store) UpdateVaultLabel(ctx context.Context, actorID int64, org, id, la
 	return err
 }
 
-func (s *Store) RevokeVaultMember(ctx context.Context, actorID int64, org, id, username string) error {
+func (s *Store) RevokeVaultMember(ctx context.Context, actorID int64, org, id, username string, removeCopy bool) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := lockOrganization(ctx, tx, org); err != nil {
 			return err
@@ -40,13 +41,25 @@ func (s *Store) RevokeVaultMember(ctx context.Context, actorID int64, org, id, u
 		if result.RowsAffected() == 0 {
 			return ErrVaultBundleMissing
 		}
-		result, err = tx.Exec(ctx, `DELETE FROM organization_vault_grants g USING accounts a
-			WHERE g.organization_id=$1 AND g.vault_id=$2 AND g.account_id=a.id AND a.username=$3`, org, id, username)
+		var recipient int64
+		var grant string
+		err = tx.QueryRow(ctx, `DELETE FROM organization_vault_grants g USING accounts a
+			WHERE g.organization_id=$1 AND g.vault_id=$2 AND g.account_id=a.id AND a.username=$3
+			RETURNING g.account_id,g.grant_id::text`, org, id, username).Scan(&recipient, &grant)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrVaultBundleMissing
+		}
 		if err != nil {
 			return err
 		}
-		if result.RowsAffected() == 0 {
-			return ErrVaultBundleMissing
+		if removeCopy {
+			_, err := tx.Exec(ctx, `INSERT INTO managed_vault_removals(account_id,organization_id,vault_id,grant_id)
+				VALUES($1,$2,$3,$4) ON CONFLICT (account_id,organization_id,vault_id)
+				DO UPDATE SET grant_id=excluded.grant_id`, recipient, org, id, grant)
+			if err != nil {
+				return err
+			}
+			return recordOrganizationEvent(ctx, tx, org, actorID, "Vault access revoked and managed removal requested", username, id, "")
 		}
 		return recordOrganizationEvent(ctx, tx, org, actorID, "Vault access revoked", username, id, "")
 	})
