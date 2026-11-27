@@ -89,6 +89,9 @@ type page struct {
 	DevicePlatform    string
 	Devices           []store.Device
 	PublicURL         string
+
+	Theme              string
+	PreferenceRevision int64
 }
 
 func Username(value string) string {
@@ -174,6 +177,7 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("POST /vaults/organizations/{org}/{id}/revoke", p.signedIn(p.revokeVaultMember))
 	mux.HandleFunc("GET /account", p.signedIn(p.account))
 	mux.HandleFunc("POST /account/email", p.signedIn(p.changeEmail))
+	mux.HandleFunc("POST /account/theme", p.signedIn(p.changeTheme))
 	mux.HandleFunc("POST /account/password", p.signedIn(p.changePassword))
 	mux.HandleFunc("GET /api/v1/me", p.me)
 	mux.HandleFunc("GET /organizations", p.signedIn(p.organizations))
@@ -258,6 +262,18 @@ func (p *Portal) cookie(r *http.Request, name string) string {
 func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data page) {
 	account, _ := r.Context().Value(signedInAccountContextKey{}).(store.Account)
 	data.ServerAdmin = account.ServerAdmin
+	data.Theme = "system"
+	if account.ID != 0 {
+		prefs, err := p.store.Preferences(r.Context(), store.PreferenceOwner{AccountID: account.ID})
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if theme := prefs.Values["theme"]; validTheme(theme) {
+			data.Theme = theme
+		}
+		data.PreferenceRevision = prefs.Revision
+	}
 	switch {
 	case p.passkeys != nil && data.View == "sign-in" && !data.AllowSetup:
 		data.PasskeysEnabled = true

@@ -47,6 +47,10 @@ To update, change the tag if you pinned a version, then run `docker compose pull
 
 For local development, leave the GHCR lines in `.env` commented out. Run `docker compose up -d --build --wait`, then use the same setup command.
 
+## Change the portal theme
+
+In **Account → Appearance**, choose **System**, **Light**, or **Dark**, then select **Save theme**. The portal uses Reacher CM's built-in light and dark palettes. System follows the appearance of the current device. The choice is shared with Reacher CM devices signed in to this account with **Sync preferences** enabled. The sign-in and setup pages follow the browser's system setting.
+
 ## Invite or recover an account
 
 Invite-only registration is the default. To invite someone or issue a reset link, run the matching command from the Compose host.

@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -97,6 +98,7 @@ func (p *Portal) renderOrganizationJoin(w http.ResponseWriter, r *http.Request, 
 		fail(w, err)
 		return
 	}
+	r = r.WithContext(context.WithValue(r.Context(), signedInAccountContextKey{}, account))
 	p.render(w, r, status, page{
 		Title: "Join an organization", View: "join-organization", Session: account.Username,
 		TokenRequired: true, Error: message, Username: username, Email: email,

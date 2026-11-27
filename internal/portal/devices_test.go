@@ -260,6 +260,11 @@ func TestDeviceEnrollment(t *testing.T) {
 	preferences(native, patch, first.Access, `{"revision":0,"changes":{"theme":"custom"}}`, http.StatusBadRequest)
 	preferences(browser, patch, "", `{"revision":0,"changes":{"theme":"dark"}}`, http.StatusForbidden)
 	a = preferences(native, patch, first.Access, `{"revision":0,"changes":{"theme":"light"}}`, http.StatusOK)
+	res, err := browser.Get(server.URL + "/account")
+	accountPage := checkResponse(t, res, err, http.StatusOK)
+	if !strings.Contains(accountPage, `<option value="light" selected>`) || strings.Contains(accountPage, "/static/portal-dark.css") {
+		t.Fatal("the synced light preference was not applied in the portal")
+	}
 	b = preferences(native, patch, second.Access, `{"revision":0,"changes":{"terminalCursorStyle":"block"}}`, http.StatusConflict)
 	if a.Revision != 1 || b.Revision != a.Revision || b.Values["theme"] != "light" {
 		t.Fatal("stale write should return the current snapshot")

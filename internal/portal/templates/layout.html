@@ -5,7 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}} · Reacher CM Sync</title>
+  <meta name="color-scheme" content="{{if eq .Theme "system"}}light dark{{else}}{{.Theme}}{{end}}">
   <link rel="stylesheet" href="/static/portal.css">
+  {{if ne .Theme "light"}}<link rel="stylesheet" href="/static/portal-dark.css"{{if eq .Theme "system"}} media="(prefers-color-scheme: dark)"{{end}}>{{end}}
   {{if .TokenRequired}}<script src="/static/token.js" defer></script>{{end}}
   {{if .PasskeysEnabled}}<script src="/static/passkeys.js" defer></script>{{end}}
 </head>
@@ -159,6 +161,21 @@
 
 {{define "account"}}
   <dl class="profile"><dt>Username</dt><dd>{{.Session}}</dd></dl>
+  <h2>Appearance</h2>
+  <form class="fields account-form" action="/account/theme" method="post">
+    {{template "csrf" .}}
+    <input type="hidden" name="revision" value="{{.PreferenceRevision}}">
+    <div>
+      <label for="account-theme">Theme</label>
+      <select id="account-theme" name="theme" aria-describedby="theme-hint">
+        <option value="system"{{if eq .Theme "system"}} selected{{end}}>System</option>
+        <option value="light"{{if eq .Theme "light"}} selected{{end}}>Light</option>
+        <option value="dark"{{if eq .Theme "dark"}} selected{{end}}>Dark</option>
+      </select>
+      <p class="hint" id="theme-hint">Applies to this portal and your Reacher CM devices with preference sync enabled.</p>
+    </div>
+    <button class="button primary" type="submit">Save theme</button>
+  </form>
   <h2>Email address</h2>
   <p class="muted">To remove your email, clear the field and save.</p>
   <form class="fields account-form" action="/account/email" method="post">

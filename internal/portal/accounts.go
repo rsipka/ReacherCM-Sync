@@ -238,6 +238,8 @@ func (p *Portal) account(w http.ResponseWriter, r *http.Request, account store.A
 	switch r.URL.Query().Get("saved") {
 	case "email":
 		data.Message = "Email address updated."
+	case "theme":
+		data.Message = "Theme saved."
 	case "oidc":
 		data.Message = "Sign-in provider linked."
 	case "oidc-unlinked":

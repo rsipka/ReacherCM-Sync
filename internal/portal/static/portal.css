@@ -1,39 +1,25 @@
+/* Reacher CM Light. System loads the Dark palette when the browser prefers it. */
 :root {
-  color-scheme: light dark;
-  --background: #eef2f7;
-  --surface: #fff;
-  --text: #1c2738;
-  --muted: #495970;
-  --edge: #cbd4e2;
-  --input-edge: #7c8aa0;
-  --accent: #1d4ed8;
-  --action: #1d4ed8;
-  --action-hover: #1e40af;
+  color-scheme: light;
+  --background: #eff1f4;
+  --surface: #ffffff;
+  --text: #17191c;
+  --muted: #50565f;
+  --edge: #d5d9df;
+  --input-edge: #8c929c;
+  --accent: #0b63ce;
+  --action: #0b63ce;
+  --action-hover: #0a56b3;
   --on-action: #fff;
-  --tint: #e8efff;
-  --error: #a52328;
+  --tint: rgba(11, 99, 206, 0.10);
+  --error: #af1f29;
   --error-surface: #fff0f0;
-  --success: #17623d;
+  --success: #17652e;
   --success-surface: #eaf8f0;
+  --warning: #815200;
+  --warning-surface: #fff3d6;
+  --shadow-panel: 0 12px 36px rgb(32 52 80 / 0.07);
   font-family: system-ui, sans-serif;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #10141c;
-    --surface: #191f2b;
-    --text: #eef3ff;
-    --muted: #aebcd0;
-    --edge: #364155;
-    --input-edge: #73829a;
-    --accent: #91b5ff;
-    --action: #3262de;
-    --action-hover: #2954cb;
-    --tint: #263655;
-    --error: #ffb9b9;
-    --error-surface: #3b232a;
-    --success: #abebc4;
-    --success-surface: #203c32;
-  }
 }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -71,7 +57,7 @@ h2 { font-size: 1.12rem; margin-top: 1.25rem; }
 .instance { overflow-wrap: anywhere; }
 .fields { display: grid; gap: 1rem; margin-top: 1.25rem; }
 label, dt { display: block; margin-bottom: 0.3rem; font-size: 0.9rem; font-weight: 650; }
-input { width: 100%; min-height: 2.65rem; padding: 0.5rem 0.7rem; background: var(--surface); color: var(--text); border: 1px solid var(--input-edge); border-radius: 0.35rem; font: inherit; }
+input, select { width: 100%; min-height: 2.65rem; padding: 0.5rem 0.7rem; background: var(--surface); color: var(--text); border: 1px solid var(--input-edge); border-radius: 0.35rem; font: inherit; }
 .button { cursor: pointer; min-height: 2.65rem; border: 1px solid transparent; border-radius: 0.35rem; padding: 0.5rem 0.75rem; font: inherit; font-weight: 650; }
 .primary { color: var(--on-action); background: var(--action); }
 .primary:hover { background: var(--action-hover); }
@@ -110,18 +96,6 @@ summary { cursor: pointer; color: var(--accent); width: fit-content; }
 }
 
 /* Management pages */
-:root {
-  --warning: #815200;
-  --warning-surface: #fff3d6;
-  --shadow-panel: 0 12px 36px rgb(32 52 80 / 0.07);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --warning: #ffda96;
-    --warning-surface: #3c3020;
-    --shadow-panel: 0 12px 36px rgb(0 0 0 / 0.22);
-  }
-}
 .bar-content, .workspace { max-width: 76rem; }
 .panel { border-radius: 1rem; box-shadow: var(--shadow-panel); }
 .workspace > .panel { padding: clamp(1rem, 3.25vw, 2.5rem); }
@@ -203,7 +177,6 @@ nav a:hover, summary:hover { color: var(--accent); background: var(--tint); }
 .settings-section h2 { margin-top: 0; }
 .settings-section p { margin-top: 0.35rem; }
 .settings-section .actions { margin-top: 0; }
-.settings-section select { width: 100%; min-height: 2.65rem; }
 .settings-grid { display: grid; grid-template-columns: minmax(0, 1fr) 6rem; gap: 0.75rem; }
 .settings-toggle { display: flex; align-items: center; gap: 0.6rem; margin: 0; }
 .settings-toggle input { width: 1.15rem; height: 1.15rem; min-height: 0; margin: 0; accent-color: var(--accent); }

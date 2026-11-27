@@ -108,6 +108,7 @@ func TestAccountPortal(t *testing.T) {
 	setup := get("/setup", http.StatusOK)
 	get("/static/token.js", http.StatusOK)
 	get("/static/portal.css", http.StatusOK)
+	get("/static/portal-dark.css", http.StatusOK)
 	expired := token("setup", "", -time.Minute)
 	submit("/setup", credentials(setup, "owner", testPassword, expired), http.StatusBadRequest)
 	valid := token("setup", "", time.Minute)
@@ -182,6 +183,26 @@ func TestAccountPortal(t *testing.T) {
 	if !strings.Contains(memberAccount, `name="email" type="email" value="User&#43;tag@example.com"`) {
 		t.Fatal("registration email was not saved")
 	}
+	if !strings.Contains(memberAccount, `<option value="system" selected>`) ||
+		!strings.Contains(memberAccount, `href="/static/portal-dark.css" media="(prefers-color-scheme: dark)"`) {
+		t.Fatal("an account without a preference should follow the system theme")
+	}
+	submit("/account/theme", url.Values{"theme": {"dark"}, "revision": {"0"}}, http.StatusForbidden)
+	themeForm := url.Values{"csrf": {csrf(memberAccount)}, "theme": {"custom"}, "revision": {"0"}}
+	submit("/account/theme", themeForm, http.StatusBadRequest)
+	themeForm.Set("theme", "dark")
+	submit("/account/theme", themeForm, http.StatusSeeOther)
+	if body := get("/devices", http.StatusOK); !strings.Contains(body, `<meta name="color-scheme" content="dark">`) ||
+		!strings.Contains(body, `href="/static/portal-dark.css">`) {
+		t.Fatal("the saved dark palette was not loaded across the portal")
+	}
+	themeForm.Set("theme", "light")
+	submit("/account/theme", themeForm, http.StatusConflict)
+	var prefs store.Preferences
+	if err := json.Unmarshal([]byte(get("/api/v1/preferences", http.StatusOK)), &prefs); err != nil ||
+		prefs.Revision != 1 || prefs.Values["theme"] != "dark" {
+		t.Fatalf("theme save and stale write returned unexpected preferences: %+v, %v", prefs, err)
+	}
 	submit("/account/email", url.Values{"email": {"changed@example.com"}}, http.StatusForbidden)
 	emailForm := url.Values{"csrf": {csrf(memberAccount)}, "email": {"Name <changed@example.com>"}}
 	submit("/account/email", emailForm, http.StatusBadRequest)
@@ -203,6 +224,9 @@ func TestAccountPortal(t *testing.T) {
 	}
 	submit("/sign-in", credentials(get("/sign-in", http.StatusOK), "owner", testPassword, ""), http.StatusSeeOther)
 
+	if body := get("/account", http.StatusOK); !strings.Contains(body, `<option value="system" selected>`) {
+		t.Fatal("the member's theme was applied to the owner's account")
+	}
 	reset := token("reset", "owner", time.Minute)
 	submit("/reset-password", credentials(get("/reset-password", http.StatusOK), "", newPassword, reset), http.StatusSeeOther)
 	get("/api/v1/me", http.StatusUnauthorized)
