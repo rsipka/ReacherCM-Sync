@@ -99,7 +99,8 @@ func (s *Store) StartOIDCSession(ctx context.Context, issuer, subject, previous 
 			return err
 		}
 		var id int64
-		err := tx.QueryRow(ctx, `SELECT account_id FROM oidc_identities WHERE issuer=$1 AND subject=$2`, issuer, subject).Scan(&id)
+		err := tx.QueryRow(ctx, `SELECT a.id FROM oidc_identities i JOIN accounts a ON a.id=i.account_id
+			WHERE i.issuer=$1 AND i.subject=$2 AND a.suspended_at IS NULL`, issuer, subject).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrAccount
 		}

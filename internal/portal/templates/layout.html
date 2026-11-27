@@ -22,7 +22,7 @@
           <a href="/vaults" {{if or (eq .View "vault-status") (eq .View "vault-devices")}}aria-current="page"{{end}}>Vaults</a>
           <a href="/organizations" {{if or (eq .View "organizations") (eq .View "organization") (eq .View "organization-audit")}}aria-current="page"{{end}}>Organizations</a>
           {{if .ServerAdmin}}
-            <a href="/admin/users" {{if eq .View "admin-users"}}aria-current="page"{{end}}>Users</a>
+            <a href="/admin/users" {{if or (eq .View "admin-users") (eq .View "admin-user")}}aria-current="page"{{end}}>Users</a>
             <a href="/admin/settings" {{if or (eq .View "admin-settings") (eq .View "admin-backups")}}aria-current="page"{{end}}>Settings</a>
           {{end}}
           <a href="/account" {{if eq .View "account"}}aria-current="page"{{end}}>Account</a>
@@ -76,6 +76,8 @@
         {{template "join-organization" .}}
       {{else if eq .View "admin-users"}}
         {{template "admin-users" .}}
+      {{else if eq .View "admin-user"}}
+        {{template "admin-user" .}}
       {{else if eq .View "admin-settings"}}
         {{template "settings" .}}
       {{else if eq .View "admin-backups"}}

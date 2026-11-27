@@ -73,6 +73,12 @@ Under **Vaults**, owners can set a portal label and revoke a shared vault grant.
 
 Share the resulting link privately. Invitations expire after 24 hours. Reset links expire after 30 minutes. Each link works once. A successful reset ends existing browser sessions for that account. In **Settings → Registration**, an administrator can let anyone who can reach the portal register.
 
+### Manage account access
+
+In **Users**, open a username to see its status, active devices, and recent access changes. **Revoke all sessions and devices** signs the user out and requires fresh approval for every installation. **Suspend account** also blocks sign-in until an administrator selects **Reactivate account**. Reactivating an account allows sign-in again. Previously revoked sessions and devices still require fresh approval.
+
+These actions cancel pending device approvals and password reset links. Vault data and organization memberships are retained. Copies already downloaded to a device remain there. Server administrator accounts are protected from these web controls.
+
 ## Serve over HTTPS
 
 Use a dedicated hostname. Point its DNS at your reverse proxy and set the exact public origin in `.env`.

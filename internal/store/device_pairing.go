@@ -20,9 +20,15 @@ type DevicePairing struct {
 	Approved bool
 }
 
-func (s *Store) BeginDevicePairing(ctx context.Context, accountID int64) (string, string, error) {
+func (s *Store) BeginDevicePairing(ctx context.Context, accountID int64, session string) (string, string, error) {
 	id, secret := NewToken(), NewToken()
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockAccounts(ctx, tx); err != nil {
+			return err
+		}
+		if err := requireBrowserSession(ctx, tx, accountID, session); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM device_pairings WHERE expires_at<=now()`); err != nil {
 			return err
 		}
@@ -77,6 +83,9 @@ func (s *Store) DecideDevicePairing(ctx context.Context, accountID int64, id, co
 func (s *Store) RedeemDevicePairing(ctx context.Context, secret, proof string) (DeviceTokens, error) {
 	var tokens DeviceTokens
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockAccounts(ctx, tx); err != nil {
+			return err
+		}
 		var approved bool
 		secretDigest, proofDigest := digest(secret), digest(proof)
 		err := tx.QueryRow(ctx, `SELECT approved FROM device_pairings

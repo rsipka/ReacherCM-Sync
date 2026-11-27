@@ -68,28 +68,37 @@ func (s *Store) Authorization(ctx context.Context, id, browser string) (Authoriz
 	return a, err
 }
 
-func (s *Store) DecideAuthorization(ctx context.Context, id, browser string, accountID int64, approve bool) (Authorization, string, error) {
+func (s *Store) DecideAuthorization(ctx context.Context, id, browser, session string, accountID int64, approve bool) (Authorization, string, error) {
 	if !ValidToken(id) || !ValidToken(browser) {
 		return Authorization{}, "", ErrGrant
 	}
 	a := Authorization{ID: id}
 	var code string
-	var row pgx.Row
-	if approve {
-		code = NewToken()
-		row = s.pool.QueryRow(ctx, `UPDATE device_authorizations SET
-			code_digest=$3, account_id=$4, expires_at=now() + interval '2 minutes'
-			WHERE id=$1 AND browser_digest=$2 AND code_digest IS NULL AND expires_at > now()
-			RETURNING redirect_uri, client_state`, id, digest(browser), digest(code), accountID)
-	} else {
-		row = s.pool.QueryRow(ctx, `DELETE FROM device_authorizations
-			WHERE id=$1 AND browser_digest=$2 AND code_digest IS NULL AND expires_at > now()
-			RETURNING redirect_uri, client_state`, id, digest(browser))
-	}
-	err := row.Scan(&a.RedirectURI, &a.State)
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = ErrGrant
-	}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockAccounts(ctx, tx); err != nil {
+			return err
+		}
+		if err := requireBrowserSession(ctx, tx, accountID, session); err != nil {
+			return err
+		}
+		var row pgx.Row
+		if approve {
+			code = NewToken()
+			row = tx.QueryRow(ctx, `UPDATE device_authorizations SET
+				code_digest=$3, account_id=$4, expires_at=now() + interval '2 minutes'
+				WHERE id=$1 AND browser_digest=$2 AND code_digest IS NULL AND expires_at > now()
+				RETURNING redirect_uri, client_state`, id, digest(browser), digest(code), accountID)
+		} else {
+			row = tx.QueryRow(ctx, `DELETE FROM device_authorizations
+				WHERE id=$1 AND browser_digest=$2 AND code_digest IS NULL AND expires_at > now()
+				RETURNING redirect_uri, client_state`, id, digest(browser))
+		}
+		err := row.Scan(&a.RedirectURI, &a.State)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrGrant
+		}
+		return err
+	})
 	return a, code, err
 }
 
@@ -102,6 +111,9 @@ func (s *Store) ExchangeAuthorization(ctx context.Context, code, redirect, chall
 	}
 	var tokens DeviceTokens
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockAccounts(ctx, tx); err != nil {
+			return err
+		}
 		var accountID int64
 		var label, platform string
 		err := tx.QueryRow(ctx, `DELETE FROM device_authorizations WHERE code_digest=$1

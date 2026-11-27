@@ -326,7 +326,7 @@ func TestDeviceEnrollment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, foreignCode, err := db.DecideAuthorization(ctx, foreignAuth, foreignBrowser, foreignAccount.ID, true)
+	_, foreignCode, err := db.DecideAuthorization(ctx, foreignAuth, foreignBrowser, testBrowserSession(t, db, foreignAccount), foreignAccount.ID, true)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -17,11 +17,12 @@ type AdminUser struct {
 	ServerAdmin   bool
 	CreatedAt     time.Time
 	ActiveDevices int
+	SuspendedAt   *time.Time
 }
 
 func (s *Store) AdminUsers(ctx context.Context, query, after string) ([]AdminUser, error) {
 	rows, err := s.pool.Query(ctx, `SELECT a.username,a.server_admin,a.created_at,
-		(SELECT count(*) FROM devices d WHERE d.account_id=a.id AND d.revoked_at IS NULL)
+		(SELECT count(*) FROM devices d WHERE d.account_id=a.id AND d.revoked_at IS NULL), a.suspended_at
 		FROM accounts a WHERE strpos(a.username,$1)>0 AND a.username>$2
 		ORDER BY a.username LIMIT $3`, query, after, AdminUserPageSize+1)
 	if err != nil {
@@ -36,7 +37,7 @@ func (s *Store) SetServerAdmin(ctx context.Context, username string, grant bool)
 			return err
 		}
 		var id int64
-		err := tx.QueryRow(ctx, `UPDATE accounts SET server_admin=$2 WHERE username=$1 RETURNING id`, username, grant).Scan(&id)
+		err := tx.QueryRow(ctx, `UPDATE accounts SET server_admin=$2 WHERE username=$1 AND (NOT $2 OR suspended_at IS NULL) RETURNING id`, username, grant).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrAccount
 		}

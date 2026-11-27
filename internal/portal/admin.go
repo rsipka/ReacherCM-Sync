@@ -70,3 +70,60 @@ func (p *Portal) issueAdminLink(w http.ResponseWriter, r *http.Request, account 
 	link.Fragment = token
 	p.renderAdminUsers(w, r, account, link.String())
 }
+
+func (p *Portal) adminUser(w http.ResponseWriter, r *http.Request, account store.Account) {
+	username := Username(r.PathValue("username"))
+	if !usernamePattern.MatchString(username) {
+		http.NotFound(w, r)
+		return
+	}
+	user, err := p.store.AdminAccount(r.Context(), username)
+	if errors.Is(err, store.ErrAccount) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	data := page{Title: user.Username, View: "admin-user", Session: account.Username, ManagedUser: &user}
+	switch r.URL.Query().Get("access") {
+	case "suspend":
+		data.Message = "Account suspended."
+	case "reactivate":
+		data.Message = "Account reactivated."
+	case "revoke":
+		data.Message = "Sessions and devices revoked."
+	}
+	p.render(w, r, http.StatusOK, data)
+}
+
+func (p *Portal) changeUserAccess(w http.ResponseWriter, r *http.Request, account store.Account) {
+	if !p.parseForm(w, r) {
+		return
+	}
+	username := Username(r.PathValue("username"))
+	if !usernamePattern.MatchString(username) {
+		http.NotFound(w, r)
+		return
+	}
+	action := r.PostForm.Get("action")
+	if (action == "suspend" || action == "revoke") && r.PostForm.Get("confirmed") != "yes" {
+		http.Error(w, "Confirm that this action ends the user's sessions and device access.", http.StatusBadRequest)
+		return
+	}
+	switch err := p.store.ChangeAccountAccess(r.Context(), account.ID, p.cookie(r, "session"), username, action); {
+	case errors.Is(err, store.ErrSession):
+		redirect(w, r, "/sign-in")
+	case errors.Is(err, store.ErrAccount):
+		http.NotFound(w, r)
+	case errors.Is(err, store.ErrServerAdmin), errors.Is(err, store.ErrProtectedAdmin):
+		http.Error(w, "This account cannot be managed by this administrator.", http.StatusForbidden)
+	case errors.Is(err, store.ErrAccessAction):
+		http.Error(w, "Choose an account access action.", http.StatusBadRequest)
+	case err != nil:
+		fail(w, err)
+	default:
+		redirect(w, r, "/admin/users/"+username+"?access="+action)
+	}
+}
