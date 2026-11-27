@@ -224,6 +224,19 @@ func TestAccountPortal(t *testing.T) {
 	get("/api/v1/me", http.StatusUnauthorized)
 }
 
+func testBrowserSession(t *testing.T, db *store.Store, account store.Account) string {
+	t.Helper()
+	_, hash, err := db.Credentials(t.Context(), account.Username)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := db.StartSession(t.Context(), account, hash, time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return session
+}
+
 func testStore(t *testing.T) (*store.Store, string) {
 	t.Helper()
 	databaseURL := os.Getenv("REACHERSYNC_TEST_DATABASE_URL")

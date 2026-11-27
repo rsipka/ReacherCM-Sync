@@ -54,6 +54,7 @@ type page struct {
 	OIDCLinked        bool
 	ServerAdmin       bool
 	Users             []store.AdminUser
+	ManagedUser       *store.AdminAccount
 	UserQuery         string
 	UserNext          string
 	AdminLink         string
@@ -164,6 +165,8 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("POST /admin/settings/backups/run", p.serverAdmin(p.runBackupNow))
 	mux.HandleFunc("POST /admin/settings/{section}", p.serverAdmin(p.changeServerSettings))
 	mux.HandleFunc("GET /admin/users", p.serverAdmin(p.adminUsers))
+	mux.HandleFunc("GET /admin/users/{username}", p.serverAdmin(p.adminUser))
+	mux.HandleFunc("POST /admin/users/{username}/access", p.serverAdmin(p.changeUserAccess))
 	mux.HandleFunc("POST /admin/users/invite", p.serverAdmin(p.issueAdminLink))
 	mux.HandleFunc("POST /admin/users/{username}/reset", p.serverAdmin(p.issueAdminLink))
 	mux.HandleFunc("POST /vaults/{id}/label", p.signedIn(p.updateVaultLabel))

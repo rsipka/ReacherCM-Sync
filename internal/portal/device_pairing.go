@@ -20,7 +20,11 @@ func (p *Portal) beginPairing(w http.ResponseWriter, r *http.Request, account st
 		http.Error(w, "Too many pairing attempts. Try again shortly.", http.StatusTooManyRequests)
 		return
 	}
-	id, secret, err := p.store.BeginDevicePairing(r.Context(), account.ID)
+	id, secret, err := p.store.BeginDevicePairing(r.Context(), account.ID, p.cookie(r, "session"))
+	if errors.Is(err, store.ErrSession) {
+		redirect(w, r, "/sign-in")
+		return
+	}
 	if err != nil {
 		fail(w, err)
 		return

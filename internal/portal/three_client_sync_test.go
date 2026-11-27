@@ -70,7 +70,7 @@ func TestThreeNativeClients(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, code, err := db.DecideAuthorization(ctx, id, browser, account.ID, true)
+		_, code, err := db.DecideAuthorization(ctx, id, browser, testBrowserSession(t, db, account), account.ID, true)
 		if err != nil {
 			t.Fatal(err)
 		}

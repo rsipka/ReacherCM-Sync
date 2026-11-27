@@ -130,7 +130,11 @@ func (p *Portal) decideApproval(w http.ResponseWriter, r *http.Request, account 
 		http.Error(w, "Choose whether to approve this installation.", http.StatusBadRequest)
 		return
 	}
-	a, code, err := p.store.DecideAuthorization(r.Context(), r.PostForm.Get("request"), p.cookie(r, flowCookie), account.ID, action == "approve")
+	a, code, err := p.store.DecideAuthorization(r.Context(), r.PostForm.Get("request"), p.cookie(r, flowCookie), p.cookie(r, "session"), account.ID, action == "approve")
+	if errors.Is(err, store.ErrSession) {
+		redirect(w, r, withApproval("/sign-in", r.PostForm.Get("request")))
+		return
+	}
 	if errors.Is(err, store.ErrGrant) {
 		p.expiredApproval(w, r)
 		return

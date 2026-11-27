@@ -1,5 +1,5 @@
 {{define "admin-users"}}
-  <p class="muted">Invite users to this server and issue one-time password reset links.</p>
+  <p class="muted">Find users, manage account access, and issue invitations or password reset links.</p>
   <div class="management-toolbar">
     <form class="search-form" action="/admin/users">
       <label for="user-search">Search by username</label>
@@ -28,21 +28,23 @@
   {{if .Users}}
     <div class="table-scroll" role="region" aria-label="User directory" tabindex="0">
       <table class="management-table" aria-label="Server users">
-        <thead><tr><th scope="col">Username</th><th scope="col">Role</th><th scope="col">Joined</th><th scope="col">Active devices</th><th scope="col">Actions</th></tr></thead>
+        <thead><tr><th scope="col">Username</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Joined</th><th scope="col">Active devices</th><th scope="col">Actions</th></tr></thead>
         <tbody>
           {{range .Users}}
             <tr>
-              <th scope="row">{{.Username}}</th>
+              <th scope="row"><a href="/admin/users/{{.Username}}">{{.Username}}</a></th>
               <td>{{if .ServerAdmin}}<span class="badge">Server admin</span>{{else}}User{{end}}</td>
+              <td>{{if .SuspendedAt}}<span class="badge warning">Suspended</span>{{else}}Active{{end}}</td>
               <td>{{.CreatedAt.UTC.Format "02 Jan 2006"}}</td>
               <td>{{.ActiveDevices}}</td>
               <td>
-                {{if not .ServerAdmin}}
+                {{if .ServerAdmin}}<span class="muted">Server operator only</span>
+                {{else if not .SuspendedAt}}
                   <form action="/admin/users/{{.Username}}/reset" method="post">
                     {{template "csrf" $}}
                     <button class="button secondary compact" type="submit" aria-label="Create password reset link for {{.Username}}">Create reset link</button>
                   </form>
-                {{else}}<span class="muted">Server operator only</span>{{end}}
+                {{end}}
               </td>
             </tr>
           {{end}}
@@ -52,5 +54,72 @@
     {{if .UserNext}}<p><a href="?q={{.UserQuery}}&amp;after={{.UserNext}}">Next page</a></p>{{end}}
   {{else}}
     <p class="empty-state">No users match this search.</p>
+  {{end}}
+{{end}}
+
+{{define "admin-user"}}
+  <p><a href="/admin/users">Back to users</a></p>
+  {{with .ManagedUser}}
+    <dl class="device-meta">
+      <div>
+        <dt>Role</dt>
+        <dd>{{if .ServerAdmin}}Server admin{{else}}User{{end}}</dd>
+      </div>
+      <div>
+        <dt>Status</dt>
+        <dd>{{if .SuspendedAt}}<span class="badge warning">Suspended</span>{{else}}Active{{end}}</dd>
+      </div>
+      <div><dt>Joined</dt><dd>{{deviceTime .CreatedAt}}</dd></div>
+      {{if .SuspendedAt}}<div><dt>Suspended</dt><dd>{{deviceTime .SuspendedAt.UTC}}</dd></div>{{end}}
+    </dl>
+
+    <h2>Account access</h2>
+    {{if .ServerAdmin}}
+      <p class="muted">Server administrator accounts are managed from the Compose host.</p>
+    {{else if .SuspendedAt}}
+      <p class="muted">Reactivating the account allows sign-in. Devices need fresh approval.</p>
+      <form class="actions" action="/admin/users/{{.Username}}/access" method="post">
+        {{template "csrf" $}}
+        <button class="button primary" type="submit" name="action" value="reactivate">Reactivate account</button>
+      </form>
+    {{else}}
+      <p class="muted">Either action ends browser sessions, revokes devices, and cancels pending device approvals and password reset links. Vault data is retained.</p>
+      <form class="fields account-form" action="/admin/users/{{.Username}}/access" method="post">
+        {{template "csrf" $}}
+        <label class="settings-toggle">
+          <input type="checkbox" name="confirmed" value="yes" required>
+          Confirm ending this user's sessions and device access
+        </label>
+        <div class="actions">
+          <button class="button secondary" type="submit" name="action" value="revoke">Revoke all sessions and devices</button>
+          <button class="button danger" type="submit" name="action" value="suspend">Suspend account</button>
+        </div>
+        <p class="hint">Suspension also blocks sign-in until reactivation.</p>
+      </form>
+    {{end}}
+
+    <h2>Active devices</h2>
+    {{if .Devices}}
+      <ul class="compact-list">
+        {{range .Devices}}
+          <li><strong>{{.Label}}</strong> · {{.Platform}}<br>
+            <span class="muted">{{if .LastContact}}Last contact {{deviceTime .LastContact.UTC}}{{else}}No sync contact yet{{end}}</span></li>
+        {{end}}
+      </ul>
+    {{else}}
+      <p class="muted">No active devices.</p>
+    {{end}}
+
+    <h2>Recent access changes</h2>
+    {{if .AccessLog}}
+      <ul class="compact-list">
+        {{range .AccessLog}}
+          <li><strong>{{if eq .Action "suspend"}}Account suspended{{else if eq .Action "reactivate"}}Account reactivated{{else}}Sessions and devices revoked{{end}}</strong>
+            by {{.Actor}} <span class="muted">· {{deviceTime .OccurredAt}}</span></li>
+        {{end}}
+      </ul>
+    {{else}}
+      <p class="muted">No access changes recorded.</p>
+    {{end}}
   {{end}}
 {{end}}

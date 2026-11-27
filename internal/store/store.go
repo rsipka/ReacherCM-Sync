@@ -70,6 +70,9 @@ var backupsMigration string
 //go:embed migrations/015_passkeys.sql
 var passkeysMigration string
 
+//go:embed migrations/016_account_access.sql
+var accountAccessMigration string
+
 type Account struct {
 	ID          int64
 	Username    string
@@ -105,7 +108,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)`); err != nil {
 			return err
 		}
-		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration, portalManagementMigration, oidcMigration, serverSettingsMigration, backupsMigration, passkeysMigration} {
+		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration, portalManagementMigration, oidcMigration, serverSettingsMigration, backupsMigration, passkeysMigration, accountAccessMigration} {
 			version := index + 1
 			var applied bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied); err != nil {
@@ -181,7 +184,7 @@ func (s *Store) issueGrant(ctx context.Context, actorID int64, purpose, username
 		}
 		if actorID != 0 {
 			var admin bool
-			if err := tx.QueryRow(ctx, `SELECT server_admin FROM accounts WHERE id=$1`, actorID).Scan(&admin); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT server_admin FROM accounts WHERE id=$1 AND suspended_at IS NULL`, actorID).Scan(&admin); err != nil {
 				return err
 			}
 			if !admin {
@@ -207,7 +210,7 @@ func (s *Store) issueGrant(ctx context.Context, actorID int64, purpose, username
 			}
 			if purpose == "reset" {
 				var id int64
-				err := tx.QueryRow(ctx, `SELECT id FROM accounts WHERE username=$1 AND ($2::bigint=0 OR NOT server_admin)`, username, actorID).Scan(&id)
+				err := tx.QueryRow(ctx, `SELECT id FROM accounts WHERE username=$1 AND suspended_at IS NULL AND ($2::bigint=0 OR NOT server_admin)`, username, actorID).Scan(&id)
 				if errors.Is(err, pgx.ErrNoRows) {
 					return ErrAccount
 				}
@@ -303,7 +306,10 @@ func (s *Store) ChangePassword(ctx context.Context, accountID int64, previousHas
 			return err
 		}
 		var currentHash string
-		err := tx.QueryRow(ctx, `SELECT password_hash FROM accounts WHERE id = $1`, accountID).Scan(&currentHash)
+		err := tx.QueryRow(ctx, `SELECT password_hash FROM accounts WHERE id = $1 AND suspended_at IS NULL`, accountID).Scan(&currentHash)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrAccount
+		}
 		if err != nil {
 			return err
 		}
@@ -331,7 +337,7 @@ func updatePassword(ctx context.Context, tx pgx.Tx, accountID int64, hash string
 func (s *Store) Credentials(ctx context.Context, username string) (Account, string, error) {
 	var account Account
 	var hash string
-	err := s.pool.QueryRow(ctx, `SELECT id, username, password_hash FROM accounts WHERE username = $1`, username).
+	err := s.pool.QueryRow(ctx, `SELECT id, username, password_hash FROM accounts WHERE username = $1 AND suspended_at IS NULL`, username).
 		Scan(&account.ID, &account.Username, &hash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrAccount
@@ -349,7 +355,7 @@ func (s *Store) StartSession(ctx context.Context, account Account, verifiedHash 
 			return err
 		}
 		result, err := tx.Exec(ctx, `INSERT INTO browser_sessions (token_digest, account_id, expires_at)
-			SELECT $1, id, $3 FROM accounts WHERE id = $2 AND password_hash = $4`, digest(token), account.ID, expires, verifiedHash)
+			SELECT $1, id, $3 FROM accounts WHERE id = $2 AND password_hash = $4 AND suspended_at IS NULL`, digest(token), account.ID, expires, verifiedHash)
 		if err == nil && result.RowsAffected() == 0 {
 			return ErrAccount
 		}
@@ -367,7 +373,7 @@ func (s *Store) Session(ctx context.Context, token string) (Account, error) {
 	}
 	var account Account
 	err := s.pool.QueryRow(ctx, `SELECT a.id, a.username, COALESCE(a.email, ''), a.server_admin FROM browser_sessions AS s
-		JOIN accounts AS a ON a.id = s.account_id WHERE s.token_digest = $1 AND s.expires_at > now()`,
+		JOIN accounts AS a ON a.id = s.account_id WHERE s.token_digest = $1 AND s.expires_at > now() AND a.suspended_at IS NULL`,
 		digest(token)).Scan(&account.ID, &account.Username, &account.Email, &account.ServerAdmin)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrAccount

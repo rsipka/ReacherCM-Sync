@@ -53,7 +53,7 @@ func (s *Store) Passkeys(ctx context.Context, accountID int64, rpID string) ([]P
 func (s *Store) PasskeyOwner(ctx context.Context, id []byte, rpID string) (PasskeyOwner, error) {
 	var owner PasskeyOwner
 	err := s.pool.QueryRow(ctx, `SELECT a.id, a.username, uuid_send(a.passkey_handle), p.revision, p.credential
-		FROM passkeys p JOIN accounts a ON a.id=p.account_id WHERE p.credential_id=$1 AND p.rp_id=$2`, id, rpID).
+		FROM passkeys p JOIN accounts a ON a.id=p.account_id WHERE p.credential_id=$1 AND p.rp_id=$2 AND a.suspended_at IS NULL`, id, rpID).
 		Scan(&owner.AccountID, &owner.Username, &owner.Handle, &owner.Revision, &owner.Data)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrAccount
@@ -136,8 +136,9 @@ func (s *Store) StartPasskeySession(ctx context.Context, owner PasskeyOwner, id,
 		if err := lockAccounts(ctx, tx); err != nil {
 			return err
 		}
-		result, err := tx.Exec(ctx, `UPDATE passkeys SET credential=$1, last_used_at=now(), revision=revision+1
-			WHERE credential_id=$2 AND account_id=$3 AND revision=$4`, data, id, owner.AccountID, owner.Revision)
+		result, err := tx.Exec(ctx, `UPDATE passkeys p SET credential=$1, last_used_at=now(), revision=p.revision+1
+			FROM accounts a WHERE p.credential_id=$2 AND p.account_id=$3 AND p.revision=$4
+			AND a.id=p.account_id AND a.suspended_at IS NULL`, data, id, owner.AccountID, owner.Revision)
 		if err != nil {
 			return err
 		}
