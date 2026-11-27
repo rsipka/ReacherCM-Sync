@@ -5,10 +5,10 @@
 
 {{define "settings"}}
   <nav class="links" aria-label="Settings sections">
-    <a href="#registration">Registration</a>
-    <a href="#oidc">OpenID Connect</a>
-    <a href="#smtp">Email (SMTP)</a>
-    <a href="/admin/settings/backups">Backups</a>
+    <a href="#registration">{{template "nav-icon" "registration"}}Registration</a>
+    <a href="#oidc">{{template "nav-icon" "oidc"}}OpenID Connect</a>
+    <a href="#smtp">{{template "nav-icon" "email"}}Email (SMTP)</a>
+    <a href="/admin/settings/backups">{{template "nav-icon" "backups"}}Backups</a>
   </nav>
 
   <section id="registration" class="settings-section" aria-labelledby="registration-title">
