@@ -10,6 +10,21 @@ Users can add an optional email address during registration or edit it in the po
 
 Read the [web UI plan](docs/web-ui-plan.md) for the account portal, device enrollment, and browser session roadmap.
 
+## Build and release
+
+GitHub Actions verifies Go modules, runs tests, and compiles the server on branch pushes, pull requests, and release tags. Branch and pull request checks also build the app and backup-worker images. Dependabot checks Go modules, GitHub Actions, Dockerfile images, and Docker Compose images weekly. Its pull requests run the same build checks.
+
+Push a version tag such as `v1.2.3` to publish a GitHub release with the Linux x86-64 server archive and its SHA-256 checksum. The workflow also pushes the corresponding images to GHCR. A tag such as `v1.2.3-rc.1` creates a prerelease and uses that exact tag for the images.
+
+- App image `ghcr.io/rsipka/reachercm-sync:v1.2.3`
+- Backup worker image `ghcr.io/rsipka/reachercm-sync-backup:v1.2.3`
+
+### Use your own GitHub Actions runner
+
+Register a Linux x86-64 runner for this repository with the custom label `reachercm-sync`. The runner needs Docker and GitHub CLI (`gh`) on its PATH, access to the Docker daemon, and outbound access to GitHub, Go modules, Docker Hub, and GHCR.
+
+Set the repository variable `SELF_HOSTED_RUNNER` to `true` under **Settings → Secrets and variables → Actions → Variables** to use that runner for pushes to `main` and release tags. GitHub-hosted runners handle pull requests and feature branches. When the variable is unset or `false`, all jobs use GitHub-hosted runners.
+
 ## License
 
 Copyright (c) 2026 Radek Sipka.
