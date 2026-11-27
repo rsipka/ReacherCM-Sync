@@ -263,10 +263,10 @@ func TestDeviceEnrollment(t *testing.T) {
 	if !strings.Contains(strings.Join(a.Supported, ","), "fontSize") {
 		t.Fatal("snapshot did not advertise the expanded preferences")
 	}
-	preferences(native, patch, first.Access, `{"revision":0,"changes":{"sessionLogFolder":"/example"}}`, http.StatusBadRequest)
+	preferences(native, patch, first.Access, `{"revision":0,"changes":{"fileEditorCommand":"/example"}}`, http.StatusBadRequest)
 	preferences(native, patch, first.Access, `{"revision":0,"changes":{"theme":"custom"}}`, http.StatusBadRequest)
 	preferences(browser, patch, "", `{"revision":0,"changes":{"theme":"dark"}}`, http.StatusForbidden)
-	a = preferences(native, patch, first.Access, `{"revision":0,"changes":{"theme":"light","fontSize":"18","compactLayout":"false"}}`, http.StatusOK)
+	a = preferences(native, patch, first.Access, `{"revision":0,"changes":{"theme":"light","fontSize":"18","compactLayout":"false","sessionLogFolder":"/example/logs"}}`, http.StatusOK)
 	res, err := browser.Get(server.URL + "/account")
 	accountPage := checkResponse(t, res, err, http.StatusOK)
 	if !strings.Contains(accountPage, `<option value="light" selected>`) || strings.Contains(accountPage, "/static/portal-dark.css") {
@@ -281,8 +281,8 @@ func TestDeviceEnrollment(t *testing.T) {
 		t.Fatal("retry lost an independent edit")
 	}
 	b = preferences(native, patch, second.Access, `{"revision":2,"changes":{"theme":null}}`, http.StatusOK)
-	if b.Revision != 3 || len(b.Values) != 3 || b.Values["terminalCursorStyle"] != "block" ||
-		b.Values["fontSize"] != "18" || b.Values["compactLayout"] != "false" {
+	if b.Revision != 3 || len(b.Values) != 4 || b.Values["terminalCursorStyle"] != "block" ||
+		b.Values["fontSize"] != "18" || b.Values["compactLayout"] != "false" || b.Values["sessionLogFolder"] != "/example/logs" {
 		t.Fatal("reset changed fields other than the requested preference")
 	}
 	a = preferences(browser, get, "", "", http.StatusOK)

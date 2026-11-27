@@ -34,7 +34,9 @@ func TestPreferenceCatalogValidation(t *testing.T) {
 		{"rdpFullscreenButtonAt", `{"x":1.2,"y":0.8}`, false},
 		{"terminalHighlightCustom", strings.Repeat("á", 8193), false},
 		{"defaultShell", "/example", false},
-		{"sessionLogFolder", "/example", false},
+		{"sessionLogFolder", "/example", true},
+		{"sessionLogFolder", "", true},
+		{"sessionLogFolder", strings.Repeat("x", 4097), false},
 		{"pendingTursoApiToken", "example", false},
 	} {
 		if got := validPreferenceChanges(map[string]*string{tc.key: &tc.wire}); got != tc.valid {
