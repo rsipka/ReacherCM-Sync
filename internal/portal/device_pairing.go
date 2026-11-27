@@ -35,7 +35,7 @@ func (p *Portal) beginPairing(w http.ResponseWriter, r *http.Request, account st
 		fail(w, err)
 		return
 	}
-	w.Header().Set("Content-Security-Policy", pagePolicy+"; img-src data:")
+	w.Header().Set("Content-Security-Policy", strings.Replace(pagePolicy, "img-src 'self'", "img-src 'self' data:", 1))
 	p.render(w, r, http.StatusOK, page{Title: "Pair a phone or tablet", View: "device-pair",
 		Session: account.Username, Pair: store.DevicePairing{ID: id}, PairCode: code,
 		PairQR: template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(png))})

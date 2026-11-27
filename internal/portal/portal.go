@@ -27,7 +27,7 @@ var pages = template.Must(template.New("portal").Funcs(template.FuncMap{"deviceT
 var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{2,31}$`)
 
 const sessionLifetime = 12 * time.Hour
-const pagePolicy = "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+const pagePolicy = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 type Portal struct {
 	passkeys      *webauthn.WebAuthn

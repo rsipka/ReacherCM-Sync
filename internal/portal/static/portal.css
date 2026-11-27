@@ -41,9 +41,25 @@ a { color: var(--accent); text-underline-offset: 0.2em; }
   gap: 0.75rem;
 }
 .wordmark { display: inline-flex; align-items: center; gap: 0.65rem; color: var(--text); font-weight: 700; text-decoration: none; }
-.mark { padding: 0.25rem 0.5rem; border-radius: 0.4rem; background: var(--tint); color: var(--accent); font: 700 1.1rem/1.3 monospace; }
+.brand-mark { position: relative; display: inline-grid; flex: none; }
+.brand-mark img { display: block; }
+.sync-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: #55dfbc;
+  color: #15223a;
+}
 nav { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; }
+nav a, .topbar nav button { display: inline-flex; align-items: center; gap: 0.4rem; }
 nav a { padding: 0.35rem 0.55rem; color: var(--muted); text-decoration: none; border-radius: 0.35rem; }
+.nav-icon { flex: none; }
 nav a[aria-current] { color: var(--accent); background: var(--tint); font-weight: 650; }
 .auth-page, .workspace { margin: clamp(1rem, 5vw, 3.5rem) auto; padding: 0 1rem; }
 .auth-page { max-width: 30rem; }
