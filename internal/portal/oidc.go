@@ -156,29 +156,31 @@ func (p *Portal) beginOIDCLink(w http.ResponseWriter, r *http.Request, account s
 }
 
 func (p *Portal) beginOIDC(w http.ResponseWriter, r *http.Request, flow store.OIDCFlow) {
+	provider := requestSettings(r).provider
 	if !p.allowAttempt(r, "") {
 		http.Error(w, "Too many requests. Try again shortly.", http.StatusTooManyRequests)
 		return
 	}
 	state, browser := store.NewToken(), store.NewToken()
 	flow.Nonce, flow.Verifier = store.NewToken(), oauth2.GenerateVerifier()
-	if err := p.store.StartOIDCFlow(r.Context(), p.oidc.issuer, p.oidc.oauth.ClientID,
+	if err := p.store.StartOIDCFlow(r.Context(), provider.issuer, provider.oauth.ClientID,
 		state, browser, p.cookie(r, "session"), flow); err != nil {
 		fail(w, err)
 		return
 	}
 	p.setCookie(w, "oidc_flow", browser, oidcFlowLifetime)
-	redirect(w, r, p.oidc.oauth.AuthCodeURL(state, oidc.Nonce(flow.Nonce), oauth2.S256ChallengeOption(flow.Verifier)))
+	redirect(w, r, provider.oauth.AuthCodeURL(state, oidc.Nonce(flow.Nonce), oauth2.S256ChallengeOption(flow.Verifier)))
 }
 
 func (p *Portal) oidcCallback(w http.ResponseWriter, r *http.Request) {
+	provider := requestSettings(r).provider
 	query := r.URL.Query()
 	if len(query["state"]) != 1 {
 		http.Error(w, "This sign-in request expired or could not be verified. Start again.", http.StatusBadRequest)
 		return
 	}
 	session := p.cookie(r, "session")
-	flow, err := p.store.ConsumeOIDCFlow(r.Context(), p.oidc.issuer, p.oidc.oauth.ClientID,
+	flow, err := p.store.ConsumeOIDCFlow(r.Context(), provider.issuer, provider.oauth.ClientID,
 		query.Get("state"), p.cookie(r, "oidc_flow"), session)
 	if errors.Is(err, store.ErrGrant) {
 		http.Error(w, "This sign-in request expired or could not be verified. Start again.", http.StatusBadRequest)
@@ -193,13 +195,13 @@ func (p *Portal) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		p.oidcFailure(w, r, flow, "The provider did not complete sign-in.")
 		return
 	}
-	subject, err := p.oidc.identity(r.Context(), query.Get("code"), flow)
+	subject, err := provider.identity(r.Context(), query.Get("code"), flow)
 	if err != nil {
 		p.oidcFailure(w, r, flow, "The provider sign-in could not be verified. Try again.")
 		return
 	}
 	if flow.LinkAccountID != nil {
-		err = p.store.LinkOIDCIdentity(r.Context(), *flow.LinkAccountID, session, p.oidc.issuer, subject)
+		err = p.store.LinkOIDCIdentity(r.Context(), *flow.LinkAccountID, session, provider.issuer, subject)
 		switch {
 		case errors.Is(err, store.ErrAccount):
 			redirect(w, r, "/sign-in")
@@ -212,7 +214,7 @@ func (p *Portal) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	token, err := p.store.StartOIDCSession(r.Context(), p.oidc.issuer, subject, session, time.Now().Add(sessionLifetime))
+	token, err := p.store.StartOIDCSession(r.Context(), provider.issuer, subject, session, time.Now().Add(sessionLifetime))
 	if errors.Is(err, store.ErrAccount) {
 		p.oidcFailure(w, r, flow, "Sign in with your username and link the provider in Account first.")
 		return
@@ -267,13 +269,24 @@ func (p *Portal) verifyOIDCPassword(w http.ResponseWriter, r *http.Request, acco
 }
 
 func (p *Portal) unlinkOIDC(w http.ResponseWriter, r *http.Request, account store.Account) {
+	provider := requestSettings(r).provider
 	hash, ok := p.verifyOIDCPassword(w, r, account)
 	if !ok {
 		return
 	}
-	if err := p.store.UnlinkOIDCIdentity(r.Context(), account.ID, p.oidc.issuer, hash); err != nil {
+	if err := p.store.UnlinkOIDCIdentity(r.Context(), account.ID, provider.issuer, hash); err != nil {
 		fail(w, err)
 		return
 	}
 	redirect(w, r, "/account?saved=oidc-unlinked")
+}
+
+func whenOIDC(handler http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if requestSettings(r).provider == nil {
+			http.NotFound(w, r)
+			return
+		}
+		handler(w, r)
+	}
 }

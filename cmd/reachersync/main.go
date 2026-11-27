@@ -94,17 +94,33 @@ func run(args []string) error {
 	if err != nil {
 		return errors.New("OIDC_ENABLED must be true or false")
 	}
-	var provider *portal.OIDCProvider
-	if oidcEnabled {
-		provider, err = portal.LoadOIDC(startupContext, portal.OIDCConfig{
+	smtpEnabled, err := strconv.ParseBool(env("SMTP_ENABLED", "false"))
+	if err != nil {
+		return errors.New("SMTP_ENABLED must be true or false")
+	}
+	smtpPort, err := strconv.Atoi(env("SMTP_PORT", "587"))
+	if err != nil || smtpPort < 1 || smtpPort > 65535 {
+		return errors.New("SMTP_PORT must be between 1 and 65535")
+	}
+	smtpTLS := env("SMTP_TLS", "starttls")
+	if smtpTLS != "starttls" && smtpTLS != "implicit" {
+		return errors.New("SMTP_TLS must be starttls or implicit")
+	}
+	defaults := portal.SettingsDefaults{
+		Registration: registration, OIDCEnabled: oidcEnabled,
+		OIDC: portal.OIDCConfig{
 			Issuer: os.Getenv("OIDC_ISSUER"), Name: env("OIDC_NAME", "OpenID Connect"),
 			ClientID: os.Getenv("OIDC_CLIENT_ID"), ClientSecret: os.Getenv("OIDC_CLIENT_SECRET"),
-		}, publicURL)
-		if err != nil {
-			return err
-		}
+		},
+		SMTP: portal.SMTPConfig{
+			Enabled: smtpEnabled, Host: os.Getenv("SMTP_HOST"), Port: smtpPort, TLS: smtpTLS,
+			From: os.Getenv("SMTP_FROM"), Username: os.Getenv("SMTP_USERNAME"), Password: os.Getenv("SMTP_PASSWORD"),
+		},
 	}
-	release()
+	key, err := settingsKey(os.Getenv("SETTINGS_KEY_FILE"))
+	if err != nil {
+		return err
+	}
 	vaultMaxBytes := int64(portal.DefaultVaultMaxBytes)
 	if raw := os.Getenv("VAULT_MAX_BYTES"); raw != "" {
 		vaultMaxBytes, err = strconv.ParseInt(raw, 10, 64)
@@ -112,9 +128,14 @@ func run(args []string) error {
 			return fmt.Errorf("VAULT_MAX_BYTES must be between 1 and %d", portal.MaxVaultBytes)
 		}
 	}
+	handler, err := portal.NewWithSettings(startupContext, s, publicURL, vaultMaxBytes, defaults, key)
+	if err != nil {
+		return err
+	}
+	release()
 	address := env("LISTEN_ADDR", ":8080")
 	server := &http.Server{
-		Addr: address, Handler: portal.NewWithOIDC(s, publicURL, registration, vaultMaxBytes, provider),
+		Addr: address, Handler: handler,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
 		MaxHeaderBytes: 16 << 10,
