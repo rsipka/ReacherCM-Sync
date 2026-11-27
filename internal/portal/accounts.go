@@ -104,9 +104,7 @@ func (p *Portal) signOut(w http.ResponseWriter, r *http.Request) {
 func (p *Portal) clearSession(w http.ResponseWriter) {
 	p.setCookie(w, "session", "", -time.Second)
 	p.setCookie(w, "csrf", "", -time.Second)
-	if p.oidc != nil {
-		p.setCookie(w, "oidc_flow", "", -time.Second)
-	}
+	p.setCookie(w, "oidc_flow", "", -time.Second)
 }
 
 func (p *Portal) registrationPage(w http.ResponseWriter, r *http.Request, mode string) (page, bool) {
@@ -126,7 +124,7 @@ func (p *Portal) registrationPage(w http.ResponseWriter, r *http.Request, mode s
 		redirect(w, r, "/setup")
 		return page{}, false
 	}
-	return page{Title: "Create account", View: mode, TokenRequired: p.registration == "invite"}, true
+	return page{Title: "Create account", View: mode, TokenRequired: requestSettings(r).registration == "invite"}, true
 }
 
 func (p *Portal) createAccountPage(mode string) http.HandlerFunc {
@@ -152,7 +150,7 @@ func (p *Portal) createAccount(mode string) http.HandlerFunc {
 		data.Email = strings.TrimSpace(r.PostForm.Get("email"))
 		password := r.PostForm.Get("password")
 		token := r.PostForm.Get("token")
-		purpose := p.registration
+		purpose := requestSettings(r).registration
 		if mode == "setup" {
 			purpose = "setup"
 		}

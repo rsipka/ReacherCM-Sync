@@ -35,31 +35,35 @@ Administrators can issue reset links for regular users, so grant this role only 
 
 Under **Vaults**, owners can set a portal label and revoke a shared vault grant. Revocation pauses uploads until the vault owner completes key rotation in Reacher CM.
 
-Share the resulting link privately. Invitations expire after 24 hours. Reset links expire after 30 minutes. Each link works once. A successful reset ends existing browser sessions for that account. For an instance where anyone who can reach the portal may register, set `REGISTRATION_MODE=open` and recreate the app container.
+Share the resulting link privately. Invitations expire after 24 hours. Reset links expire after 30 minutes. Each link works once. A successful reset ends existing browser sessions for that account. In **Settings → Registration**, an administrator can let anyone who can reach the portal register.
 
 ## Serve over HTTPS
 
 Run a TLS reverse proxy on the host and forward to the app's loopback port while preserving the original `Host` header. Set `PUBLIC_URL` to the exact external HTTPS origin, then recreate the app container. PostgreSQL stays on the Compose network. The portal starts with secure browser cookies when its configured origin uses HTTPS.
 
-## Optional OpenID Connect sign-in
+## Server settings
 
-The portal supports one OpenID Connect provider. Register a confidential web client with the provider using the authorization code flow and PKCE with `S256`. Set its redirect URI to your exact `PUBLIC_URL` plus `/oidc/callback`, for example `https://sync.example.com/oidc/callback`.
+Sign in as a server administrator and open **Settings** in the navigation. Changes to registration, OpenID Connect, and SMTP take effect when saved. The page requires your current password for changes and test emails.
 
-Docker Compose reads the provider settings from `.env`.
+Deployment environment values are the defaults. Saving a section in the portal overrides those defaults for the section. **Use deployment defaults** discards the section's portal override. Database connection, listener, public URL, and request size limits are set on the deployment.
 
-```dotenv
-OIDC_ENABLED=true
-OIDC_ISSUER=https://identity.example.com
-OIDC_NAME=Example Identity
-OIDC_CLIENT_ID=your-client-id
-OIDC_CLIENT_SECRET=your-client-secret
-```
+Compose creates an encryption key in the `settings-key` volume. The key encrypts saved settings, including OIDC client secrets and SMTP passwords, in PostgreSQL. Store the key separately from the database dump. For a standalone binary, set `SETTINGS_KEY_FILE` to a file in a persistent directory writable by the service account. If the file is absent, the server creates it. An existing key must contain exactly 32 raw bytes. Without a key file, credentials can be supplied through the environment.
 
-Use the provider's issuer URL, including any realm path. The issuer, authorization endpoint, token endpoint, and signing-key endpoint must use HTTPS. Enabled instances discover the provider when the server starts. Rebuild and recreate the app with `docker compose up -d --build app`.
+The Compose stack uses one app instance. Runtime settings changes apply to that instance immediately.
 
-Users first sign in with their local username and password. In **Account → Sign-in provider**, they enter their password to link or unlink the provider. Later they can use **Continue with** on the sign-in page, including when approving a Reacher CM device. Provider sign-in uses the linked issuer and subject. Registration and invitations continue to use local accounts.
+### OpenID Connect
 
-To turn off provider sign-in, set `OIDC_ENABLED=false` and recreate the app. This hides the provider controls and disables the OIDC endpoints. Saved links, existing browser sessions, and enrolled devices remain available. Username and password sign-in works with either setting.
+The portal supports one OpenID Connect provider. Register a confidential web client with the provider using the authorization code flow and PKCE with `S256`. Use the redirect URL shown in Settings, which is the public portal URL plus `/oidc/callback`. The issuer, authorization endpoint, token endpoint, and signing-key endpoint must use HTTPS.
+
+Enable OpenID Connect in **Settings**, provide the issuer URL, display name, client ID and client secret, and save. The server checks provider discovery before applying the change. If discovery fails during startup, local sign-in and Settings remain available so an administrator can fix the provider configuration. To supply deployment defaults, set `OIDC_ENABLED`, `OIDC_ISSUER`, `OIDC_NAME`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`.
+
+Users first sign in with their local username and password and link the provider under **Account → Sign-in provider**. They can then use **Continue with** on the sign-in page, including when approving a Reacher CM device. Disable the option in **Settings** to turn off provider sign-in. Local sign-in, saved links, existing sessions, and enrolled devices remain available.
+
+### Email (SMTP)
+
+Set the relay host and port, connection security, sender address, and optional username and password. The server supports STARTTLS and implicit TLS with certificate verification. Save the settings, then send a test email to the address on your **Account** page. Invitations and password resets use the existing one-time links.
+
+Deployment defaults are available through `SMTP_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS` (`starttls` or `implicit`), `SMTP_FROM`, `SMTP_USERNAME`, and `SMTP_PASSWORD`.
 
 ## Back up and restore
 
@@ -69,7 +73,7 @@ Use the database tools in the running Postgres container to create a logical bac
 docker compose exec -T db pg_dump -U reachersync -d reachersync -Fc > reachersync.dump
 ```
 
-Store the dump and `.env` securely. To test recovery, start only the database for a fresh Compose project with a fresh volume, wait for its health check, and restore before starting the app.
+Store the dump, `.env`, and the `key` file from the Compose `settings-key` volume securely. To test recovery, start only the database for a fresh Compose project with a fresh volume and wait for its health check. Restore the settings key to the new volume with permissions for the app user (UID 65532), then restore the database before starting the app.
 
 ```sh
 docker compose exec -T db pg_restore -U reachersync -d reachersync < reachersync.dump

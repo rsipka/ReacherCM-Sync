@@ -6,9 +6,12 @@ COPY cmd ./cmd
 COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -o /out/reachersync ./cmd/reachersync
 
+RUN install -d -m 0700 -o 65532 -g 65532 /out/settings && touch /out/settings/.keep
+
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /out/reachersync /reachersync
+COPY --from=build --chown=65532:65532 /out/settings /settings
 USER 65532:65532
 EXPOSE 8080
 ENTRYPOINT ["/reachersync"]

@@ -24,7 +24,7 @@ func (p *Portal) renderAdminUsers(w http.ResponseWriter, r *http.Request, accoun
 	}
 	data := page{
 		Title: "Users", View: "admin-users", Session: account.Username, Users: users,
-		UserQuery: query, AdminLink: link, AllowRegistration: p.registration == "open",
+		UserQuery: query, AdminLink: link, AllowRegistration: requestSettings(r).registration == "open",
 	}
 	if len(users) > store.AdminUserPageSize {
 		data.Users = users[:store.AdminUserPageSize]
@@ -38,7 +38,7 @@ func (p *Portal) issueAdminLink(w http.ResponseWriter, r *http.Request, account 
 		return
 	}
 	username := Username(r.PathValue("username"))
-	if username == "" && p.registration == "open" {
+	if username == "" && requestSettings(r).registration == "open" {
 		redirect(w, r, "/admin/users")
 		return
 	}

@@ -29,12 +29,11 @@ const sessionLifetime = 12 * time.Hour
 const pagePolicy = "default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 type Portal struct {
-	oidc          *OIDCProvider
+	settings      *serverSettings
 	bundleSlots   chan struct{}
 	vaultMaxBytes int64
 	store         *store.Store
 	publicURL     *url.URL
-	registration  string
 	dummyHash     string
 	passwordSlots chan struct{}
 	limitMu       sync.Mutex
@@ -45,6 +44,7 @@ type Portal struct {
 type signedInAccountContextKey struct{}
 
 type page struct {
+	Settings          *settingsPage
 	OIDCName          string
 	OIDCLinked        bool
 	ServerAdmin       bool
@@ -94,8 +94,14 @@ func New(s *store.Store, publicURL *url.URL, registration string, vaultMaxBytes 
 }
 
 func NewWithOIDC(s *store.Store, publicURL *url.URL, registration string, vaultMaxBytes int64, provider *OIDCProvider) http.Handler {
+	settings := &serverSettings{defaults: SettingsDefaults{Registration: registration}}
+	settings.current.Store(&runtimeSettings{registration: registration, provider: provider})
+	return newPortal(s, publicURL, vaultMaxBytes, settings)
+}
+
+func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings *serverSettings) http.Handler {
 	p := &Portal{
-		store: s, publicURL: publicURL, registration: registration, oidc: provider,
+		store: s, publicURL: publicURL, settings: settings,
 		bundleSlots: make(chan struct{}, 4), vaultMaxBytes: vaultMaxBytes,
 		dummyHash: hashPassword(store.NewToken()), passwordSlots: make(chan struct{}, 4),
 		attempts: make(map[string]int),
@@ -117,12 +123,10 @@ func NewWithOIDC(s *store.Store, publicURL *url.URL, registration string, vaultM
 	mux.HandleFunc("GET /sign-in", p.signInPage)
 	mux.HandleFunc("POST /sign-in", p.signIn)
 	mux.HandleFunc("POST /sign-out", p.signOut)
-	if provider != nil {
-		mux.HandleFunc("POST /oidc/sign-in", p.beginOIDCSignIn)
-		mux.HandleFunc("GET /oidc/callback", p.oidcCallback)
-		mux.HandleFunc("POST /account/oidc/link", p.signedIn(p.beginOIDCLink))
-		mux.HandleFunc("POST /account/oidc/unlink", p.signedIn(p.unlinkOIDC))
-	}
+	mux.HandleFunc("POST /oidc/sign-in", whenOIDC(p.beginOIDCSignIn))
+	mux.HandleFunc("GET /oidc/callback", whenOIDC(p.oidcCallback))
+	mux.HandleFunc("POST /account/oidc/link", whenOIDC(p.signedIn(p.beginOIDCLink)))
+	mux.HandleFunc("POST /account/oidc/unlink", whenOIDC(p.signedIn(p.unlinkOIDC)))
 	mux.HandleFunc("GET /reset-password", p.resetPage)
 	mux.HandleFunc("POST /reset-password", p.resetPassword)
 	mux.HandleFunc("GET /devices", p.signedIn(p.devices))
@@ -144,6 +148,8 @@ func NewWithOIDC(s *store.Store, publicURL *url.URL, registration string, vaultM
 	mux.HandleFunc("GET /api/v1/devices", p.browserAPI(p.listDeviceAPI))
 	mux.HandleFunc("PATCH /api/v1/devices/{id}", p.browserAPI(p.changeDeviceAPI))
 	mux.HandleFunc("DELETE /api/v1/devices/{id}", p.browserAPI(p.changeDeviceAPI))
+	mux.HandleFunc("GET /admin/settings", p.serverAdmin(p.adminSettings))
+	mux.HandleFunc("POST /admin/settings/{section}", p.serverAdmin(p.changeServerSettings))
 	mux.HandleFunc("GET /admin/users", p.serverAdmin(p.adminUsers))
 	mux.HandleFunc("POST /admin/users/invite", p.serverAdmin(p.issueAdminLink))
 	mux.HandleFunc("POST /admin/users/{username}/reset", p.serverAdmin(p.issueAdminLink))
@@ -187,7 +193,7 @@ func NewWithOIDC(s *store.Store, publicURL *url.URL, registration string, vaultM
 		if !strings.HasPrefix(r.URL.Path, "/static/") {
 			w.Header().Set("Cache-Control", "no-store")
 		}
-		sameOrigin.ServeHTTP(w, r)
+		sameOrigin.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), settingsContextKey{}, settings.current.Load())))
 	})
 }
 
@@ -236,22 +242,22 @@ func (p *Portal) cookie(r *http.Request, name string) string {
 func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data page) {
 	account, _ := r.Context().Value(signedInAccountContextKey{}).(store.Account)
 	data.ServerAdmin = account.ServerAdmin
-	if p.oidc != nil {
+	if provider := requestSettings(r).provider; provider != nil {
 		switch {
 		case data.View == "sign-in" && !data.AllowSetup:
-			data.OIDCName = p.oidc.name
+			data.OIDCName = provider.name
 		case data.View == "account" && account.ID != 0:
-			linked, err := p.store.OIDCLinked(r.Context(), account.ID, p.oidc.issuer)
+			linked, err := p.store.OIDCLinked(r.Context(), account.ID, provider.issuer)
 			if err != nil {
 				fail(w, err)
 				return
 			}
-			data.OIDCName, data.OIDCLinked = p.oidc.name, linked
+			data.OIDCName, data.OIDCLinked = provider.name, linked
 		}
 		// Chromium applies form-action to the redirect from an OIDC form.
 		// Allow only the configured authorization origin on pages with one.
 		if data.OIDCName != "" && (data.View == "sign-in" || !data.OIDCLinked) {
-			allowFormRedirect(w, p.oidc.authorizationOrigin)
+			allowFormRedirect(w, provider.authorizationOrigin)
 		}
 	}
 	data.Host = p.publicURL.Host
