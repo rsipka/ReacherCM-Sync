@@ -68,20 +68,11 @@ func (p *Portal) changeServerSettings(w http.ResponseWriter, r *http.Request, ac
 		http.NotFound(w, r)
 		return
 	}
-	if !p.parseForm(w, r) || !p.allowPasswordWork(w, r, account.Username) {
-		return
-	}
 	current := requestSettings(r)
-	_, hash, err := p.store.Credentials(r.Context(), account.Username)
-	password := r.PostForm.Get("current_password")
-	verified := err == nil && len(password) <= 1024 && verifyPassword(password, hash)
-	<-p.passwordSlots
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if !verified {
+	hash, ok := p.confirmSettingsPassword(w, r, account, func() {
 		p.renderSettings(w, r, account, current, http.StatusForbidden, "", "Enter your current password to change server settings or send a test email.")
+	})
+	if !ok {
 		return
 	}
 	if section == "test" {
@@ -221,4 +212,23 @@ func settingsSecret(previous *string, replacement string, clear bool) *string {
 		return &replacement
 	}
 	return previous
+}
+
+func (p *Portal) confirmSettingsPassword(w http.ResponseWriter, r *http.Request, account store.Account, wrongPassword func()) (string, bool) {
+	if !p.parseForm(w, r) || !p.allowPasswordWork(w, r, account.Username) {
+		return "", false
+	}
+	_, hash, err := p.store.Credentials(r.Context(), account.Username)
+	password := r.PostForm.Get("current_password")
+	verified := err == nil && len(password) <= 1024 && verifyPassword(password, hash)
+	<-p.passwordSlots
+	if err != nil {
+		fail(w, err)
+		return "", false
+	}
+	if !verified {
+		wrongPassword()
+		return "", false
+	}
+	return hash, true
 }

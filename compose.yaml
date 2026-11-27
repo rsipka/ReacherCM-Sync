@@ -1,6 +1,8 @@
 services:
   app:
-    build: .
+    build:
+      context: .
+      target: app
     environment:
       PGHOST: db
       PGUSER: reachersync
@@ -35,6 +37,28 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+  backup:
+    build:
+      context: .
+      target: backup
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      PGHOST: db
+      PGUSER: reachersync
+      PGDATABASE: reachersync
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      PGSSLMODE: disable
+      BACKUP_ROOT: /backups
+    volumes:
+      - ${BACKUP_DIR:-backups}:/backups
+    depends_on:
+      app:
+        condition: service_healthy
+    stop_grace_period: 20s
+
   db:
     image: docker.io/library/postgres:18-trixie
     environment:
@@ -49,5 +73,6 @@ services:
       timeout: 3s
       retries: 10
 volumes:
+  backups:
   settings-key:
   postgres-data:

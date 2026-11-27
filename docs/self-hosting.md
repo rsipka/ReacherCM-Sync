@@ -67,17 +67,47 @@ Deployment defaults are available through `SMTP_ENABLED`, `SMTP_HOST`, `SMTP_POR
 
 ## Back up and restore
 
-Use the database tools in the running Postgres container to create a logical backup.
+### Schedule backups
+
+Open **Settings → Backups** as a server administrator. Choose a daily time in UTC and how many archives to keep, then enable and save the schedule. **Back up now** works with the schedule disabled. The page shows the next scheduled time, worker status, and the last 20 runs. If the worker is down when a backup is due, it runs one overdue backup when it returns.
+
+The Compose `backup` service creates PostgreSQL custom-format archives. The schedule starts disabled. The worker receives backup requests through PostgreSQL and stores archives in the `backups` volume. It checks the archive catalog before publishing a file and prunes older tracked archives after a successful backup.
+
+To store archives in a dedicated host directory, set `BACKUP_DIR` in `.env` and recreate the backup service. Give the PostgreSQL user in the worker container write access to the directory. Keep archives private. They contain account and sync metadata and use filesystem permissions for protection. Keep a copy away from the server to recover after disk loss.
+
+Export a completed archive using the filename shown in the portal.
+
+```sh
+docker compose cp backup:/backups/ARCHIVE.dump ./reachersync.dump
+```
+
+For a standalone installation, run `reachersync backup-worker` alongside the app with PostgreSQL client tools matching the server major version. Set `PGHOST`, `PGDATABASE`, `PGUSER` and the applicable connection and authentication environment variables. Set `BACKUP_ROOT` to a directory writable by the worker. It defaults to `/backups`.
+
+### Restore an archive
+
+Keep the dump, deployment `.env`, and the 32-byte `key` from the Compose `settings-key` volume. Store the key separately from the archive. Export the key with `docker compose cp app:/settings/key ./settings.key` on the original installation and set the exported file to mode 0600. The key is required to read server settings saved with encryption.
+
+In a fresh Compose project, start the database and wait for its health check. Create the app container without starting it. Copy the settings key into its volume with ownership for the app user (UID 65532), then restore the database.
+
+```sh
+docker compose up -d db
+docker compose create --build app
+settings_volume=$(docker inspect --format \
+  '{{range .Mounts}}{{if eq .Destination "/settings"}}{{.Name}}{{end}}{{end}}' \
+  "$(docker compose ps -aq app)")
+docker run --rm --user 0 --entrypoint install \
+  --mount "type=volume,source=$settings_volume,target=/settings" \
+  --mount "type=bind,source=$PWD/settings.key,target=/restore.key,readonly" \
+  docker.io/library/postgres:18-trixie -o 65532 -g 65532 -m 0600 /restore.key /settings/key
+docker compose exec -T db pg_restore -U reachersync -d reachersync \
+  --no-owner --no-privileges --single-transaction --exit-on-error < reachersync.dump
+docker compose up -d --build
+```
+
+You can also create an on-demand archive directly from PostgreSQL, for example before an upgrade.
 
 ```sh
 docker compose exec -T db pg_dump -U reachersync -d reachersync -Fc > reachersync.dump
-```
-
-Store the dump, `.env`, and the `key` file from the Compose `settings-key` volume securely. To test recovery, start only the database for a fresh Compose project with a fresh volume and wait for its health check. Restore the settings key to the new volume with permissions for the app user (UID 65532), then restore the database before starting the app.
-
-```sh
-docker compose exec -T db pg_restore -U reachersync -d reachersync < reachersync.dump
-docker compose up -d
 ```
 
 ## Development checks

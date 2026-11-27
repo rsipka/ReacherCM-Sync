@@ -1,0 +1,100 @@
+package portal
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/rsipka/ReacherCM-Sync/internal/store"
+)
+
+const backupsPath = "/admin/settings/backups"
+
+type backupsPage struct {
+	Schedule store.BackupSchedule
+	Online   bool
+	RunTime  string
+	Runs     []store.BackupRun
+}
+
+func (p *Portal) adminBackups(w http.ResponseWriter, r *http.Request, account store.Account) {
+	var message string
+	switch r.URL.Query().Get("saved") {
+	case "schedule":
+		message = "Backup schedule saved."
+	case "queued":
+		message = "Backup requested."
+	}
+	p.renderBackups(w, r, account, http.StatusOK, message, "")
+}
+
+func (p *Portal) renderBackups(w http.ResponseWriter, r *http.Request, account store.Account, status int, message, issue string) {
+	schedule, err := p.store.BackupSchedule(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	runs, err := p.store.BackupRuns(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	p.render(w, r, status, page{
+		Title: "Backups", View: "admin-backups", Session: account.Username, Message: message, Error: issue,
+		Backups: &backupsPage{
+			Schedule: schedule, Online: schedule.WorkerSeen != nil && time.Since(*schedule.WorkerSeen) < 45*time.Second,
+			RunTime: fmt.Sprintf("%02d:%02d", schedule.MinuteUTC/60, schedule.MinuteUTC%60), Runs: runs,
+		},
+	})
+}
+
+func (p *Portal) saveBackupSchedule(w http.ResponseWriter, r *http.Request, account store.Account) {
+	hash, ok := p.confirmSettingsPassword(w, r, account, func() {
+		p.renderBackups(w, r, account, http.StatusForbidden, "", "Enter your current password to save the backup schedule.")
+	})
+	if !ok {
+		return
+	}
+	revision, revisionErr := strconv.ParseInt(r.PostForm.Get("revision"), 10, 64)
+	minute, timeErr := time.Parse("15:04", r.PostForm.Get("time_utc"))
+	keep, keepErr := strconv.Atoi(r.PostForm.Get("keep"))
+	if revisionErr != nil || timeErr != nil || keepErr != nil || keep < 1 || keep > 90 {
+		p.renderBackups(w, r, account, http.StatusBadRequest, "", "Enter a valid time in UTC and keep between 1 and 90 backups.")
+		return
+	}
+	schedule := store.BackupSchedule{
+		Enabled: r.PostForm.Get("enabled") == "on", MinuteUTC: minute.Hour()*60 + minute.Minute(),
+		Keep: keep, Revision: revision,
+	}
+	err := p.store.SaveBackupSchedule(r.Context(), account.ID, hash, schedule)
+	if errors.Is(err, store.ErrSettingsChanged) {
+		p.renderBackups(w, r, account, http.StatusConflict, "", "The backup schedule changed. Review the current values and try again.")
+		return
+	}
+	if backupActionSucceeded(w, err) {
+		redirect(w, r, backupsPath+"?saved=schedule")
+	}
+}
+
+func (p *Portal) runBackupNow(w http.ResponseWriter, r *http.Request, account store.Account) {
+	hash, ok := p.confirmSettingsPassword(w, r, account, func() {
+		p.renderBackups(w, r, account, http.StatusForbidden, "", "Enter your current password to request a backup.")
+	})
+	if ok && backupActionSucceeded(w, p.store.RequestBackup(r.Context(), account.ID, hash)) {
+		redirect(w, r, backupsPath+"?saved=queued")
+	}
+}
+
+func backupActionSucceeded(w http.ResponseWriter, err error) bool {
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, store.ErrServerAdmin):
+		http.Error(w, "Server administrator access and current password required.", http.StatusForbidden)
+	default:
+		fail(w, err)
+	}
+	return false
+}

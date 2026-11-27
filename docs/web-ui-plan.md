@@ -24,14 +24,14 @@ Keep the portal compact. Use a regular table on wider screens and a stacked list
 
 ## Account onboarding
 
-Use the first-account setup and SMTP-optional invitation patterns from Emailcipator. From the Compose host, the operator generates a short-lived setup token, then enters it in the portal to create the first local account. Once that succeeds, the setup screen directs users to sign in. Standard sign-in starts with username and password, with provider buttons added as each integration becomes available.
+From the Compose host, the operator generates a short-lived setup token, then enters it in the portal to create the first local account. Once that succeeds, the setup screen directs users to sign in. Standard sign-in starts with username and password, with provider buttons added as each integration becomes available.
 
 For an invite-only instance, the operator can issue an invitation from the server and give it directly to the user. If SMTP is configured, offer email delivery. The user redeems the invitation and sets their own credentials. If the user started in the native app, return them to the pending approval after registration and sign-in. Handle invalid, expired, and already used invitations without exposing account existence. Keep the invitation and recovery credentials out of request URLs and logs by accepting them in form bodies. For a shareable link, put the credential in the URL fragment and submit it from the browser.
 
 ## Device enrollment and removal
 
 1. In Reacher CM, the user enters the instance URL and selects **Sign in**. The app opens the system browser on the pending request. Returning users may already have a portal session.
-2. After sign-in, show **Allow this installation to sync?** with the instance hostname, the signed-in account, and the installation's reported name and platform. Offer **Use another account** if needed. Summarize the requested access as sync for this installation. Approve or deny by submitting a form. This follows Emailcipator's review-and-confirm consent pattern.
+2. After sign-in, show **Allow this installation to sync?** with the instance hostname, the signed-in account, and the installation's reported name and platform. Offer **Use another account** if needed. Summarize the requested access as sync for this installation. Approve or deny by submitting a form.
 3. On approval, return control to the app. It exchanges the one-time code and confirms enrollment. The next visit to **Devices** shows the new installation. Expired requests show **Start again in Reacher CM**. Denied requests return a clear cancellation state to the app.
 4. In **Devices**, **Remove** opens a confirmation that names the installation and states the effect. Suggested copy is “This installation will lose access to this sync server. Data already downloaded stays on the installation.” Show success only after the server confirms revocation.
 
