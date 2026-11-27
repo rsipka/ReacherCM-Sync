@@ -90,6 +90,20 @@ func run(args []string) error {
 		fmt.Println(link.String())
 		return nil
 	}
+	oidcEnabled, err := strconv.ParseBool(env("OIDC_ENABLED", "false"))
+	if err != nil {
+		return errors.New("OIDC_ENABLED must be true or false")
+	}
+	var provider *portal.OIDCProvider
+	if oidcEnabled {
+		provider, err = portal.LoadOIDC(startupContext, portal.OIDCConfig{
+			Issuer: os.Getenv("OIDC_ISSUER"), Name: env("OIDC_NAME", "OpenID Connect"),
+			ClientID: os.Getenv("OIDC_CLIENT_ID"), ClientSecret: os.Getenv("OIDC_CLIENT_SECRET"),
+		}, publicURL)
+		if err != nil {
+			return err
+		}
+	}
 	release()
 	vaultMaxBytes := int64(portal.DefaultVaultMaxBytes)
 	if raw := os.Getenv("VAULT_MAX_BYTES"); raw != "" {
@@ -100,7 +114,7 @@ func run(args []string) error {
 	}
 	address := env("LISTEN_ADDR", ":8080")
 	server := &http.Server{
-		Addr: address, Handler: portal.New(s, publicURL, registration, vaultMaxBytes),
+		Addr: address, Handler: portal.NewWithOIDC(s, publicURL, registration, vaultMaxBytes, provider),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
 		MaxHeaderBytes: 16 << 10,

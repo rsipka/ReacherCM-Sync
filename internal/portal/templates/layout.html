@@ -102,6 +102,13 @@
     </div>
     <button class="button primary" type="submit">Sign in</button>
   </form>
+  {{if .OIDCName}}
+    <form class="fields" action="/oidc/sign-in" method="post">
+      {{template "csrf" .}}
+      {{template "request" .}}
+      <button class="button secondary" type="submit">Continue with {{.OIDCName}}</button>
+    </form>
+  {{end}}
   <div class="links">
     {{if .AllowSetup}}<a href="/setup{{if .Request}}?request={{.Request}}{{end}}">Set up this instance</a>{{end}}
     {{if .AllowRegistration}}<a href="/register{{if .Request}}?request={{.Request}}{{end}}">Create account</a>{{end}}
@@ -142,12 +149,24 @@
 {{define "account"}}
   <dl class="profile"><dt>Username</dt><dd>{{.Session}}</dd></dl>
   <h2>Email address</h2>
-  <p class="muted">You sign in with your username. To remove your email, clear the field and save.</p>
+  <p class="muted">To remove your email, clear the field and save.</p>
   <form class="fields account-form" action="/account/email" method="post">
     {{template "csrf" .}}
     <div>{{template "email" .}}</div>
     <button class="button primary" type="submit">Save email address</button>
   </form>
+  {{if .OIDCName}}
+    <h2>Sign-in provider</h2>
+    {{if .OIDCLinked}}<p class="muted">Linked to {{.OIDCName}}.</p>{{else}}<p class="muted">Link {{.OIDCName}} to sign in to this account with that provider.</p>{{end}}
+    <form class="fields account-form" action="/account/oidc/{{if .OIDCLinked}}unlink{{else}}link{{end}}" method="post">
+      {{template "csrf" .}}
+      <div>
+        <label for="oidc-password">Current password for provider changes</label>
+        <input id="oidc-password" name="oidc_password" type="password" autocomplete="current-password" required maxlength="1024">
+      </div>
+      <button class="button secondary" type="submit">{{if .OIDCLinked}}Unlink{{else}}Link{{end}} {{.OIDCName}}</button>
+    </form>
+  {{end}}
   <h2>Change password</h2>
   <p class="muted">Changing your password signs you out of all browser sessions.</p>
   <form class="fields account-form" action="/account/password" method="post">

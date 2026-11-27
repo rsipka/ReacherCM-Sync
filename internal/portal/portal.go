@@ -29,6 +29,7 @@ const sessionLifetime = 12 * time.Hour
 const pagePolicy = "default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 type Portal struct {
+	oidc          *OIDCProvider
 	bundleSlots   chan struct{}
 	vaultMaxBytes int64
 	store         *store.Store
@@ -41,9 +42,11 @@ type Portal struct {
 	limitUntil    time.Time
 }
 
-type serverAdminContextKey struct{}
+type signedInAccountContextKey struct{}
 
 type page struct {
+	OIDCName          string
+	OIDCLinked        bool
 	ServerAdmin       bool
 	Users             []store.AdminUser
 	UserQuery         string
@@ -87,8 +90,12 @@ func Username(value string) string {
 }
 
 func New(s *store.Store, publicURL *url.URL, registration string, vaultMaxBytes int64) http.Handler {
+	return NewWithOIDC(s, publicURL, registration, vaultMaxBytes, nil)
+}
+
+func NewWithOIDC(s *store.Store, publicURL *url.URL, registration string, vaultMaxBytes int64, provider *OIDCProvider) http.Handler {
 	p := &Portal{
-		store: s, publicURL: publicURL, registration: registration,
+		store: s, publicURL: publicURL, registration: registration, oidc: provider,
 		bundleSlots: make(chan struct{}, 4), vaultMaxBytes: vaultMaxBytes,
 		dummyHash: hashPassword(store.NewToken()), passwordSlots: make(chan struct{}, 4),
 		attempts: make(map[string]int),
@@ -110,6 +117,12 @@ func New(s *store.Store, publicURL *url.URL, registration string, vaultMaxBytes 
 	mux.HandleFunc("GET /sign-in", p.signInPage)
 	mux.HandleFunc("POST /sign-in", p.signIn)
 	mux.HandleFunc("POST /sign-out", p.signOut)
+	if provider != nil {
+		mux.HandleFunc("POST /oidc/sign-in", p.beginOIDCSignIn)
+		mux.HandleFunc("GET /oidc/callback", p.oidcCallback)
+		mux.HandleFunc("POST /account/oidc/link", p.signedIn(p.beginOIDCLink))
+		mux.HandleFunc("POST /account/oidc/unlink", p.signedIn(p.unlinkOIDC))
+	}
 	mux.HandleFunc("GET /reset-password", p.resetPage)
 	mux.HandleFunc("POST /reset-password", p.resetPassword)
 	mux.HandleFunc("GET /devices", p.signedIn(p.devices))
@@ -221,7 +234,21 @@ func (p *Portal) cookie(r *http.Request, name string) string {
 }
 
 func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data page) {
-	data.ServerAdmin, _ = r.Context().Value(serverAdminContextKey{}).(bool)
+	account, _ := r.Context().Value(signedInAccountContextKey{}).(store.Account)
+	data.ServerAdmin = account.ServerAdmin
+	if p.oidc != nil {
+		switch {
+		case data.View == "sign-in" && !data.AllowSetup:
+			data.OIDCName = p.oidc.name
+		case data.View == "account" && account.ID != 0:
+			linked, err := p.store.OIDCLinked(r.Context(), account.ID, p.oidc.issuer)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			data.OIDCName, data.OIDCLinked = p.oidc.name, linked
+		}
+	}
 	data.Host = p.publicURL.Host
 	data.PublicURL = p.publicURL.String()
 	data.CSRF = p.cookie(r, "csrf")
@@ -272,7 +299,7 @@ func (p *Portal) signedIn(handler func(http.ResponseWriter, *http.Request, store
 			fail(w, err)
 			return
 		}
-		handler(w, r.WithContext(context.WithValue(r.Context(), serverAdminContextKey{}, account.ServerAdmin)), account)
+		handler(w, r.WithContext(context.WithValue(r.Context(), signedInAccountContextKey{}, account)), account)
 	}
 }
 

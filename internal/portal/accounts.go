@@ -69,6 +69,10 @@ func (p *Portal) signIn(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	p.completeSignIn(w, r, session, request)
+}
+
+func (p *Portal) completeSignIn(w http.ResponseWriter, r *http.Request, session, request string) {
 	p.setCookie(w, "session", session, sessionLifetime)
 	p.setCookie(w, "csrf", store.NewToken(), sessionLifetime)
 	if request != "" {
@@ -100,6 +104,9 @@ func (p *Portal) signOut(w http.ResponseWriter, r *http.Request) {
 func (p *Portal) clearSession(w http.ResponseWriter) {
 	p.setCookie(w, "session", "", -time.Second)
 	p.setCookie(w, "csrf", "", -time.Second)
+	if p.oidc != nil {
+		p.setCookie(w, "oidc_flow", "", -time.Second)
+	}
 }
 
 func (p *Portal) registrationPage(w http.ResponseWriter, r *http.Request, mode string) (page, bool) {
@@ -223,8 +230,13 @@ func (p *Portal) resetPassword(w http.ResponseWriter, r *http.Request) {
 
 func (p *Portal) account(w http.ResponseWriter, r *http.Request, account store.Account) {
 	data := page{Title: "Account", View: "account", Session: account.Username, Email: account.Email}
-	if r.URL.Query().Get("saved") == "email" {
+	switch r.URL.Query().Get("saved") {
+	case "email":
 		data.Message = "Email address updated."
+	case "oidc":
+		data.Message = "Sign-in provider linked."
+	case "oidc-unlinked":
+		data.Message = "Sign-in provider unlinked."
 	}
 	p.render(w, r, http.StatusOK, data)
 }
