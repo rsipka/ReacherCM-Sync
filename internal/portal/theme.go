@@ -2,14 +2,13 @@ package portal
 
 import (
 	"net/http"
-	"slices"
 	"strconv"
 
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
 
 func validTheme(theme string) bool {
-	return slices.Contains(portablePreferences["theme"], theme)
+	return preferenceCatalog["theme"].accepts(theme)
 }
 
 func (p *Portal) changeTheme(w http.ResponseWriter, r *http.Request, account store.Account) {

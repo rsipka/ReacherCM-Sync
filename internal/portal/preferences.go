@@ -10,29 +10,14 @@ import (
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
 
-var portablePreferences = map[string][]string{
-	"theme":               {"dark", "light", "system"},
-	"locale":              {"en", "cs", "de", "es", "fr", "el", "it", "bg", "ru", "zh"},
-	"terminalCursorStyle": {"block", "underline", "bar"},
-}
-
 func validPreferenceChanges(edits map[string]*string) bool {
-	if len(edits) == 0 {
+	if len(edits) == 0 || len(edits) > len(supportedPreferences) {
 		return false
 	}
 	for key, value := range edits {
-		allowed, ok := portablePreferences[key]
-		if !ok {
+		definition, ok := preferenceCatalog[key]
+		if !ok || definition.Kind == "local" || (value != nil && !definition.accepts(*value)) {
 			return false
-		}
-		if value != nil {
-			var valid bool
-			for _, choice := range allowed {
-				valid = valid || choice == *value
-			}
-			if !valid {
-				return false
-			}
 		}
 	}
 	return true
@@ -80,7 +65,7 @@ func (p *Portal) preferenceEndpoint(w http.ResponseWriter, r *http.Request) {
 			Revision *int64             `json:"revision"`
 			Changes  map[string]*string `json:"changes"`
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+		r.Body = http.MaxBytesReader(w, r.Body, 512<<10)
 		dec := json.NewDecoder(r.Body)
 		dec.DisallowUnknownFields()
 		if dec.Decode(&input) != nil || dec.Decode(new(any)) != io.EOF ||
@@ -104,5 +89,8 @@ func (p *Portal) preferenceEndpoint(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	jsonResponse(w, status, prefs)
+	jsonResponse(w, status, struct {
+		store.Preferences
+		Supported []string `json:"supported"`
+	}{prefs, supportedPreferences})
 }
