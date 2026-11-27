@@ -1,0 +1,7 @@
+services:
+  app:
+    build: !reset null
+    image: ghcr.io/rsipka/reachercm-sync:${REACHERSYNC_IMAGE_TAG:?Set REACHERSYNC_IMAGE_TAG in .env}
+  backup:
+    build: !reset null
+    image: ghcr.io/rsipka/reachercm-sync-backup:${REACHERSYNC_IMAGE_TAG:?Set REACHERSYNC_IMAGE_TAG in .env}

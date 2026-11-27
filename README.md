@@ -2,7 +2,7 @@
 
 A self-hosted account portal and sync service for Reacher CM. The initial build supports local accounts, first-run setup, invitations, password recovery, browser sessions, and a device management portal.
 
-See the [Compose quickstart](docs/self-hosting.md) to run the current build. The server exposes [desktop and mobile device enrollment and revocation endpoints](docs/device-enrollment.md). Approved devices can use the [portable preferences API](docs/preferences-api.md). The [encrypted personal vault bundle API](docs/vault-bundles.md) supports conditional upload and download. The [organizations and shared vaults guide](docs/organizations.md) covers invitations, encrypted vault sharing, audit history, and the portal vault inventory. Server administrators can configure registration, OpenID Connect sign-in, and SMTP in [Settings](docs/self-hosting.md#server-settings). The Compose backup worker supports [scheduled and on-demand PostgreSQL backups](docs/self-hosting.md#back-up-and-restore).
+See the [Compose quickstart](docs/self-hosting.md#install-from-ghcr) to install published images and [serve the portal over HTTPS](docs/self-hosting.md#serve-over-https). The server exposes [desktop and mobile device enrollment and revocation endpoints](docs/device-enrollment.md). Approved devices can use the [portable preferences API](docs/preferences-api.md). The [encrypted personal vault bundle API](docs/vault-bundles.md) supports conditional upload and download. The [organizations and shared vaults guide](docs/organizations.md) covers invitations, encrypted vault sharing, audit history, and the portal vault inventory. Server administrators can configure registration, OpenID Connect sign-in, and SMTP in [Settings](docs/self-hosting.md#server-settings). The Compose backup worker supports [scheduled and on-demand PostgreSQL backups](docs/self-hosting.md#back-up-and-restore).
 
 Read the [web sync backend plan](docs/web-sync-plan.md) for the architecture, API, and milestones.
 
@@ -14,7 +14,7 @@ Read the [web UI plan](docs/web-ui-plan.md) for the account portal, device enrol
 
 GitHub Actions verifies Go modules, runs tests, and compiles the server on branch pushes, pull requests, and release tags. Branch and pull request checks also build the app and backup-worker images. Dependabot checks Go modules, GitHub Actions, Dockerfile images, and Docker Compose images weekly. Its pull requests run the same build checks.
 
-Push a version tag such as `v1.2.3` to publish a GitHub release with the Linux x86-64 server archive and its SHA-256 checksum. The workflow also pushes the corresponding images to GHCR. A tag such as `v1.2.3-rc.1` creates a prerelease and uses that exact tag for the images.
+Push a version tag such as `v1.2.3` to publish a GitHub release with the Linux x86-64 server archive and its SHA-256 checksum. The workflow also pushes the corresponding images to GHCR. Every prerelease tag, such as `v1.2.3-dev.1` or `v1.2.3-rc.1`, also updates `:edge` for both images.
 
 - App image `ghcr.io/rsipka/reachercm-sync:v1.2.3`
 - Backup worker image `ghcr.io/rsipka/reachercm-sync-backup:v1.2.3`
