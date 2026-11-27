@@ -32,6 +32,9 @@ func run(args []string) error {
 	if len(args) == 1 && args[0] == "healthcheck" {
 		return healthcheck()
 	}
+	if len(args) == 1 && args[0] == "backup-worker" {
+		return runBackupWorker()
+	}
 	var purpose, path, username string
 	var adminAction string
 	var lifetime time.Duration
@@ -47,7 +50,7 @@ func run(args []string) error {
 	case len(args) == 3 && args[0] == "admin" && (args[1] == "grant" || args[1] == "revoke"):
 		adminAction, username = args[1], portal.Username(args[2])
 	default:
-		return errors.New("usage: reachersync serve | setup | invite | reset-password USERNAME | admin (grant|revoke) USERNAME | healthcheck")
+		return errors.New("usage: reachersync serve | setup | invite | reset-password USERNAME | admin (grant|revoke) USERNAME | healthcheck | backup-worker")
 	}
 
 	publicURL, err := publicOrigin(env("PUBLIC_URL", "http://localhost:8080"))

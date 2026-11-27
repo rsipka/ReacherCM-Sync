@@ -20,7 +20,7 @@
           <a href="/organizations" {{if or (eq .View "organizations") (eq .View "organization") (eq .View "organization-audit")}}aria-current="page"{{end}}>Organizations</a>
           {{if .ServerAdmin}}
             <a href="/admin/users" {{if eq .View "admin-users"}}aria-current="page"{{end}}>Users</a>
-            <a href="/admin/settings" {{if eq .View "admin-settings"}}aria-current="page"{{end}}>Settings</a>
+            <a href="/admin/settings" {{if or (eq .View "admin-settings") (eq .View "admin-backups")}}aria-current="page"{{end}}>Settings</a>
           {{end}}
           <a href="/account" {{if eq .View "account"}}aria-current="page"{{end}}>Account</a>
           <form action="/sign-out" method="post">
@@ -75,6 +75,8 @@
         {{template "admin-users" .}}
       {{else if eq .View "admin-settings"}}
         {{template "settings" .}}
+      {{else if eq .View "admin-backups"}}
+        {{template "backups" .}}
       {{else if eq .View "account"}}
         {{template "account" .}}
       {{end}}

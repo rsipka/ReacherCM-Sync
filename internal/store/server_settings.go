@@ -18,16 +18,7 @@ func (s *Store) ServerSettings(ctx context.Context) (int64, []byte, error) {
 
 func (s *Store) SaveServerSettings(ctx context.Context, accountID int64, passwordHash string, revision int64, config []byte) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockAccounts(ctx, tx); err != nil {
-			return err
-		}
-		var allowed bool
-		err := tx.QueryRow(ctx, "SELECT server_admin AND password_hash = $2 FROM accounts WHERE id = $1 FOR UPDATE",
-			accountID, passwordHash).Scan(&allowed)
-		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !allowed) {
-			return ErrServerAdmin
-		}
-		if err != nil {
+		if err := checkSettingsAdmin(ctx, tx, accountID, passwordHash); err != nil {
 			return err
 		}
 		result, err := tx.Exec(ctx, "UPDATE server_settings SET revision = revision + 1, config = $1 WHERE revision = $2", config, revision)
@@ -36,4 +27,20 @@ func (s *Store) SaveServerSettings(ctx context.Context, accountID int64, passwor
 		}
 		return err
 	})
+}
+
+func checkSettingsAdmin(ctx context.Context, tx pgx.Tx, accountID int64, passwordHash string) error {
+	if err := lockAccounts(ctx, tx); err != nil {
+		return err
+	}
+	var allowed bool
+	err := tx.QueryRow(ctx, "SELECT server_admin AND password_hash = $2 FROM accounts WHERE id = $1 FOR UPDATE",
+		accountID, passwordHash).Scan(&allowed)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !allowed) {
+		return ErrServerAdmin
+	}
+	if err != nil {
+		return err
+	}
+	return nil
 }

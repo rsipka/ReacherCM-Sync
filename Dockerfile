@@ -8,7 +8,14 @@ RUN CGO_ENABLED=0 go build -trimpath -o /out/reachersync ./cmd/reachersync
 
 RUN install -d -m 0700 -o 65532 -g 65532 /out/settings && touch /out/settings/.keep
 
-FROM scratch
+FROM docker.io/library/postgres:18-trixie AS backup
+COPY --from=build /out/reachersync /reachersync
+RUN install -d -m 0700 -o postgres -g postgres /backups && touch /backups/.keep
+USER postgres
+ENTRYPOINT ["/reachersync"]
+CMD ["backup-worker"]
+
+FROM scratch AS app
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /out/reachersync /reachersync
 COPY --from=build --chown=65532:65532 /out/settings /settings

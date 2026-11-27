@@ -1,0 +1,66 @@
+{{define "backups"}}
+  <p><a href="/admin/settings">Back to settings</a></p>
+  <section class="settings-section" aria-labelledby="backup-schedule-title">
+    <h2 id="backup-schedule-title">Backup schedule</h2>
+    {{if .Backups.Online}}<p>Worker <span class="badge success">Online</span></p>
+    {{else}}<p class="notice warning">The backup worker is offline. Start the Compose backup service to process pending backups.</p>{{end}}
+    {{with .Backups.Schedule.NextRun}}<p>Next scheduled run <strong>{{.UTC.Format "02 Jan 2006, 15:04 UTC"}}</strong></p>{{end}}
+    <form class="fields account-form" action="/admin/settings/backups/schedule" method="post">
+      {{template "csrf" .}}
+      <input type="hidden" name="revision" value="{{.Backups.Schedule.Revision}}">
+      <label class="settings-toggle"><input type="checkbox" name="enabled"{{if .Backups.Schedule.Enabled}} checked{{end}}> Run a backup every day</label>
+      <div>
+        <label for="backup-time">Time (UTC)</label>
+        <input type="time" id="backup-time" name="time_utc" value="{{.Backups.RunTime}}" required>
+      </div>
+      <div>
+        <label for="backup-keep">Backups to keep</label>
+        <input type="number" id="backup-keep" name="keep" value="{{.Backups.Schedule.Keep}}" min="1" max="90" required aria-describedby="backup-keep-hint">
+        <p class="hint" id="backup-keep-hint">After a successful backup, the worker removes older archives it created in the backup volume.</p>
+      </div>
+      <div>
+        <label for="backup-schedule-password">Your current password</label>
+        <input type="password" id="backup-schedule-password" name="current_password" autocomplete="current-password" required maxlength="1024">
+      </div>
+      <button class="button primary" type="submit">Save schedule</button>
+    </form>
+  </section>
+  <section class="settings-section" aria-labelledby="backup-manual-title">
+    <h2 id="backup-manual-title">Manual backup</h2>
+    {{if .Backups.Schedule.Requested}}
+      <p class="muted">A backup is queued. Refresh this page to see its progress.</p>
+    {{else}}
+      <form class="fields account-form" action="/admin/settings/backups/run" method="post">
+        {{template "csrf" .}}
+        <div>
+          <label for="backup-run-password">Your current password</label>
+          <input type="password" id="backup-run-password" name="current_password" autocomplete="current-password" required maxlength="1024">
+        </div>
+        <button class="button secondary" type="submit">Back up now</button>
+      </form>
+    {{end}}
+  </section>
+  <section class="settings-section" aria-labelledby="backup-history-title">
+    <h2 id="backup-history-title">Recent runs</h2>
+    {{if .Backups.Runs}}
+      <div class="table-scroll" role="region" aria-label="Backup run history" tabindex="0">
+        <table class="management-table">
+          <thead><tr><th scope="col">Started (UTC)</th><th scope="col">Trigger</th><th scope="col">Status</th><th scope="col">Archive</th></tr></thead>
+          <tbody>
+            {{range .Backups.Runs}}
+              <tr>
+                <td>{{.StartedAt.UTC.Format "02 Jan 2006, 15:04:05"}}</td>
+                <td>{{if eq .Trigger "manual"}}Manual{{else}}Scheduled{{end}}</td>
+                <td>{{if eq .Status "succeeded"}}<span class="badge success">Succeeded</span>{{else if eq .Status "failed"}}<span class="badge warning">Failed</span>{{else}}<span class="badge">Running</span>{{end}}
+                  {{if .Detail}}<p class="hint">{{.Detail}}</p>{{end}}</td>
+                <td>{{if .Retained}}<code>{{.Filename}}</code><p class="hint">{{.SizeBytes}} bytes</p>{{else if .Filename}}<span class="muted">Pruned</span>{{else}}<span class="muted">—</span>{{end}}</td>
+              </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+    {{else}}
+      <p class="muted">No backups have run yet.</p>
+    {{end}}
+  </section>
+{{end}}
