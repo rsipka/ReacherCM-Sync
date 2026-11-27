@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
@@ -108,6 +109,7 @@ func (p *Portal) showApproval(w http.ResponseWriter, r *http.Request, id string)
 	if loopbackRedirect(a.RedirectURI) {
 		allowFormRedirect(w, a.RedirectURI)
 	}
+	r = r.WithContext(context.WithValue(r.Context(), signedInAccountContextKey{}, account))
 	p.render(w, r, http.StatusOK, page{
 		Title: "Allow this installation to sync?", View: "approve", Session: account.Username,
 		Request: id, DeviceLabel: a.Label, DevicePlatform: a.Platform,

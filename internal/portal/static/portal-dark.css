@@ -1,0 +1,21 @@
+/* Reacher CM Dark. Load after portal.css. */
+:root {
+  color-scheme: dark;
+  --background: #0e0f12;
+  --surface: #1a1b20;
+  --text: #ececef;
+  --muted: #a3a6ad;
+  --edge: #2e3037;
+  --input-edge: #868a93;
+  --accent: #4c9dff;
+  --action: #2563eb;
+  --action-hover: #1d4ed8;
+  --tint: rgba(76, 157, 255, 0.16);
+  --error: #ff6b61;
+  --error-surface: #372226;
+  --success: #3fcf6a;
+  --success-surface: #20352a;
+  --warning: #e8b730;
+  --warning-surface: #382f20;
+  --shadow-panel: 0 12px 36px rgb(0 0 0 / 0.22);
+}
