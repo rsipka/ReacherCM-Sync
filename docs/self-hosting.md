@@ -1,19 +1,51 @@
 # Run Reacher CM Sync with Docker Compose
 
-The current build includes the [web account portal](web-ui-plan.md) and PostgreSQL. It supports local sign-in, invitations, password change and recovery, and browser sessions.
+The stack includes the [web account portal](web-ui-plan.md), PostgreSQL, and a backup worker. The published app and backup images support Linux x86-64.
 
-## Start a local instance
+## Install from GHCR
 
-Copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` to a new random value. Use `openssl rand -hex 32` to generate a value. Then run the stack and issue the first-account setup link.
+On the Docker host, use Docker Compose 2.24.4 or later and check out the repository for its Compose files.
 
 ```sh
-docker compose up --build -d
+git clone https://github.com/rsipka/ReacherCM-Sync.git
+cd ReacherCM-Sync
+cp .env.example .env
+openssl rand -hex 32
+```
+
+Set `POSTGRES_PASSWORD` in `.env` to the generated value. Uncomment these two lines in the same file to use the published images.
+
+```dotenv
+COMPOSE_FILE=compose.yaml:compose.registry.yaml
+REACHERSYNC_IMAGE_TAG=edge
+```
+
+`edge` tracks development releases for both images. To pin the app and backup worker to a specific build, set `REACHERSYNC_IMAGE_TAG` to a published tag from [GitHub Releases](https://github.com/rsipka/ReacherCM-Sync/releases), for example `v1.2.3`.
+
+For private packages, sign in to GHCR with an account that can read the packages and a classic GitHub personal access token with `read:packages`. Run this in Bash as the same user who runs Docker Compose.
+
+```sh
+read -r -s -p 'GHCR token: ' GHCR_TOKEN
+printf '\n'
+printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u YOUR_GITHUB_USERNAME --password-stdin
+unset GHCR_TOKEN
+```
+
+For a local instance, the default portal URL is `http://localhost:8080`. To put it behind a proxy, follow [Serve over HTTPS](#serve-over-https) before issuing the first-account link.
+
+```sh
+docker compose pull
+docker compose up -d --no-build --wait
 docker compose exec app /reachersync setup
 ```
 
-Open the URL printed by the setup command in a browser, create an account, and sign in. The link expires after 30 minutes and works once. Running the setup command again before setup completes replaces the old link.
+Open the URL printed by the setup command, create an account, and sign in. The link expires after 30 minutes and works once. Running the setup command again before setup completes replaces the old link.
 
-The local portal is at `http://localhost:8080`. To use a different port, update both `HTTP_PORT` and `PUBLIC_URL` in `.env`.
+To update, change the tag if you pinned a version, then run `docker compose pull` followed by `docker compose up -d --no-build --wait`. Keep the same Compose project and `.env` to retain the database, settings key, and backup volumes.
+
+### Build from source
+
+For local development, leave the GHCR lines in `.env` commented out. Run `docker compose up -d --build --wait`, then use the same setup command.
 
 ## Invite or recover an account
 
@@ -39,7 +71,161 @@ Share the resulting link privately. Invitations expire after 24 hours. Reset lin
 
 ## Serve over HTTPS
 
-Run a TLS reverse proxy on the host and forward to the app's loopback port while preserving the original `Host` header. Set `PUBLIC_URL` to the exact external HTTPS origin, then recreate the app container. PostgreSQL stays on the Compose network. The portal starts with secure browser cookies when its configured origin uses HTTPS.
+Use a dedicated hostname. Point its DNS at your reverse proxy and set the exact public origin in `.env`.
+
+```dotenv
+PUBLIC_URL=https://sync.example.com
+```
+
+Replace `sync.example.com` in the examples with your hostname. Forward requests at `/` and preserve the original HTTP `Host` header. Apply your chosen configuration, then run `docker compose up -d --no-build --wait` from the Sync directory. Check the route with `curl -fsS https://sync.example.com/healthz`.
+
+For Caddy and Traefik, save the examples beside `compose.yaml` and add the chosen override to the end of `COMPOSE_FILE` in `.env`. The proxy and app share a Docker network. The app's host port is removed and the database remains on the default network.
+
+### Caddy in Docker
+
+Save this as `compose.caddy.yaml` and set `COMPOSE_FILE=compose.yaml:compose.registry.yaml:compose.caddy.yaml`.
+
+```yaml
+services:
+  app:
+    ports: !reset []
+    networks: [default, proxy]
+  caddy:
+    image: docker.io/library/caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    networks: [proxy]
+networks:
+  proxy:
+volumes:
+  caddy-data:
+```
+
+Save this as `Caddyfile`. Caddy obtains and renews the certificate when ports 80 and 443 are reachable.
+
+```caddyfile
+sync.example.com {
+    reverse_proxy app:8080
+}
+```
+
+[Caddy reverse proxy documentation](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)
+
+### Traefik in Docker
+
+Save this as `compose.traefik.yaml` and set `COMPOSE_FILE=compose.yaml:compose.registry.yaml:compose.traefik.yaml`. Replace `ops@example.com` with your ACME contact. Port 443 must be reachable for the TLS challenge.
+
+```yaml
+services:
+  app:
+    ports: !reset []
+    networks: [default, proxy]
+  traefik:
+    image: docker.io/library/traefik:v3
+    restart: unless-stopped
+    command:
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.websecure.address=:443
+      - --providers.file.filename=/etc/traefik/sync.yaml
+      - --certificatesresolvers.letsencrypt.acme.email=ops@example.com
+      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.letsencrypt.acme.tlschallenge=true
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./traefik-sync.yaml:/etc/traefik/sync.yaml:ro
+      - traefik-acme:/letsencrypt
+    networks: [proxy]
+networks:
+  proxy:
+volumes:
+  traefik-acme:
+```
+
+Save this as `traefik-sync.yaml`.
+
+```yaml
+http:
+  routers:
+    reachercm-sync:
+      rule: Host(`sync.example.com`)
+      entryPoints: [websecure]
+      service: reachercm-sync
+      tls:
+        certResolver: letsencrypt
+  services:
+    reachercm-sync:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: http://app:8080
+```
+
+[Traefik file provider documentation](https://doc.traefik.io/traefik/reference/dynamic-configuration/file/)
+
+### NPMplus in a separate Docker stack
+
+This example uses an existing NPMplus container with `network_mode: host` on the same Linux Docker host. Keep the Sync app's default loopback binding. In NPMplus, add a **Proxy Host** with these values.
+
+| Field | Value |
+| --- | --- |
+| Domain Names | `sync.example.com` |
+| Scheme | `http` |
+| Forward Hostname / IP | `127.0.0.1` |
+| Forward Port | `8080` or the `HTTP_PORT` set in Sync's `.env` |
+
+Select or request a certificate in the **SSL** tab and enable **Force SSL**. NPMplus forwards the original host through its generated proxy configuration.
+
+If NPMplus runs on a different machine, save this as `compose.npmplus-remote.yaml` on the Sync host and append it to `COMPOSE_FILE`. Replace `192.0.2.10` with the Sync host's private or VPN address, and restrict inbound TCP port 8080 to the proxy using firewall rules that apply to Docker-published ports. Use that address as the forwarding address in NPMplus.
+
+```yaml
+services:
+  app:
+    ports: !override
+      - "192.0.2.10:8080:8080"
+```
+
+[NPMplus host networking](https://github.com/ZoeyVid/NPMplus/discussions/691)
+
+### Nginx on the host
+
+Keep Sync's loopback binding and point the system Nginx directly at it. Replace the certificate paths with the certificate and key issued for your domain. If you changed `HTTP_PORT`, use that port in `proxy_pass`. The `66m` upload limit accommodates vault uploads and key-rotation metadata at the app's maximum configured vault size.
+
+```nginx
+server {
+    listen 80;
+    server_name sync.example.com;
+    return 301 https://sync.example.com$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name sync.example.com;
+
+    ssl_certificate     /path/to/fullchain.pem;
+    ssl_certificate_key /path/to/privkey.pem;
+    client_max_body_size 66m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+}
+```
+
+Run `sudo nginx -t` and, if it passes, reload Nginx with `sudo systemctl reload nginx`.
+
+[Nginx reverse proxy documentation](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)
 
 ## Sign in with a passkey
 
@@ -95,11 +281,12 @@ For a standalone installation, run `reachersync backup-worker` alongside the app
 
 Keep the dump, deployment `.env`, and the 32-byte `key` from the Compose `settings-key` volume. Store the key separately from the archive. Export the key with `docker compose cp app:/settings/key ./settings.key` on the original installation and set the exported file to mode 0600. The key is required to read server settings saved with encryption.
 
-In a fresh Compose project, start the database and wait for its health check. Create the app container without starting it. Copy the settings key into its volume with ownership for the app user (UID 65532), then restore the database.
+In a fresh Compose project, pull the configured images and start the database. Create the app container without starting it. Copy the settings key into its volume with ownership for the app user (UID 65532), then restore the database.
 
 ```sh
-docker compose up -d db
-docker compose create --build app
+docker compose pull
+docker compose up -d --wait db
+docker compose create app
 settings_volume=$(docker inspect --format \
   '{{range .Mounts}}{{if eq .Destination "/settings"}}{{.Name}}{{end}}{{end}}' \
   "$(docker compose ps -aq app)")
@@ -109,8 +296,10 @@ docker run --rm --user 0 --entrypoint install \
   docker.io/library/postgres:18-trixie -o 65532 -g 65532 -m 0600 /restore.key /settings/key
 docker compose exec -T db pg_restore -U reachersync -d reachersync \
   --no-owner --no-privileges --single-transaction --exit-on-error < reachersync.dump
-docker compose up -d --build
+docker compose up -d --no-build --wait
 ```
+
+For a source build, run `docker compose build app backup` in place of `docker compose pull`.
 
 You can also create an on-demand archive directly from PostgreSQL, for example before an upgrade.
 
