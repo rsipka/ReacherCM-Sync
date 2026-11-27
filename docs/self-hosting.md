@@ -231,6 +231,14 @@ Run `sudo nginx -t` and, if it passes, reload Nginx with `sudo systemctl reload 
 
 [Nginx reverse proxy documentation](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)
 
+## Sign in with a passkey
+
+Sign in and open **Account → Passkeys**. Enter a name and your current password, then select **Add passkey**. Your browser opens its passkey picker so you can save the credential to a password manager, a device, or a compatible security key. The portal lists registered passkeys and their last use. To remove one, select **Remove passkey** and confirm with your password.
+
+On the sign-in page, choose **Sign in with a passkey**. You can use it for portal sign-in and when approving a Reacher CM desktop installation in the browser. Username and password sign-in remains available.
+
+Passkeys require a browser with WebAuthn support and an HTTPS hostname in `PUBLIC_URL`. Loopback development can use `http://localhost`. Open the portal at the configured origin. Moving to a new hostname requires adding passkeys again for that hostname.
+
 ## Server settings
 
 Sign in as a server administrator and open **Settings** in the navigation. Changes to registration, OpenID Connect, and SMTP take effect when saved. The page requires your current password for changes and test emails.

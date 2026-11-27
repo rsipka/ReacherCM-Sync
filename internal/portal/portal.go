@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
 
@@ -26,9 +27,10 @@ var pages = template.Must(template.New("portal").Funcs(template.FuncMap{"deviceT
 var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{2,31}$`)
 
 const sessionLifetime = 12 * time.Hour
-const pagePolicy = "default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+const pagePolicy = "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 type Portal struct {
+	passkeys      *webauthn.WebAuthn
 	settings      *serverSettings
 	bundleSlots   chan struct{}
 	vaultMaxBytes int64
@@ -44,6 +46,8 @@ type Portal struct {
 type signedInAccountContextKey struct{}
 
 type page struct {
+	PasskeysEnabled   bool
+	Passkeys          []store.Passkey
 	Settings          *settingsPage
 	Backups           *backupsPage
 	OIDCName          string
@@ -105,7 +109,7 @@ func NewWithOIDC(s *store.Store, publicURL *url.URL, registration string, vaultM
 
 func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings *serverSettings) http.Handler {
 	p := &Portal{
-		store: s, publicURL: publicURL, settings: settings,
+		store: s, publicURL: publicURL, settings: settings, passkeys: passkeyProvider(publicURL),
 		bundleSlots: make(chan struct{}, 4), vaultMaxBytes: vaultMaxBytes,
 		dummyHash: hashPassword(store.NewToken()), passwordSlots: make(chan struct{}, 4),
 		attempts: make(map[string]int),
@@ -127,6 +131,11 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("GET /sign-in", p.signInPage)
 	mux.HandleFunc("POST /sign-in", p.signIn)
 	mux.HandleFunc("POST /sign-out", p.signOut)
+	mux.HandleFunc("POST /passkeys/sign-in/options", p.requirePasskeys(p.beginPasskeySignIn))
+	mux.HandleFunc("POST /passkeys/sign-in/verify", p.requirePasskeys(p.finishPasskeySignIn))
+	mux.HandleFunc("POST /account/passkeys/options", p.requirePasskeys(p.signedIn(p.beginPasskeyRegistration)))
+	mux.HandleFunc("POST /account/passkeys/verify", p.requirePasskeys(p.signedIn(p.finishPasskeyRegistration)))
+	mux.HandleFunc("POST /account/passkeys/remove", p.signedIn(p.removePasskey))
 	mux.HandleFunc("POST /oidc/sign-in", whenOIDC(p.beginOIDCSignIn))
 	mux.HandleFunc("GET /oidc/callback", whenOIDC(p.oidcCallback))
 	mux.HandleFunc("POST /account/oidc/link", whenOIDC(p.signedIn(p.beginOIDCLink)))
@@ -261,6 +270,18 @@ func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data
 			data.Theme = theme
 		}
 		data.PreferenceRevision = prefs.Revision
+	}
+	switch {
+	case p.passkeys != nil && data.View == "sign-in" && !data.AllowSetup:
+		data.PasskeysEnabled = true
+	case p.passkeys != nil && data.View == "account" && account.ID != 0:
+		data.PasskeysEnabled = true
+		keys, err := p.store.Passkeys(r.Context(), account.ID, p.passkeys.Config.RPID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		data.Passkeys = keys
 	}
 	if provider := requestSettings(r).provider; provider != nil {
 		switch {

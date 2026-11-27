@@ -69,7 +69,7 @@ func (p *Portal) changeServerSettings(w http.ResponseWriter, r *http.Request, ac
 		return
 	}
 	current := requestSettings(r)
-	hash, ok := p.confirmSettingsPassword(w, r, account, func() {
+	hash, ok := p.confirmCurrentPassword(w, r, account, func() {
 		p.renderSettings(w, r, account, current, http.StatusForbidden, "", "Enter your current password to change server settings or send a test email.")
 	})
 	if !ok {
@@ -214,7 +214,7 @@ func settingsSecret(previous *string, replacement string, clear bool) *string {
 	return previous
 }
 
-func (p *Portal) confirmSettingsPassword(w http.ResponseWriter, r *http.Request, account store.Account, wrongPassword func()) (string, bool) {
+func (p *Portal) confirmCurrentPassword(w http.ResponseWriter, r *http.Request, account store.Account, wrongPassword func()) (string, bool) {
 	if !p.parseForm(w, r) || !p.allowPasswordWork(w, r, account.Username) {
 		return "", false
 	}

@@ -73,13 +73,20 @@ func (p *Portal) signIn(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *Portal) completeSignIn(w http.ResponseWriter, r *http.Request, session, request string) {
+	p.setSignInCookies(w, session)
+	redirect(w, r, signedInPath(request))
+}
+
+func (p *Portal) setSignInCookies(w http.ResponseWriter, session string) {
 	p.setCookie(w, "session", session, sessionLifetime)
 	p.setCookie(w, "csrf", store.NewToken(), sessionLifetime)
+}
+
+func signedInPath(request string) string {
 	if request != "" {
-		redirect(w, r, approvalPath(request))
-		return
+		return approvalPath(request)
 	}
-	redirect(w, r, "/devices")
+	return "/devices"
 }
 
 func (p *Portal) rejectSignIn(w http.ResponseWriter, r *http.Request, username, request string) {
@@ -237,6 +244,10 @@ func (p *Portal) account(w http.ResponseWriter, r *http.Request, account store.A
 		data.Message = "Sign-in provider linked."
 	case "oidc-unlinked":
 		data.Message = "Sign-in provider unlinked."
+	case "passkey":
+		data.Message = "Passkey added."
+	case "passkey-removed":
+		data.Message = "Passkey removed."
 	}
 	p.render(w, r, http.StatusOK, data)
 }
