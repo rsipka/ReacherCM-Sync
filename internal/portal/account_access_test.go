@@ -130,6 +130,11 @@ func TestAdminAccountAccess(t *testing.T) {
 	bundle(http.MethodGet, device.Access, http.StatusUnauthorized)
 	_, err = db.RefreshDevice(ctx, device.Refresh)
 	expect(err, store.ErrDeviceToken)
+	policy, err := db.DeviceVaultPolicy(ctx, device.Refresh)
+	must(err)
+	if policy.State != "suspended" || policy.DeviceID != device.DeviceID || len(policy.Removals) != 0 {
+		t.Fatalf("suspension did not produce a read-only policy: %+v", policy)
+	}
 	_, err = db.ExchangeAuthorization(ctx, pendingCode, callback, pendingChallenge)
 	expect(err, store.ErrGrant)
 	_, err = db.RedeemDevicePairing(ctx, secret, proof)
@@ -156,6 +161,11 @@ func TestAdminAccountAccess(t *testing.T) {
 	bundle(http.MethodGet, device.Access, http.StatusUnauthorized)
 	_, err = db.RefreshDevice(ctx, device.Refresh)
 	expect(err, store.ErrDeviceToken)
+	policy, err = db.DeviceVaultPolicy(ctx, device.Refresh)
+	must(err)
+	if policy.State != "revoked" {
+		t.Fatal("reactivation made a revoked installation active")
+	}
 	_, err = db.Session(ctx, session)
 	expect(err, store.ErrAccount)
 	code, challenge = authorize(testBrowserSession(t, db, account))

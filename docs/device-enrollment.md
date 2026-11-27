@@ -49,3 +49,9 @@ Use a publicly trusted HTTPS origin reachable from the phone. In the web portal,
 Each QR expires in five minutes and can be claimed once. Starting another pairing replaces the existing request for that account. The phone generates a separate secret and uses it to redeem the approval once. The portal never places an access token, refresh token, or vault key in the QR. A password change discards pending pairings.
 
 The native client sends form POSTs to `/api/v1/device-pairing/claim` with `secret`, `proof`, `device_name`, and `platform` (`Android` or `iOS`). The response contains the comparison `code`. Poll `/api/v1/device-pairing/redeem` with `secret` and `proof`. A pending approval returns `202` with `Retry-After: 3`. Success returns the same device token response as desktop enrollment. A canceled, expired, or already used pairing returns `410`.
+
+## Managed vault policy
+
+`GET /api/v1/device-vault-policy` accepts the installation's current, unused and unexpired refresh token as a bearer credential. It can return an explicit account suspension after ordinary API access has been revoked. It never issues tokens or returns vault data.
+
+A successful response identifies the device and username, declares policy version 1, and reports `active`, `suspended`, or `revoked`. Only an active device receives explicit shared-vault removal instructions. Each instruction identifies the organization, vault, and original grant generation. Clients that did not record that grant generation keep their local copy. An unavailable endpoint, expired credential, or failed request conveys no policy change.

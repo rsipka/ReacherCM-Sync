@@ -40,12 +40,14 @@ func (p *Portal) revokeVaultMember(w http.ResponseWriter, r *http.Request, accou
 		http.Error(w, "Enter a valid username.", http.StatusBadRequest)
 		return
 	}
-	err := p.store.RevokeVaultMember(r.Context(), account.ID, org, id, username)
+	err := p.store.RevokeVaultMember(r.Context(), account.ID, p.cookie(r, "session"), org, id, username, r.PostForm.Get("remove_copy") == "yes")
 	p.finishVaultChange(w, r, err, "access")
 }
 
 func (p *Portal) finishVaultChange(w http.ResponseWriter, r *http.Request, err error, saved string) {
 	switch {
+	case errors.Is(err, store.ErrSession):
+		redirect(w, r, "/sign-in")
 	case errors.Is(err, store.ErrVaultBundleMissing), errors.Is(err, store.ErrOrganization):
 		http.NotFound(w, r)
 	case err != nil:
