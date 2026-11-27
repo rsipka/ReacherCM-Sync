@@ -41,6 +41,26 @@ Share the resulting link privately. Invitations expire after 24 hours. Reset lin
 
 Run a TLS reverse proxy on the host and forward to the app's loopback port while preserving the original `Host` header. Set `PUBLIC_URL` to the exact external HTTPS origin, then recreate the app container. PostgreSQL stays on the Compose network. The portal starts with secure browser cookies when its configured origin uses HTTPS.
 
+## Optional OpenID Connect sign-in
+
+The portal supports one OpenID Connect provider. Register a confidential web client with the provider using the authorization code flow and PKCE with `S256`. Set its redirect URI to your exact `PUBLIC_URL` plus `/oidc/callback`, for example `https://sync.example.com/oidc/callback`.
+
+Docker Compose reads the provider settings from `.env`.
+
+```dotenv
+OIDC_ENABLED=true
+OIDC_ISSUER=https://identity.example.com
+OIDC_NAME=Example Identity
+OIDC_CLIENT_ID=your-client-id
+OIDC_CLIENT_SECRET=your-client-secret
+```
+
+Use the provider's issuer URL, including any realm path. The issuer, authorization endpoint, token endpoint, and signing-key endpoint must use HTTPS. Enabled instances discover the provider when the server starts. Rebuild and recreate the app with `docker compose up -d --build app`.
+
+Users first sign in with their local username and password. In **Account → Sign-in provider**, they enter their password to link or unlink the provider. Later they can use **Continue with** on the sign-in page, including when approving a Reacher CM device. Provider sign-in uses the linked issuer and subject. Registration and invitations continue to use local accounts.
+
+To turn off provider sign-in, set `OIDC_ENABLED=false` and recreate the app. This hides the provider controls and disables the OIDC endpoints. Saved links, existing browser sessions, and enrolled devices remain available. Username and password sign-in works with either setting.
+
 ## Back up and restore
 
 Use the database tools in the running Postgres container to create a logical backup.
