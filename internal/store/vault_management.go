@@ -27,8 +27,14 @@ func (s *Store) UpdateVaultLabel(ctx context.Context, actorID int64, org, id, la
 	return err
 }
 
-func (s *Store) RevokeVaultMember(ctx context.Context, actorID int64, org, id, username string, removeCopy bool) error {
+func (s *Store) RevokeVaultMember(ctx context.Context, actorID int64, session, org, id, username string, removeCopy bool) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockAccounts(ctx, tx); err != nil {
+			return err
+		}
+		if err := requireBrowserSession(ctx, tx, actorID, session); err != nil {
+			return err
+		}
 		if _, err := lockOrganization(ctx, tx, org); err != nil {
 			return err
 		}
