@@ -26,6 +26,9 @@ func (p *Portal) renderAdminUsers(w http.ResponseWriter, r *http.Request, accoun
 		Title: "Users", View: "admin-users", Session: account.Username, Users: users,
 		UserQuery: query, AdminLink: link, AllowRegistration: requestSettings(r).registration == "open",
 	}
+	if r.URL.Query().Get("access") == "deleted" {
+		data.Message = "Account deleted."
+	}
 	if len(users) > store.AdminUserPageSize {
 		data.Users = users[:store.AdminUserPageSize]
 		data.UserNext = data.Users[len(data.Users)-1].Username
@@ -72,6 +75,10 @@ func (p *Portal) issueAdminLink(w http.ResponseWriter, r *http.Request, account 
 }
 
 func (p *Portal) adminUser(w http.ResponseWriter, r *http.Request, account store.Account) {
+	p.renderAdminUser(w, r, account, http.StatusOK, "")
+}
+
+func (p *Portal) renderAdminUser(w http.ResponseWriter, r *http.Request, account store.Account, status int, issue string) {
 	username := Username(r.PathValue("username"))
 	if !usernamePattern.MatchString(username) {
 		http.NotFound(w, r)
@@ -86,7 +93,7 @@ func (p *Portal) adminUser(w http.ResponseWriter, r *http.Request, account store
 		fail(w, err)
 		return
 	}
-	data := page{Title: user.Username, View: "admin-user", Session: account.Username, ManagedUser: &user}
+	data := page{Title: user.Username, View: "admin-user", Session: account.Username, ManagedUser: &user, Error: issue}
 	switch r.URL.Query().Get("access") {
 	case "suspend":
 		data.Message = "Account suspended."
@@ -95,7 +102,7 @@ func (p *Portal) adminUser(w http.ResponseWriter, r *http.Request, account store
 	case "revoke":
 		data.Message = "Sessions and devices revoked."
 	}
-	p.render(w, r, http.StatusOK, data)
+	p.render(w, r, status, data)
 }
 
 func (p *Portal) changeUserAccess(w http.ResponseWriter, r *http.Request, account store.Account) {
@@ -125,5 +132,39 @@ func (p *Portal) changeUserAccess(w http.ResponseWriter, r *http.Request, accoun
 		fail(w, err)
 	default:
 		redirect(w, r, "/admin/users/"+username+"?access="+action)
+	}
+}
+
+func (p *Portal) deleteAdminUser(w http.ResponseWriter, r *http.Request, account store.Account) {
+	username := Username(r.PathValue("username"))
+	if !usernamePattern.MatchString(username) {
+		http.NotFound(w, r)
+		return
+	}
+	hash, ok := p.confirmCurrentPassword(w, r, account, func() {
+		p.renderAdminUser(w, r, account, http.StatusForbidden, "Enter your current password to delete this account.")
+	})
+	if !ok {
+		return
+	}
+	if r.PostForm.Get("confirm_username") != username {
+		p.renderAdminUser(w, r, account, http.StatusBadRequest, "Type the exact username to confirm deletion.")
+		return
+	}
+	switch err := p.store.DeleteAccount(r.Context(), account.ID, p.cookie(r, "session"), hash, username); {
+	case err == nil:
+		redirect(w, r, "/admin/users?access=deleted")
+	case errors.Is(err, store.ErrSession):
+		redirect(w, r, "/sign-in")
+	case errors.Is(err, store.ErrAccount):
+		http.NotFound(w, r)
+	case errors.Is(err, store.ErrServerAdmin), errors.Is(err, store.ErrProtectedAdmin):
+		http.Error(w, "This account cannot be deleted by this administrator.", http.StatusForbidden)
+	case errors.Is(err, store.ErrAccountDeletionTooSoon):
+		p.renderAdminUser(w, r, account, http.StatusConflict, "The account must be suspended for 30 consecutive days before deletion.")
+	case errors.Is(err, store.ErrAccountDeletionMemberships):
+		p.renderAdminUser(w, r, account, http.StatusConflict, "Remove the account from all organizations before deleting it.")
+	default:
+		fail(w, err)
 	}
 }
