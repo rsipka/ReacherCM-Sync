@@ -158,6 +158,8 @@ nav a:hover, summary:hover { color: var(--accent); background: var(--tint); }
 }
 .search-form { flex: 1 1 19rem; max-width: 30rem; }
 .inline-form input { min-width: 4rem; }
+.organization-create { margin-bottom: 1rem; }
+.organization-create form { margin-top: 0.75rem; }
 .table-scroll { overflow-x: auto; border: 1px solid var(--edge); border-radius: 0.65rem; }
 .management-table { width: 100%; border-collapse: collapse; text-align: left; }
 .management-table td, .management-table th {

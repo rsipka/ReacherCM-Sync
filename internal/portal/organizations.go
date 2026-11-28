@@ -10,19 +10,42 @@ import (
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
 
+const organizationsPath = "/organizations"
+
 func (p *Portal) organizations(w http.ResponseWriter, r *http.Request, account store.Account) {
-	p.renderOrganizations(w, r, account, "", http.StatusOK)
+	data := page{OrganizationQuery: strings.TrimSpace(r.URL.Query().Get("q"))}
+	offset := 0
+	if raw := r.URL.Query().Get("offset"); raw != "" {
+		var err error
+		offset, err = strconv.Atoi(raw)
+		if err != nil || offset < 0 || offset > 1_000_000 {
+			http.Error(w, "Invalid page offset.", http.StatusBadRequest)
+			return
+		}
+	}
+	if data.OrganizationQuery != "" && !validLabel(data.OrganizationQuery) {
+		http.Error(w, "Search is limited to 64 characters.", http.StatusBadRequest)
+		return
+	}
+	if account.ServerAdmin && r.URL.Query().Get("saved") == "deleted" {
+		data.Message = "Organization deleted."
+	}
+	p.renderOrganizations(w, r, account, http.StatusOK, offset, data)
 }
 
-func (p *Portal) renderOrganizations(w http.ResponseWriter, r *http.Request, account store.Account, message string, status int) {
-	orgs, err := p.store.Organizations(r.Context(), account.ID)
+func (p *Portal) renderOrganizations(w http.ResponseWriter, r *http.Request, account store.Account, status, offset int, data page) {
+	orgs, err := p.store.OrganizationDirectory(r.Context(), account, data.OrganizationQuery, offset)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	p.render(w, r, status, page{
-		Title: "Organizations", View: "organizations", Session: account.Username, Organizations: orgs, Error: message,
-	})
+	data.Title, data.View, data.Session = "Organizations", "organizations", account.Username
+	data.OrganizationDirectory = orgs
+	if len(orgs) > store.OrganizationPageSize {
+		data.OrganizationDirectory = orgs[:store.OrganizationPageSize]
+		data.OrganizationNext = offset + store.OrganizationPageSize
+	}
+	p.render(w, r, status, data)
 }
 
 func (p *Portal) createOrganization(w http.ResponseWriter, r *http.Request, account store.Account) {
@@ -31,40 +54,52 @@ func (p *Portal) createOrganization(w http.ResponseWriter, r *http.Request, acco
 	}
 	name := strings.TrimSpace(r.PostForm.Get("name"))
 	if !validLabel(name) {
-		p.renderOrganizations(w, r, account, "Enter an organization name of up to 64 characters.", http.StatusBadRequest)
+		p.renderOrganizations(w, r, account, http.StatusBadRequest, 0, page{Error: "Enter an organization name of up to 64 characters."})
 		return
 	}
 	org, err := p.store.CreateOrganization(r.Context(), account.ID, name)
 	if errors.Is(err, store.ErrOrganizationName) {
-		p.renderOrganizations(w, r, account, "An organization already uses that name.", http.StatusConflict)
+		p.renderOrganizations(w, r, account, http.StatusConflict, 0, page{Error: "An organization already uses that name."})
 		return
 	}
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	redirect(w, r, "/organizations/"+org.ID)
+	redirect(w, r, organizationsPath+"/"+org.ID)
 }
 
 func (p *Portal) viewOrganization(w http.ResponseWriter, r *http.Request, account store.Account) {
-	p.renderOrganization(w, r, account, "")
+	data := page{}
+	if account.ServerAdmin && r.URL.Query().Get("saved") == "renamed" {
+		data.Message = "Organization renamed."
+	}
+	p.renderOrganization(w, r, account, http.StatusOK, data)
 }
 
-func (p *Portal) renderOrganization(w http.ResponseWriter, r *http.Request, account store.Account, invite string) {
+func (p *Portal) renderOrganization(w http.ResponseWriter, r *http.Request, account store.Account, status int, data page) {
 	id := r.PathValue("org")
 	if !vaultID.MatchString(id) {
 		http.NotFound(w, r)
 		return
 	}
 	org, members, err := p.store.Organization(r.Context(), id, account.ID)
-	if err != nil {
+	if err != nil && !(account.ServerAdmin && errors.Is(err, store.ErrOrganization)) {
 		organizationPageError(w, r, err)
 		return
 	}
-	p.render(w, r, http.StatusOK, page{
-		Title: org.Name, View: "organization", Session: account.Username, Organization: org,
-		OrgMembers: members, InviteURL: invite,
-	})
+	if account.ServerAdmin {
+		summary, err := p.store.AdminOrganization(r.Context(), id)
+		if err != nil {
+			organizationPageError(w, r, err)
+			return
+		}
+		data.AdminOrganization = &summary
+		org.Name = summary.Name
+	}
+	data.Title, data.View, data.Session = org.Name, "organization", account.Username
+	data.Organization, data.OrgMembers = org, members
+	p.render(w, r, status, data)
 }
 
 func (p *Portal) issueOrganizationInvite(w http.ResponseWriter, r *http.Request, account store.Account) {
@@ -89,7 +124,7 @@ func (p *Portal) issueOrganizationInvite(w http.ResponseWriter, r *http.Request,
 	link := *p.publicURL
 	link.Path = "/organizations/join"
 	link.Fragment = token
-	p.renderOrganization(w, r, account, link.String())
+	p.renderOrganization(w, r, account, http.StatusOK, page{InviteURL: link.String()})
 }
 
 func (p *Portal) joinOrganizationPage(w http.ResponseWriter, r *http.Request) {
@@ -161,7 +196,7 @@ func (p *Portal) joinOrganization(w http.ResponseWriter, r *http.Request) {
 	case account.ID == 0:
 		redirect(w, r, "/sign-in?from=organization")
 	default:
-		redirect(w, r, "/organizations/"+id)
+		redirect(w, r, organizationsPath+"/"+id)
 	}
 }
 
@@ -186,7 +221,7 @@ func (p *Portal) changeOrganizationMember(w http.ResponseWriter, r *http.Request
 		organizationPageError(w, r, err)
 		return
 	}
-	redirect(w, r, "/organizations/"+id)
+	redirect(w, r, organizationsPath+"/"+id)
 }
 
 func organizationPageError(w http.ResponseWriter, r *http.Request, err error) {

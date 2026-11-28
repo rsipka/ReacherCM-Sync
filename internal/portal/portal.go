@@ -69,7 +69,6 @@ type page struct {
 	RestoreSnapshot   *store.VaultSnapshot
 	VaultStatus       store.VaultStatus
 	VaultDevices      []store.VaultDeviceStatus
-	Organizations     []store.Organization
 	Organization      store.Organization
 	OrgMembers        []store.OrganizationMember
 	AuditEvents       []store.OrganizationAuditEvent
@@ -97,10 +96,10 @@ type page struct {
 	Devices           []store.Device
 	PublicURL         string
 
-	AdminOrganizations []store.AdminOrganization
-	AdminOrganization  *store.AdminOrganization
-	OrganizationQuery  string
-	OrganizationNext   int
+	OrganizationDirectory []store.OrganizationDirectoryEntry
+	AdminOrganization     *store.AdminOrganization
+	OrganizationQuery     string
+	OrganizationNext      int
 
 	Theme             string
 	PreferenceGroups  []preferenceGroup
@@ -193,8 +192,8 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("POST /admin/settings/backups/schedule", p.serverAdmin(p.saveBackupSchedule))
 	mux.HandleFunc("POST /admin/settings/backups/run", p.serverAdmin(p.runBackupNow))
 	mux.HandleFunc("POST /admin/settings/{section}", p.serverAdmin(p.changeServerSettings))
-	mux.HandleFunc("GET /admin/organizations", p.serverAdmin(p.adminOrganizations))
-	mux.HandleFunc("GET /admin/organizations/{org}", p.serverAdmin(p.adminOrganization))
+	mux.HandleFunc("GET /admin/organizations", p.serverAdmin(redirectLegacyOrganization))
+	mux.HandleFunc("GET /admin/organizations/{org}", p.serverAdmin(redirectLegacyOrganization))
 	mux.HandleFunc("POST /admin/organizations/{org}/{action}", p.serverAdmin(p.changeAdminOrganization))
 	mux.HandleFunc("GET /admin/users", p.serverAdmin(p.adminUsers))
 	mux.HandleFunc("GET /admin/users/{username}", p.serverAdmin(p.adminUser))

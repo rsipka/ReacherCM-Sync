@@ -16,7 +16,7 @@ import (
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
 
-func TestAdminOrganizationDirectory(t *testing.T) {
+func TestOrganizationDirectory(t *testing.T) {
 	db, databaseURL := testStore(t)
 	ctx := t.Context()
 	setup, err := db.IssueGrant(ctx, "setup", "", time.Minute)
@@ -34,6 +34,10 @@ func TestAdminOrganizationDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	recipient, _, err := db.Credentials(ctx, "recipient")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, _, err := db.Credentials(ctx, "admin")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +72,7 @@ func TestAdminOrganizationDirectory(t *testing.T) {
 	}
 
 	if _, err := conn.Exec(ctx, `INSERT INTO organization_members(organization_id,account_id,role)
-		VALUES ($1,$2,'member')`, org.ID, recipient.ID); err != nil {
+		VALUES ($1,$2,'member'), ($3,$2,'admin'), ($3,$4,'member')`, org.ID, recipient.ID, other.ID, admin.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.Exec(ctx, `INSERT INTO organization_vault_grants(organization_id,vault_id,account_id,role,wrapped_key)
@@ -105,29 +109,76 @@ func TestAdminOrganizationDirectory(t *testing.T) {
 		completeTestBrowserMFA(t, db, client, server.URL)
 		return client
 	}
-	adminClient, memberClient := signIn("admin"), signIn("member")
-	directory := "/admin/organizations"
-	detail := directory + "/" + org.ID
-	get(memberClient, directory, http.StatusForbidden)
-	get(memberClient, "/admin/users", http.StatusForbidden)
-	post(memberClient, "/organizations", detail+"/delete", url.Values{"current_password": {testPassword}}, http.StatusForbidden)
-	if body := get(adminClient, "/organizations", http.StatusOK); strings.Contains(body, "Example Team") || !strings.Contains(body, "Manage all organizations") {
-		t.Fatal("the admin's membership view did not link to the separate directory")
+	adminClient, ownerClient, recipientClient := signIn("admin"), signIn("member"), signIn("recipient")
+	directory := "/organizations"
+	detail, otherDetail := directory+"/"+org.ID, directory+"/"+other.ID
+	legacyDirectory := "/admin/organizations"
+	legacyDetail := legacyDirectory + "/" + org.ID
+	get(ownerClient, legacyDirectory, http.StatusForbidden)
+	get(ownerClient, legacyDetail, http.StatusForbidden)
+	get(ownerClient, "/admin/users", http.StatusForbidden)
+	post(ownerClient, directory, legacyDetail+"/delete", url.Values{"current_password": {testPassword}}, http.StatusForbidden)
+
+	assertRedirect := func(path, destination string) {
+		t.Helper()
+		res, err := adminClient.Get(server.URL + path)
+		checkResponse(t, res, err, http.StatusSeeOther)
+		if location := res.Header.Get("Location"); location != destination {
+			t.Fatalf("GET %s redirected to %s, want %s", path, location, destination)
+		}
+	}
+	assertRedirect(legacyDirectory+"?q=example&offset=0", directory+"?q=example&offset=0")
+	assertRedirect(legacyDetail, detail)
+
+	if body := get(adminClient, directory, http.StatusOK); strings.Contains(body, "Manage all organizations") ||
+		!strings.Contains(body, detail) || !strings.Contains(body, "All organizations on this server") ||
+		!strings.Contains(body, "No membership") || !strings.Contains(body, "<td>member</td>") ||
+		strings.Count(body, "Other Team") != 1 {
+		t.Fatal("the server directory should show every organization once, with membership roles where applicable")
 	}
 	if body := get(adminClient, directory+"?q=example", http.StatusOK); strings.Count(strings.ToLower(body), "example team") != 2 || strings.Contains(body, "Other Team") {
 		t.Fatal("the directory did not find both equivalent names and filter unrelated organizations")
 	}
-	if body := get(adminClient, detail, http.StatusOK); !strings.Contains(body, "2 (1 synced)") || !strings.Contains(body, "/admin/users/member") {
-		t.Fatal("the detail page did not show the organization owner and vault counts")
+	if body := get(adminClient, directory+"?q=example&offset=1", http.StatusOK); strings.Count(strings.ToLower(body), "example team") != 1 {
+		t.Fatal("the filtered directory did not apply the page offset")
 	}
 
-	post(adminClient, "/organizations", "/organizations", url.Values{"name": {" EXAMPLE TEAM "}}, http.StatusConflict)
+	if body := get(ownerClient, directory+"?q=example", http.StatusOK); strings.Count(strings.ToLower(body), "example team") != 1 ||
+		strings.Contains(body, "Synced vaults") || !strings.Contains(body, "<td>owner</td>") {
+		t.Fatal("the membership directory should show matching memberships and their roles")
+	}
+	if body := get(adminClient, detail, http.StatusOK); !strings.Contains(body, "2 (1 synced)") ||
+		!strings.Contains(body, "/admin/users/member") || strings.Contains(body, "<h2>Members</h2>") ||
+		strings.Contains(body, "Invite a member") || strings.Contains(body, "Audit log") {
+		t.Fatal("a server admin without membership should see only server administration")
+	}
+	get(adminClient, detail+"/audit", http.StatusNotFound)
+	post(adminClient, detail, detail+"/invites", url.Values{"username": {"recipient"}}, http.StatusNotFound)
+	if body := get(adminClient, otherDetail, http.StatusOK); !strings.Contains(body, "<h2>Members</h2>") ||
+		!strings.Contains(body, "Server administration") || strings.Contains(body, "Invite a member") {
+		t.Fatal("a server admin who is also a member should have roster and server administration access")
+	}
+	if body := get(ownerClient, detail, http.StatusOK); !strings.Contains(body, "Make admin") ||
+		!strings.Contains(body, "Audit log") || strings.Contains(body, "Server administration") {
+		t.Fatal("an organization owner should have membership management and audit access")
+	}
+	if body := get(recipientClient, otherDetail, http.StatusOK); !strings.Contains(body, "Invite a member") ||
+		!strings.Contains(body, "Audit log") || !strings.Contains(body, "Remove access") ||
+		strings.Contains(body, "Make admin") || strings.Contains(body, "Server administration") {
+		t.Fatal("an organization admin should have access to invite, audit, and remove regular members")
+	}
+	if body := get(recipientClient, detail, http.StatusOK); !strings.Contains(body, "<h2>Members</h2>") ||
+		strings.Contains(body, "Audit log") || strings.Contains(body, "Invite a member") {
+		t.Fatal("an organization member should only see the roster")
+	}
+
+	post(adminClient, directory, directory, url.Values{"name": {" EXAMPLE TEAM "}}, http.StatusConflict)
 	rename := url.Values{"current_password": {testPassword}, "name": {"other TEAM"}}
-	post(adminClient, detail, detail+"/rename", rename, http.StatusConflict)
+	post(adminClient, detail, legacyDetail+"/rename", rename, http.StatusConflict)
 	rename.Set("name", "Renamed Team")
-	post(adminClient, detail, detail+"/rename", rename, http.StatusSeeOther)
-	if body := get(adminClient, detail, http.StatusOK); !strings.Contains(body, "Renamed Team") {
-		t.Fatal("the updated name did not appear")
+	post(adminClient, detail, legacyDetail+"/rename", rename, http.StatusSeeOther)
+	if body := get(adminClient, detail+"?saved=renamed", http.StatusOK); !strings.Contains(body, "Renamed Team") || !strings.Contains(body, "Organization renamed.") {
+		t.Fatal("the updated name and status message did not appear")
 	}
 
 	users, err := db.AdminUsers(ctx, "member", "")
@@ -138,7 +189,7 @@ func TestAdminOrganizationDirectory(t *testing.T) {
 	if err != nil || grantee.PersonalVaults != 0 || grantee.SharedVaults != 1 {
 		t.Fatalf("unexpected grantee vault counts: %+v, %v", grantee, err)
 	}
-	vaults := get(memberClient, "/vaults", http.StatusOK)
+	vaults := get(ownerClient, "/vaults", http.StatusOK)
 	if !strings.Contains(vaults, "31 bytes") || !strings.Contains(vaults, `title="1536 bytes">1.5 KiB`) {
 		t.Fatal("the vault inventory did not show both bundle sizes")
 	}
@@ -147,17 +198,21 @@ func TestAdminOrganizationDirectory(t *testing.T) {
 	}
 
 	confirm := url.Values{"current_password": {"incorrect"}, "confirm_name": {"Renamed Team"}, "members": {"2"}, "vaults": {"2"}}
-	post(adminClient, detail, detail+"/delete", confirm, http.StatusForbidden)
+	post(adminClient, detail, legacyDetail+"/delete", confirm, http.StatusForbidden)
 	confirm.Set("current_password", testPassword)
 	confirm.Set("confirm_name", "renamed team")
-	post(adminClient, detail, detail+"/delete", confirm, http.StatusConflict)
+	post(adminClient, detail, legacyDetail+"/delete", confirm, http.StatusConflict)
 	confirm.Set("confirm_name", "Renamed Team")
 	confirm.Set("vaults", "1")
-	post(adminClient, detail, detail+"/delete", confirm, http.StatusConflict)
+	post(adminClient, detail, legacyDetail+"/delete", confirm, http.StatusConflict)
 	confirm.Set("vaults", "2")
-	post(adminClient, detail, detail+"/delete", confirm, http.StatusSeeOther)
+	post(adminClient, detail, legacyDetail+"/delete", confirm, http.StatusSeeOther)
 	get(adminClient, detail, http.StatusNotFound)
-	get(adminClient, directory+"/"+other.ID, http.StatusOK)
+	get(adminClient, otherDetail, http.StatusOK)
+	if body := get(adminClient, directory+"?saved=deleted", http.StatusOK); !strings.Contains(body, "Organization deleted.") {
+		t.Fatal("the directory did not show the deletion confirmation")
+	}
+
 	if _, err := db.AdminOrganization(ctx, org.ID); !errors.Is(err, store.ErrOrganization) {
 		t.Fatalf("deleted organization lookup returned %v", err)
 	}

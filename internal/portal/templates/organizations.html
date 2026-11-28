@@ -1,59 +1,100 @@
 {{define "organizations"}}
-  {{if .ServerAdmin}}<p><a href="/admin/organizations">Manage all organizations</a></p>{{end}}
-  {{if .Organizations}}
-    <ul class="device-list">
-      {{range .Organizations}}
-        <li><a href="/organizations/{{.ID}}">{{.Name}}</a> <span class="muted">· {{.Role}}</span></li>
-      {{end}}
-    </ul>
+  <p class="muted">{{if .ServerAdmin}}All organizations on this server{{else}}Organizations you belong to{{end}}</p>
+  <div class="management-toolbar">
+    <form class="search-form" action="/organizations">
+      <label for="organization-search">Search by organization name</label>
+      <div class="inline-form">
+        <input type="search" id="organization-search" name="q" value="{{.OrganizationQuery}}" maxlength="64">
+        <button class="button secondary" type="submit">Search</button>
+        {{if .OrganizationQuery}}<a href="/organizations">Clear</a>{{end}}
+      </div>
+    </form>
+  </div>
+  <details class="organization-create" {{if .Error}}open{{end}}>
+    <summary>Create organization</summary>
+    <form class="fields account-form" action="/organizations" method="post">
+      {{template "csrf" .}}
+      <div><label for="organization-name">Organization name</label><input id="organization-name" name="name" maxlength="64" required></div>
+      <button class="button primary" type="submit">Create organization</button>
+    </form>
+  </details>
+  {{if .OrganizationDirectory}}
+    <div class="table-scroll" role="region" aria-label="Organization directory" tabindex="0">
+      <table class="management-table">
+        <thead><tr>
+          <th scope="col">Organization</th>
+          <th scope="col">Your role</th>
+          {{if .ServerAdmin}}
+            <th scope="col">Owner</th>
+            <th scope="col">Members</th>
+            <th scope="col">Synced vaults</th>
+          {{end}}
+        </tr></thead>
+        <tbody>
+          {{range .OrganizationDirectory}}
+            <tr>
+              <th scope="row"><a href="/organizations/{{.ID}}">{{.Name}}</a></th>
+              <td>{{if .Role}}{{.Role}}{{else}}<span class="muted">No membership</span>{{end}}</td>
+              {{if $.ServerAdmin}}
+                <td>{{if .Owner}}<a href="/admin/users/{{.Owner}}">{{.Owner}}</a>{{else}}<span class="muted">—</span>{{end}}</td>
+                <td>{{.Members}}</td>
+                <td>{{.SyncedVaults}}</td>
+              {{end}}
+            </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{if .OrganizationNext}}<p><a href="?q={{.OrganizationQuery}}&amp;offset={{.OrganizationNext}}">Next page</a></p>{{end}}
+  {{else if .OrganizationQuery}}
+    <p class="empty-state">No organizations match this search.</p>
   {{else}}
-    <p class="muted">You have no organizations yet.</p>
+    <p class="empty-state">{{if .ServerAdmin}}No organizations to display.{{else}}You have no organizations yet.{{end}}</p>
   {{end}}
-  <form class="fields account-form" action="/organizations" method="post">
-    {{template "csrf" .}}
-    <div><label for="organization-name">Organization name</label><input id="organization-name" name="name" maxlength="64" required></div>
-    <button class="button primary" type="submit">Create organization</button>
-  </form>
 {{end}}
 
 {{define "organization"}}
-  <p><a href="/organizations">All organizations</a></p>
-  {{if ne .Organization.Role "member"}}<p><a href="/organizations/{{.Organization.ID}}/audit">Audit log</a></p>{{end}}
-  <h2>Members</h2>
-  <ul class="device-list">
-    {{range .OrgMembers}}
-      <li>
-        <strong>{{.Username}}</strong> <span class="muted">· {{.Role}}</span>
-        {{if and (ne .Role "owner") (or (eq $.Organization.Role "owner") (and (eq $.Organization.Role "admin") (eq .Role "member")))}}
-          <form class="actions" action="/organizations/{{$.Organization.ID}}/members" method="post">
-            {{template "csrf" $}}
-            <input type="hidden" name="username" value="{{.Username}}">
-            {{if eq $.Organization.Role "owner"}}
-              {{if eq .Role "admin"}}
-                <button class="button secondary" name="role" value="member" type="submit">Make member</button>
-              {{else}}
-                <button class="button secondary" name="role" value="admin" type="submit">Make admin</button>
+  <p><a href="/organizations">Back to organizations</a></p>
+  {{if .Organization.Role}}
+    <p class="muted">Your role · {{.Organization.Role}}</p>
+    {{if ne .Organization.Role "member"}}<p><a href="/organizations/{{.Organization.ID}}/audit">Audit log</a></p>{{end}}
+    <h2>Members</h2>
+    <ul class="device-list">
+      {{range .OrgMembers}}
+        <li>
+          <strong>{{.Username}}</strong> <span class="muted">· {{.Role}}</span>
+          {{if and (ne .Role "owner") (or (eq $.Organization.Role "owner") (and (eq $.Organization.Role "admin") (eq .Role "member")))}}
+            <form class="actions" action="/organizations/{{$.Organization.ID}}/members" method="post">
+              {{template "csrf" $}}
+              <input type="hidden" name="username" value="{{.Username}}">
+              {{if eq $.Organization.Role "owner"}}
+                {{if eq .Role "admin"}}
+                  <button class="button secondary" name="role" value="member" type="submit">Make member</button>
+                {{else}}
+                  <button class="button secondary" name="role" value="admin" type="submit">Make admin</button>
+                {{end}}
               {{end}}
-            {{end}}
-            <button class="button secondary" name="role" value="remove" type="submit">Remove access</button>
-          </form>
-        {{end}}
-      </li>
-    {{end}}
-  </ul>
-  {{if ne .Organization.Role "member"}}
-    <h2>Invite a member</h2>
-    <p class="muted">Generate a one-time link for the username you want to invite.</p>
-    <form class="fields account-form" action="/organizations/{{.Organization.ID}}/invites" method="post">
-      {{template "csrf" .}}
-      <div><label for="invite-username">Recipient username</label><input id="invite-username" name="username" maxlength="32" required></div>
-      <button class="button primary" type="submit">Generate invitation</button>
-    </form>
-    {{if .InviteURL}}
-      <p class="notice success" role="status">Invitation created. Share it privately. It expires in 24 hours.</p>
-      <p><label for="invitation-link">Invitation link</label><input id="invitation-link" type="url" value="{{.InviteURL}}" readonly></p>
+              <button class="button secondary" name="role" value="remove" type="submit">Remove access</button>
+            </form>
+          {{end}}
+        </li>
+      {{end}}
+    </ul>
+    {{if ne .Organization.Role "member"}}
+      <h2>Invite a member</h2>
+      <p class="muted">Generate a one-time link for the username you want to invite.</p>
+      <form class="fields account-form" action="/organizations/{{.Organization.ID}}/invites" method="post">
+        {{template "csrf" .}}
+        <div><label for="invite-username">Recipient username</label><input id="invite-username" name="username" maxlength="32" required></div>
+        <button class="button primary" type="submit">Generate invitation</button>
+      </form>
+      {{if .InviteURL}}
+        <p class="notice success" role="status">Invitation created. Share it privately. It expires in 24 hours.</p>
+        <p><label for="invitation-link">Invitation link</label><input id="invitation-link" type="url" value="{{.InviteURL}}" readonly></p>
+      {{end}}
     {{end}}
   {{end}}
+  {{if .AdminOrganization}}{{template "organization-server-administration" .}}{{end}}
 {{end}}
 
 {{define "join-organization"}}

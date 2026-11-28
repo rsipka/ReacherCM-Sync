@@ -51,6 +51,34 @@ func (s *Store) Organizations(ctx context.Context, accountID int64) ([]Organizat
 	return pgx.AppendRows([]Organization{}, rows, pgx.RowToStructByPos[Organization])
 }
 
+const OrganizationPageSize = 50
+
+type OrganizationDirectoryEntry struct {
+	Organization
+	Owner        string
+	Members      int
+	SyncedVaults int
+}
+
+func (s *Store) OrganizationDirectory(ctx context.Context, account Account, query string, offset int) ([]OrganizationDirectoryEntry, error) {
+	rows, err := s.pool.Query(ctx, `SELECT o.id::text,o.name,COALESCE(m.role,''),
+		CASE WHEN $2 THEN COALESCE((
+			SELECT a.username FROM organization_members owner
+			JOIN accounts a ON a.id=owner.account_id
+			WHERE owner.organization_id=o.id AND owner.role='owner'
+		),'') ELSE '' END,
+		CASE WHEN $2 THEN (SELECT count(*) FROM organization_members WHERE organization_id=o.id) ELSE 0 END,
+		CASE WHEN $2 THEN (SELECT count(*) FROM organization_vaults WHERE organization_id=o.id AND bundle IS NOT NULL) ELSE 0 END
+		FROM organizations o
+		LEFT JOIN organization_members m ON m.organization_id=o.id AND m.account_id=$1
+		WHERE ($2 OR m.account_id IS NOT NULL) AND ($3='' OR strpos(lower(o.name),lower($3))>0)
+		ORDER BY lower(o.name),o.id LIMIT $4 OFFSET $5`, account.ID, account.ServerAdmin, query, OrganizationPageSize+1, offset)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[OrganizationDirectoryEntry])
+}
+
 func lockOrganization(ctx context.Context, tx pgx.Tx, org string) (string, error) {
 	var name string
 	err := tx.QueryRow(ctx, `SELECT name FROM organizations WHERE id=$1 FOR UPDATE`, org).Scan(&name)
@@ -72,13 +100,13 @@ func organizationRole(ctx context.Context, tx pgx.Tx, org string, accountID int6
 func (s *Store) Organization(ctx context.Context, id string, accountID int64) (Organization, []OrganizationMember, error) {
 	org := Organization{ID: id}
 	members := []OrganizationMember{}
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		var err error
-		org.Name, err = lockOrganization(ctx, tx, id)
-		if err != nil {
-			return err
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `SELECT o.name,m.role FROM organizations o
+			JOIN organization_members m ON m.organization_id=o.id
+			WHERE o.id=$1 AND m.account_id=$2`, id, accountID).Scan(&org.Name, &org.Role)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrOrganization
 		}
-		org.Role, err = organizationRole(ctx, tx, id, accountID)
 		if err != nil {
 			return err
 		}
