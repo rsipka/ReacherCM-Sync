@@ -122,7 +122,15 @@ func TestAdminServerSettings(t *testing.T) {
 	if !strings.Contains(body, "smtp.example.test") || !strings.Contains(body, "A password is configured") || strings.Contains(body, mail.Get("secret")) {
 		t.Fatal("settings did not recover after restart, or a credential was rendered")
 	}
-	registration = form(2)
+	mail.Set("revision", "2")
+	mail.Set("host", "SMTP.EXAMPLE.TEST")
+	mail.Set("from", "updated@example.test")
+	mail.Set("secret", "")
+	post(admin, "/admin/settings/smtp", mail, http.StatusSeeOther)
+	if body := get(admin, "/admin/settings", http.StatusOK); !strings.Contains(body, "updated@example.test") || !strings.Contains(body, "A password is configured") {
+		t.Fatal("blank SMTP password did not preserve the configured password")
+	}
+	registration = form(3)
 	registration.Set("action", "restore")
 	post(admin, "/admin/settings/registration", registration, http.StatusSeeOther)
 	if !strings.Contains(get(guest, "/register", http.StatusOK), "name=\"token\"") {
@@ -161,5 +169,52 @@ func TestSettingsSecretsFollowTheirEndpoint(t *testing.T) {
 	overrides.SMTP = &smtpSettings{Host: "smtp.example.test", Port: 587, Username: "user"}
 	if current := settings.resolve(0, overrides); current.smtp.Password != secret {
 		t.Fatal("environment credential was not inherited at the original endpoint")
+	}
+}
+
+func TestSMTPBlankPassword(t *testing.T) {
+	secret := "existing-secret"
+	const host = "smtp.example.test"
+	const username = "user"
+	sources := []struct {
+		name      string
+		settings  serverSettings
+		overrides settingsOverrides
+	}{
+		{name: "deployment", settings: serverSettings{defaults: SettingsDefaults{
+			SMTP: SMTPConfig{Host: host, Port: 587, Username: username, Password: secret},
+		}}},
+		{name: "portal", overrides: settingsOverrides{
+			SMTP: &smtpSettings{Host: host, Port: 587, Username: username, Password: &secret},
+		}},
+	}
+	for _, tc := range []struct {
+		name, host, port, username, clear, want string
+	}{
+		{name: "unchanged", host: host, port: "587", username: username, want: secret},
+		{name: "same host with different case", host: "SMTP.Example.Test", port: "587", username: username, want: secret},
+		{name: "different host", host: "other.example.test", port: "587", username: username},
+		{name: "different port", host: host, port: "465", username: username},
+		{name: "different username", host: host, port: "587", username: "User"},
+		{name: "clear password", host: host, port: "587", username: username, clear: "on"},
+		{name: "unauthenticated relay", host: host, port: "587"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := &http.Request{PostForm: url.Values{
+				"host": {tc.host}, "port": {tc.port}, "username": {tc.username}, "clear_secret": {tc.clear},
+			}}
+			for i := range sources {
+				source := &sources[i]
+				t.Run(source.name, func(t *testing.T) {
+					overrides, err := readSettingsForm(request, "smtp", source.overrides)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if source.settings.resolve(1, overrides).smtp.Password != tc.want {
+						t.Fatal("resolved SMTP password did not match the expected behavior")
+					}
+				})
+			}
+		})
 	}
 }

@@ -17,14 +17,16 @@ import (
 	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/rsipka/ReacherCM-Sync/internal/buildinfo"
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
 
 //go:embed templates/*.html static/*
 var assets embed.FS
 
-var pages = template.Must(template.New("portal").Funcs(template.FuncMap{"deviceTime": deviceTime}).ParseFS(assets, "templates/*.html"))
+var pages = template.Must(template.New("portal").Funcs(template.FuncMap{"deviceTime": deviceTime, "bundleSize": bundleSize}).ParseFS(assets, "templates/*.html"))
 var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{2,31}$`)
+var serverBuild = buildinfo.Read()
 
 const sessionLifetime = 12 * time.Hour
 const pagePolicy = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
@@ -46,6 +48,7 @@ type Portal struct {
 type signedInAccountContextKey struct{}
 
 type page struct {
+	Build             buildinfo.Info
 	PasskeysEnabled   bool
 	Passkeys          []store.Passkey
 	Settings          *settingsPage
@@ -60,6 +63,8 @@ type page struct {
 	AdminLink         string
 	VaultMembers      []store.VaultMember
 	VaultStatuses     []store.VaultStatus
+	VaultHistory      store.VaultHistory
+	RestoreSnapshot   *store.VaultSnapshot
 	VaultStatus       store.VaultStatus
 	VaultDevices      []store.VaultDeviceStatus
 	Organizations     []store.Organization
@@ -89,6 +94,11 @@ type page struct {
 	DevicePlatform    string
 	Devices           []store.Device
 	PublicURL         string
+
+	AdminOrganizations []store.AdminOrganization
+	AdminOrganization  *store.AdminOrganization
+	OrganizationQuery  string
+	OrganizationNext   int
 
 	Theme              string
 	PreferenceRevision int64
@@ -145,6 +155,14 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("POST /reset-password", p.resetPassword)
 	mux.HandleFunc("GET /devices", p.signedIn(p.devices))
 	mux.HandleFunc("GET /vaults", p.signedIn(p.vaultStatusPage))
+	mux.HandleFunc("GET /vaults/{id}/history", p.signedIn(p.vaultHistoryPage))
+	mux.HandleFunc("GET /vaults/{id}/history/{snapshot}/restore", p.signedIn(p.vaultHistoryPage))
+	mux.HandleFunc("POST /vaults/{id}/history/{snapshot}/restore", p.signedIn(p.requestVaultRestore))
+	mux.HandleFunc("POST /vaults/{id}/history/cancel", p.signedIn(p.cancelVaultRestore))
+	mux.HandleFunc("GET /vaults/organizations/{org}/{id}/history", p.signedIn(p.vaultHistoryPage))
+	mux.HandleFunc("GET /vaults/organizations/{org}/{id}/history/{snapshot}/restore", p.signedIn(p.vaultHistoryPage))
+	mux.HandleFunc("POST /vaults/organizations/{org}/{id}/history/{snapshot}/restore", p.signedIn(p.requestVaultRestore))
+	mux.HandleFunc("POST /vaults/organizations/{org}/{id}/history/cancel", p.signedIn(p.cancelVaultRestore))
 	mux.HandleFunc("GET /vaults/{id}/devices", p.signedIn(p.vaultDevicesPage))
 	mux.HandleFunc("GET /vaults/organizations/{org}/{id}/devices", p.signedIn(p.vaultDevicesPage))
 	mux.HandleFunc("GET /devices/add", p.signedIn(p.addDevice))
@@ -170,6 +188,9 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("POST /admin/settings/backups/schedule", p.serverAdmin(p.saveBackupSchedule))
 	mux.HandleFunc("POST /admin/settings/backups/run", p.serverAdmin(p.runBackupNow))
 	mux.HandleFunc("POST /admin/settings/{section}", p.serverAdmin(p.changeServerSettings))
+	mux.HandleFunc("GET /admin/organizations", p.serverAdmin(p.adminOrganizations))
+	mux.HandleFunc("GET /admin/organizations/{org}", p.serverAdmin(p.adminOrganization))
+	mux.HandleFunc("POST /admin/organizations/{org}/{action}", p.serverAdmin(p.changeAdminOrganization))
 	mux.HandleFunc("GET /admin/users", p.serverAdmin(p.adminUsers))
 	mux.HandleFunc("GET /admin/users/{username}", p.serverAdmin(p.adminUser))
 	mux.HandleFunc("POST /admin/users/{username}/access", p.serverAdmin(p.changeUserAccess))
@@ -203,6 +224,10 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("PUT /api/v1/organizations/{org}/vaults/{id}/members/{username}", p.sharedVaultGrant)
 	mux.HandleFunc("DELETE /api/v1/organizations/{org}/vaults/{id}/members/{username}", p.sharedVaultGrant)
 	mux.HandleFunc("GET /api/v1/vaults", p.vaults)
+	mux.HandleFunc("GET /api/v1/vaults/{id}/restore", p.getPendingVaultRestore)
+	mux.HandleFunc("PUT /api/v1/vaults/{id}/restore", p.putPendingVaultRestore)
+	mux.HandleFunc("GET /api/v1/organizations/{org}/vaults/{id}/restore", p.getPendingVaultRestore)
+	mux.HandleFunc("PUT /api/v1/organizations/{org}/vaults/{id}/restore", p.putPendingVaultRestore)
 	mux.HandleFunc("GET /api/v1/vaults/{id}/bundle", p.getVaultBundle)
 	mux.HandleFunc("PUT /api/v1/vaults/{id}/bundle", p.putVaultBundle)
 	mux.HandleFunc("POST /api/v1/vaults/{id}/applied", p.reportVaultApplied)
@@ -266,6 +291,7 @@ func (p *Portal) cookie(r *http.Request, name string) string {
 func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data page) {
 	account, _ := r.Context().Value(signedInAccountContextKey{}).(store.Account)
 	data.ServerAdmin = account.ServerAdmin
+	data.Build = serverBuild
 	data.Theme = "system"
 	if account.ID != 0 {
 		prefs, err := p.store.Preferences(r.Context(), store.PreferenceOwner{AccountID: account.ID})

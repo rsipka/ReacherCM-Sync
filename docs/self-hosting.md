@@ -47,6 +47,14 @@ To update, change the tag if you pinned a version, then run `docker compose pull
 
 For local development, leave the GHCR lines in `.env` commented out. Run `docker compose up -d --build --wait`, then use the same setup command.
 
+Signed-in pages show the running server version and Git commit in the footer. Published builds include both automatically. To include the current checkout's metadata in a source build, pass it to Compose when you build from that checkout.
+
+```sh
+BUILD_VERSION="$(git describe --tags --exact-match HEAD 2>/dev/null || printf development)" \
+BUILD_COMMIT="$(git rev-parse HEAD)" \
+docker compose up -d --build --wait
+```
+
 ## Change the portal theme
 
 In **Account → Appearance**, choose **System**, **Light**, or **Dark**, then select **Save theme**. The portal uses Reacher CM's built-in light and dark palettes. System follows the appearance of the current device. The choice is shared with Reacher CM devices signed in to this account with **Sync preferences** enabled. The sign-in and setup pages follow the browser's system setting.
@@ -75,9 +83,17 @@ Share the resulting link privately. Invitations expire after 24 hours. Reset lin
 
 ### Manage account access
 
-In **Users**, open a username to see its status, active devices, and recent access changes. **Revoke all sessions and devices** signs the user out and requires fresh approval for every installation. **Suspend account** also blocks sign-in until an administrator selects **Reactivate account**. Reactivating an account allows sign-in again. Previously revoked sessions and devices still require fresh approval.
+In **Users**, open a username to see its email, synced personal and shared vault counts, status, active devices, and recent access changes. **Revoke all sessions and devices** signs the user out and requires fresh approval for every installation. **Suspend account** also blocks sign-in until an administrator selects **Reactivate account**. Reactivating an account allows sign-in again. Previously revoked sessions and devices still require fresh approval.
 
 These actions cancel pending device approvals and password reset links. Vault data and organization memberships are retained. Updated clients lock this account’s Sync-backed vaults when they receive the suspension status. Local data stays on the device and can be reopened after the user signs in and enrolls again. An offline device learns about the suspension when it checks in. Server administrator accounts are protected from these web controls.
+
+### Manage organizations
+
+Server administrators can open **Organizations → Manage all organizations** to search the server-wide directory and see each organization's owner, member count, and shared vault counts. Organization names are checked for uniqueness regardless of case and surrounding whitespace. Existing duplicates keep their names until a server administrator renames them.
+
+To delete an organization, open it in that directory, enter its current name and your current password, and select **Delete organization**. This permanently removes its shared vaults and their server-side history, memberships, and invitations. Member accounts and personal vaults remain. A deletion audit record stays on the server. Previously downloaded copies and server backup archives can still hold the data.
+
+The **Vaults** inventory shows the size of the current encrypted bundle for each synced vault you can access. Session records are encrypted before upload, and current clients supply no session count.
 
 ## Serve over HTTPS
 

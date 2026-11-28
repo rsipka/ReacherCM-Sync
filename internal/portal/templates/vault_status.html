@@ -13,7 +13,7 @@
             {{if .OrganizationID}}<span class="badge">Shared</span>{{else}}<span class="badge">Personal</span>{{end}}
           </div>
           {{if .OrganizationID}}<p><a href="/organizations/{{.OrganizationID}}">{{.OrganizationName}}</a> <span class="muted">· {{.Role}}</span></p>{{end}}
-          <dl class="vault-meta"><div><dt>Last upload</dt><dd>{{template "vault-upload" .}}</dd></div></dl>
+          <dl class="vault-meta"><div><dt>Last upload</dt><dd>{{template "vault-upload" .}}</dd></div><div><dt>Bundle size</dt><dd title="{{.BundleBytes}} bytes">{{bundleSize .BundleBytes}}</dd></div></dl>
           {{if .RotationRequired}}<p class="notice warning">Uploads paused pending key rotation.</p>{{end}}
           <a class="button secondary compact button-link" href="{{template "vault-path" .}}/devices">{{if eq .Role "owner"}}Manage vault{{else}}View device status{{end}}</a>
         </li>
@@ -32,6 +32,7 @@
   </div>
   <dl class="vault-meta">
     <div><dt>Last upload</dt><dd>{{template "vault-upload" .VaultStatus}}</dd></div>
+    <div><dt>Bundle size</dt><dd title="{{.VaultStatus.BundleBytes}} bytes">{{bundleSize .VaultStatus.BundleBytes}}</dd></div>
     <div><dt>Vault ID</dt><dd><code>{{.VaultStatus.ID}}</code></dd></div>
   </dl>
   {{if .VaultStatus.RotationRequired}}
@@ -69,6 +70,7 @@
           </div>
           <button class="button secondary" type="submit">Save label</button>
         </form>
+        <p><a href="{{template "vault-path" .VaultStatus}}/history">Vault history</a></p>
         {{if .VaultStatus.OrganizationID}}
           <h2>Shared access</h2>
           <p class="muted">Use Reacher CM to grant access and rotate encryption keys.</p>

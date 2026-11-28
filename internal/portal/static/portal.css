@@ -113,6 +113,17 @@ summary { cursor: pointer; color: var(--accent); width: fit-content; }
 
 /* Management pages */
 .bar-content, .workspace { max-width: 76rem; }
+.signed-in { display: grid; min-height: 100vh; grid-template-rows: auto 1fr auto; }
+.signed-in .workspace, .portal-footer { width: 100%; }
+.portal-footer {
+  max-width: 76rem;
+  margin-inline: auto;
+  padding: 0 1rem 1rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
 .panel { border-radius: 1rem; box-shadow: var(--shadow-panel); }
 .workspace > .panel { padding: clamp(1rem, 3.25vw, 2.5rem); }
 .workspace h1 { font-size: clamp(1.7rem, 4vw, 2.25rem); }

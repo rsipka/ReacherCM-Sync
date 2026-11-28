@@ -17,15 +17,16 @@ type VaultStatus struct {
 	UploadedAt       *time.Time
 	RotationRequired bool
 	Revision         string
+	BundleBytes      int64
 }
 
 // The inventory projects metadata only. Organization roles do not give
 // visibility into a vault unless the account owns it or has a grant.
 const visibleVaults = `SELECT vault_id::text AS vault_id,display_name,portal_label,'' AS organization_id,
-	'' AS organization_name,'owner',uploaded_at,false,etag FROM personal_vault_bundles WHERE account_id=$1
+	'' AS organization_name,'owner',uploaded_at,false,etag,octet_length(bundle)::bigint AS bundle_bytes FROM personal_vault_bundles WHERE account_id=$1
 	UNION ALL
 	SELECT v.vault_id::text,v.display_name,v.portal_label,o.id::text,o.name,
-		CASE WHEN v.owner_account_id=$1 THEN 'owner' ELSE g.role END,v.uploaded_at,v.rotation_required,v.etag
+		CASE WHEN v.owner_account_id=$1 THEN 'owner' ELSE g.role END,v.uploaded_at,v.rotation_required,v.etag,octet_length(v.bundle)::bigint
 	FROM organization_vaults v
 	JOIN organizations o ON o.id=v.organization_id
 	JOIN organization_members m ON m.organization_id=o.id AND m.account_id=$1

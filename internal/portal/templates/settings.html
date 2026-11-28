@@ -83,7 +83,7 @@
       <div>
         {{if .Settings.CanSaveSecret}}<label for="smtp-secret">SMTP password</label>{{else}}<p>SMTP password</p>{{end}}
         {{if .Settings.CanSaveSecret}}<input type="password" id="smtp-secret" name="secret" autocomplete="new-password" maxlength="2048" aria-describedby="smtp-secret-hint">{{end}}
-        <p id="smtp-secret-hint" class="hint">{{if .Settings.SMTPHasSecret}}A password is configured.{{else}}No password is configured.{{end}} {{if .Settings.CanSaveSecret}}Leave blank to keep the current value for the same endpoint and account.{{else}}Set the password in the deployment or configure SETTINGS_KEY_FILE to save it here.{{end}}</p>
+        <p id="smtp-secret-hint" class="hint">{{if .Settings.SMTPHasSecret}}A password is configured.{{if .Settings.CanSaveSecret}} Leave this field blank to keep it when the host, port, and username stay the same.{{end}}{{else}}No password is configured.{{if .Settings.CanSaveSecret}} Enter a password if the relay requires a username.{{end}}{{end}}{{if not .Settings.CanSaveSecret}} Set the password in the deployment or configure SETTINGS_KEY_FILE to save it here.{{end}}</p>
       </div>
       {{if .Settings.SMTPHasSecret}}<label class="settings-toggle"><input type="checkbox" name="clear_secret"> Clear SMTP password</label>{{end}}
       <div>

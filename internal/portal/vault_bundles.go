@@ -89,6 +89,10 @@ func (p *Portal) getVaultBundle(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	if bundle.WasRestored && r.Header.Get("X-Reacher-Vault-History") != "1" {
+		jsonResponse(w, http.StatusUpgradeRequired, map[string]string{"error": "vault_restore_update_required"})
+		return
+	}
 	w.Header().Set("ETag", bundle.ETag)
 	for _, tag := range strings.Split(strings.Join(r.Header.Values("If-None-Match"), ","), ",") {
 		tag = strings.TrimSpace(tag)
@@ -148,11 +152,10 @@ func (p *Portal) putVaultBundle(w http.ResponseWriter, r *http.Request) {
 		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_vault_bundle"})
 		return
 	}
-	sum := sha256.Sum256(data)
-	etag := `"` + hex.EncodeToString(sum[:]) + `"`
+	etag := bundleETag(data)
 	bundle := store.VaultBundle{ETag: etag, Bytes: data, DisplayName: vaultDisplayName(data, id)}
 	if org == "" {
-		err = p.store.WriteVaultBundle(r.Context(), token, id, expected, bundle)
+		err = p.store.WriteVaultBundle(r.Context(), token, id, expected, bundle, r.Header.Get("X-Reacher-Vault-History") == "1")
 	} else {
 		var epoch int64
 		if value := r.Header.Get("X-Reacher-Vault-Key-Epoch"); value != "" {
@@ -162,13 +165,15 @@ func (p *Portal) putVaultBundle(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		err = p.store.WriteSharedVault(r.Context(), token, org, id, expected, bundle, epoch)
+		err = p.store.WriteSharedVault(r.Context(), token, org, id, expected, bundle, epoch, r.Header.Get("X-Reacher-Vault-History") == "1")
 	}
 	switch {
 	case errors.Is(err, store.ErrDeviceToken):
 		vaultUnauthorized(w)
 	case errors.Is(err, store.ErrVaultAlreadyExists):
 		jsonResponse(w, http.StatusConflict, map[string]string{"error": "personal_vault_exists"})
+	case errors.Is(err, store.ErrVaultRestoreUpgrade):
+		jsonResponse(w, http.StatusUpgradeRequired, map[string]string{"error": "vault_restore_update_required"})
 	case errors.Is(err, store.ErrVaultRevision):
 		jsonResponse(w, http.StatusPreconditionFailed, map[string]string{"error": "vault_revision_changed"})
 	case err != nil:
@@ -177,4 +182,9 @@ func (p *Portal) putVaultBundle(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("ETag", etag)
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+func bundleETag(data []byte) string {
+	sum := sha256.Sum256(data)
+	return `"` + hex.EncodeToString(sum[:]) + `"`
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"html"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -130,6 +131,10 @@ func TestAccountPortal(t *testing.T) {
 	submit("/register", credentials(registration, "another", testPassword, invite), http.StatusBadRequest)
 
 	signIn := get("/sign-in", http.StatusOK)
+	const footer = `<footer class="portal-footer">`
+	if strings.Contains(signIn, footer) {
+		t.Fatal("server build footer is visible before sign-in")
+	}
 	submit("/sign-in", url.Values{"username": {"owner"}, "password": {testPassword}}, http.StatusForbidden)
 	foreign := credentials(signIn, "owner", testPassword, "")
 	request, _ := http.NewRequest(http.MethodPost, server.URL+"/sign-in", strings.NewReader(foreign.Encode()))
@@ -143,6 +148,11 @@ func TestAccountPortal(t *testing.T) {
 	if !strings.Contains(devices, "No installations enrolled") {
 		t.Fatal("the initial device state is missing")
 	}
+	if _, buildFooter, ok := strings.Cut(devices, footer); !ok ||
+		!strings.Contains(html.UnescapeString(buildFooter), "Reacher CM Sync "+serverBuild.Version) ||
+		!strings.Contains(buildFooter, `title="`+serverBuild.Commit+`">`+serverBuild.ShortCommit()+`</code>`) {
+		t.Fatal("the signed-in portal footer is missing the server version or commit")
+	}
 	var me map[string]string
 	if err := json.Unmarshal([]byte(get("/api/v1/me", http.StatusOK)), &me); err != nil || me["username"] != "owner" {
 		t.Fatalf("unexpected account response: %v", me)
@@ -152,8 +162,9 @@ func TestAccountPortal(t *testing.T) {
 		t.Fatal("another account's email was visible")
 	}
 	admin := get("/admin/users", http.StatusOK)
-	if !strings.Contains(admin, "Server admin") || !strings.Contains(admin, "member") || strings.Contains(admin, "example.com") {
-		t.Fatal("admin directory did not show usernames and roles with private emails omitted")
+	if !strings.Contains(admin, "Server admin") || !strings.Contains(admin, "member") ||
+		!strings.Contains(admin, "User&#43;tag@example.com") || !strings.Contains(admin, "Personal vaults") || !strings.Contains(admin, "Shared vaults") {
+		t.Fatal("admin directory did not show account emails, roles, and vault count columns")
 	}
 	adminCSRF := url.Values{"csrf": {csrf(admin)}}
 	submit("/admin/users/invite", url.Values{}, http.StatusForbidden)

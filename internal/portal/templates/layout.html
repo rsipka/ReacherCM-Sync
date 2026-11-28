@@ -12,7 +12,7 @@
   {{if .TokenRequired}}<script src="/static/token.js" defer></script>{{end}}
   {{if .PasskeysEnabled}}<script src="/static/passkeys.js" defer></script>{{end}}
 </head>
-<body>
+<body{{if .Session}} class="signed-in"{{end}}>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="topbar">
     <div class="bar-content">
@@ -20,8 +20,8 @@
       {{if .Session}}
         <nav aria-label="Main">
           <a href="/devices" {{if eq .View "devices"}}aria-current="page"{{end}}>{{template "nav-icon" "devices"}}Devices</a>
-          <a href="/vaults" {{if or (eq .View "vault-status") (eq .View "vault-devices")}}aria-current="page"{{end}}>{{template "nav-icon" "vaults"}}Vaults</a>
-          <a href="/organizations" {{if or (eq .View "organizations") (eq .View "organization") (eq .View "organization-audit")}}aria-current="page"{{end}}>{{template "nav-icon" "organizations"}}Organizations</a>
+          <a href="/vaults" {{if or (eq .View "vault-status") (eq .View "vault-devices") (eq .View "vault-history")}}aria-current="page"{{end}}>{{template "nav-icon" "vaults"}}Vaults</a>
+          <a href="/organizations" {{if or (eq .View "organizations") (eq .View "organization") (eq .View "organization-audit") (eq .View "admin-organizations") (eq .View "admin-organization")}}aria-current="page"{{end}}>{{template "nav-icon" "organizations"}}Organizations</a>
           {{if .ServerAdmin}}
             <a href="/admin/users" {{if or (eq .View "admin-users") (eq .View "admin-user")}}aria-current="page"{{end}}>{{template "nav-icon" "users"}}Users</a>
             <a href="/admin/settings" {{if or (eq .View "admin-settings") (eq .View "admin-backups")}}aria-current="page"{{end}}>{{template "nav-icon" "settings"}}Settings</a>
@@ -51,6 +51,8 @@
         {{template "vault-status" .}}
       {{else if eq .View "vault-devices"}}
         {{template "vault-devices" .}}
+      {{else if eq .View "vault-history"}}
+        {{template "vault-history" .}}
       {{else if eq .View "approve"}}
         {{template "approve" .}}
       {{else if eq .View "add-device"}}
@@ -77,6 +79,10 @@
         {{template "organization-audit" .}}
       {{else if eq .View "join-organization"}}
         {{template "join-organization" .}}
+      {{else if eq .View "admin-organizations"}}
+        {{template "admin-organizations" .}}
+      {{else if eq .View "admin-organization"}}
+        {{template "admin-organization" .}}
       {{else if eq .View "admin-users"}}
         {{template "admin-users" .}}
       {{else if eq .View "admin-user"}}
@@ -90,6 +96,11 @@
       {{end}}
     </section>
   </main>
+  {{if .Session}}
+    <footer class="portal-footer">
+      Reacher CM Sync {{.Build.Version}} · Commit <code title="{{.Build.Commit}}">{{.Build.ShortCommit}}</code>
+    </footer>
+  {{end}}
 </body>
 </html>
 {{end}}

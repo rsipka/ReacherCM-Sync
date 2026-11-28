@@ -206,13 +206,16 @@ func authorizeSharedWrite(ctx context.Context, tx pgx.Tx, token, org, vault stri
 	if role == "viewer" {
 		return Account{}, false, ErrOrganizationRole
 	}
-	var frozen bool
-	if err := tx.QueryRow(ctx, `SELECT rotation_required FROM organization_vaults
-		WHERE organization_id=$1 AND vault_id=$2`, org, vault).Scan(&frozen); err != nil {
+	var frozen, restorePending bool
+	if err := tx.QueryRow(ctx, `SELECT rotation_required, EXISTS(SELECT 1 FROM shared_vault_restores WHERE organization_id=$1 AND vault_id=$2)
+		FROM organization_vaults WHERE organization_id=$1 AND vault_id=$2`, org, vault).Scan(&frozen, &restorePending); err != nil {
 		return Account{}, false, err
 	}
 	if frozen {
 		return Account{}, false, ErrVaultRotationRequired
+	}
+	if restorePending {
+		return Account{}, false, ErrVaultRestorePending
 	}
 	return account, false, nil
 }
@@ -234,8 +237,8 @@ func (s *Store) ReadSharedVault(ctx context.Context, token, org, vault string) (
 		if _, err := sharedVaultRole(ctx, tx, org, vault, account.ID); err != nil {
 			return err
 		}
-		err = tx.QueryRow(ctx, `SELECT etag,bundle FROM organization_vaults
-			WHERE organization_id=$1 AND vault_id=$2 AND bundle IS NOT NULL`, org, vault).Scan(&bundle.ETag, &bundle.Bytes)
+		err = tx.QueryRow(ctx, `SELECT etag,bundle,was_restored FROM organization_vaults
+			WHERE organization_id=$1 AND vault_id=$2 AND bundle IS NOT NULL`, org, vault).Scan(&bundle.ETag, &bundle.Bytes, &bundle.WasRestored)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrVaultBundleMissing
 		}
@@ -244,7 +247,7 @@ func (s *Store) ReadSharedVault(ctx context.Context, token, org, vault string) (
 	return bundle, err
 }
 
-func (s *Store) WriteSharedVault(ctx context.Context, token, org, vault, expected string, bundle VaultBundle, epoch int64) error {
+func (s *Store) WriteSharedVault(ctx context.Context, token, org, vault, expected string, bundle VaultBundle, epoch int64, restoreAware bool) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		account, create, err := authorizeSharedWrite(ctx, tx, token, org, vault, expected == "")
 		if err != nil {
@@ -267,6 +270,27 @@ func (s *Store) WriteSharedVault(ctx context.Context, token, org, vault, expecte
 				return err
 			}
 			return recordOrganizationEvent(ctx, tx, org, account.ID, "Vault created", "", vault, "")
+		}
+		var current string
+		var currentEpoch int64
+		var restored bool
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(etag,''),key_epoch,was_restored FROM organization_vaults
+			WHERE organization_id=$1 AND vault_id=$2`, org, vault).Scan(&current, &currentEpoch, &restored); err != nil {
+			return err
+		}
+		if current != expected || currentEpoch != epoch {
+			return ErrVaultRevision
+		}
+		if restored && !restoreAware {
+			return ErrVaultRestoreUpgrade
+		}
+		if current == bundle.ETag {
+			return nil
+		}
+		if current != "" {
+			if err := saveSharedVaultSnapshot(ctx, tx, org, vault, false); err != nil {
+				return err
+			}
 		}
 		result, err := tx.Exec(ctx, `UPDATE organization_vaults SET etag=$4,bundle=$5,
 			display_name=COALESCE(NULLIF($7,''),display_name),uploaded_at=clock_timestamp()

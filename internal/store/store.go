@@ -76,7 +76,16 @@ var accountAccessMigration string
 //go:embed migrations/017_managed_vault_access.sql
 var managedVaultAccessMigration string
 
-//go:embed migrations/018_vault_device_links.sql
+//go:embed migrations/018_personal_vault_history.sql
+var personalVaultHistoryMigration string
+
+//go:embed migrations/019_shared_vault_history.sql
+var sharedVaultHistoryMigration string
+
+//go:embed migrations/020_portal_organization_admin.sql
+var portalOrganizationAdminMigration string
+
+//go:embed migrations/021_vault_device_links.sql
 var vaultDeviceLinksMigration string
 
 type Account struct {
@@ -114,7 +123,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)`); err != nil {
 			return err
 		}
-		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration, portalManagementMigration, oidcMigration, serverSettingsMigration, backupsMigration, passkeysMigration, accountAccessMigration, managedVaultAccessMigration, vaultDeviceLinksMigration} {
+		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration, portalManagementMigration, oidcMigration, serverSettingsMigration, backupsMigration, passkeysMigration, accountAccessMigration, managedVaultAccessMigration, personalVaultHistoryMigration, sharedVaultHistoryMigration, portalOrganizationAdminMigration, vaultDeviceLinksMigration} {
 			version := index + 1
 			var applied bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied); err != nil {
