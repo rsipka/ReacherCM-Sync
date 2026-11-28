@@ -87,6 +87,12 @@ In **Users**, open a username to see its email, synced personal and shared vault
 
 These actions cancel pending device approvals and password reset links. Vault data and organization memberships are retained. Updated clients lock this account’s Sync-backed vaults when they receive the suspension status. Local data stays on the device and can be reopened after the user signs in and enrolls again. An offline device learns about the suspension when it checks in. Server administrator accounts are protected from these web controls.
 
+By default, a server administrator can manually delete a regular account from its **Users** detail page after 30 consecutive days of suspension. Reactivating and suspending again starts a new 30-day wait. Before deletion, remove the user from every organization through the normal member-removal workflow. Transfer any shared vaults the user owns before removing their membership. A user who owns an organization can stay suspended while that organization is retained.
+
+Set `ALLOW_IMMEDIATE_ACCOUNT_DELETION=true` in the app environment to skip the 30-day wait. The default is `false`. For Docker Compose, add the setting to `.env` and run `docker compose up -d app` to recreate the service. For a standalone binary, set the environment variable and restart the server. An administrator must still suspend the account and manually confirm deletion. Organization membership and administrator-account protections still apply.
+
+Deletion requires the exact username and the administrator's current password. It removes the account, sync preferences, personal vault and snapshots, and linked sign-in methods from the live server. The server keeps an audit record and reserves the former username to prevent another account from taking it over. Copies on devices and in older backups can remain.
+
 ### Manage organizations
 
 Server administrators can open **Organizations → Manage all organizations** to search the server-wide directory and see each organization's owner, member count, and shared vault counts. Organization names are checked for uniqueness regardless of case and surrounding whitespace. Existing duplicates keep their names until a server administrator renames them.
@@ -106,6 +112,19 @@ PUBLIC_URL=https://sync.example.com
 Replace `sync.example.com` in the examples with your hostname. Forward requests at `/` and preserve the original HTTP `Host` header. Apply your chosen configuration, then run `docker compose up -d --no-build --wait` from the Sync directory. Check the route with `curl -fsS https://sync.example.com/healthz`.
 
 For Caddy and Traefik, save the examples beside `compose.yaml` and add the chosen override to the end of `COMPOSE_FILE` in `.env`. The proxy and app share a Docker network. The app's host port is removed and the database remains on the default network.
+
+### Existing reverse proxy on a shared Docker network
+
+Use `compose.proxy.yaml` when your reverse proxy already runs in a separate Docker stack on the same host. Make sure the shared Docker network exists and the proxy container is attached to it. Set these values in the Sync stack's `.env` for a GHCR installation.
+
+```dotenv
+COMPOSE_FILE=compose.yaml:compose.registry.yaml:compose.proxy.yaml
+REACHER_PROXY_NETWORK=proxy
+```
+
+For a source build, use `COMPOSE_FILE=compose.yaml:compose.proxy.yaml` and run `docker compose up -d --build --wait`. Set `REACHER_PROXY_NETWORK` to the existing network's name if it differs from `proxy`, the default.
+
+Point the proxy at `http://app:8080`. The app also stays on the default network to reach PostgreSQL. PostgreSQL and the backup worker use only the default network. The app's loopback port binding remains available on the Docker host.
 
 ### Caddy in Docker
 

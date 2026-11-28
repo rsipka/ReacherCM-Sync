@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -8,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
@@ -184,4 +187,173 @@ func TestAdminAccountAccess(t *testing.T) {
 	if !strings.Contains(detail, "Account reactivated") || !strings.Contains(detail, "Sessions and devices revoked") {
 		t.Fatal("reactivation and revocation were not audited")
 	}
+}
+
+func TestAdminAccountDeletion(t *testing.T) {
+	db, databaseURL := testStore(t)
+	ctx := t.Context()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	setup, err := db.IssueGrant(ctx, "setup", "", time.Minute)
+	must(err)
+	hash := hashPassword(testPassword)
+	must(db.CreateAccount(ctx, "owner", "", hash, "setup", setup))
+	must(db.CreateAccount(ctx, "member", "member@example.com", hash, "open", ""))
+	owner, _, err := db.Credentials(ctx, "owner")
+	must(err)
+	member, _, err := db.Credentials(ctx, "member")
+	must(err)
+	org, err := db.CreateOrganization(ctx, owner.ID, "Shared Team")
+	must(err)
+	invite, err := db.IssueOrganizationInvite(ctx, org.ID, owner.ID, "member")
+	must(err)
+	_, err = db.RedeemOrganizationInvite(ctx, invite, "member", "", "", member.ID)
+	must(err)
+	session := testBrowserSession(t, db, member)
+	must(db.LinkOIDCIdentity(ctx, member.ID, session, "https://identity.example.com", "test-subject"))
+	must(db.AddPasskey(ctx, member.ID, session, "localhost", "Test key", []byte("test-passkey-id"), []byte("{}")))
+
+	conn, err := pgx.Connect(ctx, databaseURL)
+	must(err)
+	t.Cleanup(func() { _ = conn.Close(context.Background()) })
+	_, err = conn.Exec(ctx, `WITH vault AS (
+		INSERT INTO personal_vault_bundles(account_id,vault_id,etag,bundle)
+		VALUES ($1,gen_random_uuid(),'current',decode('01','hex')) RETURNING account_id,vault_id
+	)
+	INSERT INTO personal_vault_snapshots(account_id,vault_id,etag,bundle,before_restore)
+	SELECT account_id,vault_id,'older',decode('02','hex'),false FROM vault`, member.ID)
+	must(err)
+	_, err = conn.Exec(ctx, `INSERT INTO account_preferences(account_id) VALUES ($1)`, member.ID)
+	must(err)
+
+	origin, _ := url.Parse("http://localhost:8080")
+	server := httptest.NewServer(New(db, origin, "open", 1024))
+	t.Cleanup(server.Close)
+	admin, regular := deviceTestClient(t), deviceTestClient(t)
+	get := func(client *http.Client, path string, status int) string {
+		t.Helper()
+		response, err := client.Get(server.URL + path)
+		return checkResponse(t, response, err, status)
+	}
+	post := func(client *http.Client, formPath, path string, fields url.Values, status int) {
+		t.Helper()
+		match := csrfField.FindStringSubmatch(get(client, formPath, http.StatusOK))
+		if len(match) != 2 {
+			t.Fatal("form missing CSRF token")
+		}
+		fields.Set("csrf", match[1])
+		response, err := client.PostForm(server.URL+path, fields)
+		checkResponse(t, response, err, status)
+	}
+	post(admin, "/sign-in", "/sign-in", url.Values{"username": {"owner"}, "password": {testPassword}}, http.StatusSeeOther)
+	post(regular, "/sign-in", "/sign-in", url.Values{"username": {"member"}, "password": {testPassword}}, http.StatusSeeOther)
+
+	const detail = "/admin/users/member"
+	const deletion = detail + "/delete"
+	confirm := url.Values{"confirm_username": {"member"}, "current_password": {testPassword}}
+	post(regular, "/account", deletion, confirm, http.StatusForbidden)
+	response, err := admin.PostForm(server.URL+deletion, url.Values{"confirm_username": {"member"}, "current_password": {testPassword}})
+	checkResponse(t, response, err, http.StatusForbidden)
+	confirm.Set("confirm_username", "owner")
+	post(admin, "/admin/users/owner", "/admin/users/owner/delete", confirm, http.StatusForbidden)
+	confirm.Set("confirm_username", "member")
+	post(admin, detail, deletion, confirm, http.StatusConflict)
+
+	access := url.Values{"action": {"suspend"}, "confirmed": {"yes"}}
+	setSuspensionAge := func(age time.Duration) {
+		t.Helper()
+		_, err := conn.Exec(ctx, `UPDATE accounts SET suspended_at=clock_timestamp()-make_interval(secs=>$2) WHERE id=$1`, member.ID, age.Seconds())
+		must(err)
+	}
+	post(admin, detail, detail+"/access", access, http.StatusSeeOther)
+	setSuspensionAge(30*time.Hour*24 - time.Hour)
+	if body := get(admin, detail, http.StatusOK); !strings.Contains(body, "Deletion becomes available") || strings.Contains(body, "Delete account permanently") {
+		t.Fatal("the page did not show the cooldown")
+	}
+	post(admin, detail, deletion, confirm, http.StatusConflict)
+	setSuspensionAge(30*time.Hour*24 + time.Hour)
+	if body := get(admin, detail, http.StatusOK); !strings.Contains(body, "Remove this user from") || strings.Contains(body, "Delete account permanently") {
+		t.Fatal("the page did not show the membership restriction")
+	}
+	post(admin, detail, deletion, confirm, http.StatusConflict)
+	must(db.ChangeOrganizationMember(ctx, org.ID, owner.ID, "member", ""))
+	access.Set("action", "reactivate")
+	post(admin, detail, detail+"/access", access, http.StatusSeeOther)
+	access.Set("action", "suspend")
+	post(admin, detail, detail+"/access", access, http.StatusSeeOther)
+	post(admin, detail, deletion, confirm, http.StatusConflict)
+
+	setSuspensionAge(30*time.Hour*24 + time.Hour)
+	if body := get(admin, detail, http.StatusOK); !strings.Contains(body, "Delete account permanently") {
+		t.Fatal("eligible account is missing the delete form")
+	}
+	confirm.Set("current_password", "incorrect")
+	post(admin, detail, deletion, confirm, http.StatusForbidden)
+	confirm.Set("current_password", testPassword)
+	confirm.Set("confirm_username", "MEMBER")
+	post(admin, detail, deletion, confirm, http.StatusBadRequest)
+	confirm.Set("confirm_username", "member")
+	post(admin, detail, deletion, confirm, http.StatusSeeOther)
+	get(admin, detail, http.StatusNotFound)
+	if body := get(admin, "/admin/users?access=deleted", http.StatusOK); !strings.Contains(body, "Account deleted.") {
+		t.Fatal("deletion confirmation is missing")
+	}
+
+	var deleted bool
+	err = conn.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM account_deletions WHERE username='member' AND actor='owner'
+		AND deleted_at-suspended_at >= interval '720 hours'
+	) AND NOT EXISTS (
+		SELECT account_id FROM account_preferences WHERE account_id=$1
+		UNION ALL SELECT account_id FROM personal_vault_bundles WHERE account_id=$1
+		UNION ALL SELECT account_id FROM personal_vault_snapshots WHERE account_id=$1
+		UNION ALL SELECT account_id FROM oidc_identities WHERE account_id=$1
+		UNION ALL SELECT account_id FROM passkeys WHERE account_id=$1
+	)`, member.ID).Scan(&deleted)
+	must(err)
+	if !deleted {
+		t.Fatal("deletion did not keep its audit record and purge the member's data")
+	}
+	if _, err := db.AdminOrganization(ctx, org.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateAccount(ctx, "member", "", hash, "open", ""); !errors.Is(err, store.ErrUsername) {
+		t.Fatalf("registering a reserved username returned %v", err)
+	}
+	invite, err = db.IssueOrganizationInvite(ctx, org.ID, owner.ID, "member")
+	must(err)
+	if _, err := db.RedeemOrganizationInvite(ctx, invite, "member", "", hash, 0); !errors.Is(err, store.ErrUsername) {
+		t.Fatalf("registration with an organization invite and reserved username returned %v", err)
+	}
+
+	must(db.CreateAccount(ctx, "immediate", "", hash, "open", ""))
+	immediate, _, err := db.Credentials(ctx, "immediate")
+	must(err)
+	invite, err = db.IssueOrganizationInvite(ctx, org.ID, owner.ID, "immediate")
+	must(err)
+	_, err = db.RedeemOrganizationInvite(ctx, invite, "immediate", "", "", immediate.ID)
+	must(err)
+	handler, err := NewWithSettings(ctx, db, origin, 1024, SettingsDefaults{
+		Registration: "open", AllowImmediateAccountDeletion: true,
+	}, nil)
+	must(err)
+	server = httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	admin = deviceTestClient(t)
+	post(admin, "/sign-in", "/sign-in", url.Values{"username": {"owner"}, "password": {testPassword}}, http.StatusSeeOther)
+	const immediateDetail = "/admin/users/immediate"
+	confirm.Set("confirm_username", "immediate")
+	post(admin, immediateDetail, immediateDetail+"/delete", confirm, http.StatusConflict)
+	post(admin, immediateDetail, immediateDetail+"/access", access, http.StatusSeeOther)
+	post(admin, immediateDetail, immediateDetail+"/delete", confirm, http.StatusConflict)
+	must(db.ChangeOrganizationMember(ctx, org.ID, owner.ID, "immediate", ""))
+	if body := get(admin, immediateDetail, http.StatusOK); !strings.Contains(body, "Delete account permanently") {
+		t.Fatal("the immediate deletion setting did not make the form available after suspension")
+	}
+	post(admin, immediateDetail, immediateDetail+"/delete", confirm, http.StatusSeeOther)
+	get(admin, immediateDetail, http.StatusNotFound)
 }
