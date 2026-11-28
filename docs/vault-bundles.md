@@ -36,3 +36,26 @@ with your other device and protect it like a vault backup key. On the second des
 to the same server account, paste the link into the device-link section, and confirm. The
 client checks it can decrypt the bundle before changing the local identity. It keeps a copy
 of the previous identity file in the local app data folder.
+
+## Restore a personal vault snapshot
+
+The portal keeps the last ten replaced encrypted revisions and the last three
+**Before restore** snapshots for each personal vault. History starts with the
+first change accepted after installing this release.
+
+Open **Vaults → Manage vault → Vault history**, select a snapshot, and review
+its revision before choosing **Request restore**. This pauses uploads so
+the active revision stays available. You can cancel the pending request on
+the same page.
+
+On an unlocked installation, open **Settings → Sync & Backup → Sync** and
+choose **Review portal restore**. Confirm the matching snapshot revision.
+Reacher CM decrypts the snapshot locally and publishes the selected records as
+a fresh encrypted revision. The server saves the active bundle as **Before
+restore** in the same transaction as the switch. Restore that snapshot through
+the same workflow to undo the change.
+
+Update your syncing devices before restoring. Older clients pause sync for
+a restored vault until upgraded. Updated clients keep conflicting unsynced edits
+as copies and sync pending additions and deletions. The server never opens
+the encrypted records. This history applies to personal vaults.

@@ -69,6 +69,7 @@
           </div>
           <button class="button secondary" type="submit">Save label</button>
         </form>
+        {{if not .VaultStatus.OrganizationID}}<p><a href="/vaults/{{.VaultStatus.ID}}/history">Vault history</a></p>{{end}}
         {{if .VaultStatus.OrganizationID}}
           <h2>Shared access</h2>
           <p class="muted">Use Reacher CM to grant access and rotate encryption keys.</p>

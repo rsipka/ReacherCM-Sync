@@ -20,7 +20,7 @@
       {{if .Session}}
         <nav aria-label="Main">
           <a href="/devices" {{if eq .View "devices"}}aria-current="page"{{end}}>{{template "nav-icon" "devices"}}Devices</a>
-          <a href="/vaults" {{if or (eq .View "vault-status") (eq .View "vault-devices")}}aria-current="page"{{end}}>{{template "nav-icon" "vaults"}}Vaults</a>
+          <a href="/vaults" {{if or (eq .View "vault-status") (eq .View "vault-devices") (eq .View "vault-history")}}aria-current="page"{{end}}>{{template "nav-icon" "vaults"}}Vaults</a>
           <a href="/organizations" {{if or (eq .View "organizations") (eq .View "organization") (eq .View "organization-audit")}}aria-current="page"{{end}}>{{template "nav-icon" "organizations"}}Organizations</a>
           {{if .ServerAdmin}}
             <a href="/admin/users" {{if or (eq .View "admin-users") (eq .View "admin-user")}}aria-current="page"{{end}}>{{template "nav-icon" "users"}}Users</a>
@@ -51,6 +51,8 @@
         {{template "vault-status" .}}
       {{else if eq .View "vault-devices"}}
         {{template "vault-devices" .}}
+      {{else if eq .View "vault-history"}}
+        {{template "vault-history" .}}
       {{else if eq .View "approve"}}
         {{template "approve" .}}
       {{else if eq .View "add-device"}}
