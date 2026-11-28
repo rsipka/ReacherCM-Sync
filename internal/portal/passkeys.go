@@ -289,7 +289,7 @@ func rejectPasskeySignIn(w http.ResponseWriter) {
 func (p *Portal) removePasskey(w http.ResponseWriter, r *http.Request, account store.Account) {
 	hash, ok := p.confirmCurrentPassword(w, r, account, func() {
 		p.render(w, r, http.StatusForbidden, page{
-			Title: "Account", View: "account", Session: account.Username, Email: account.Email,
+			Title: "Account", View: "account", Session: account.Username,
 			Error: "Enter your current password to remove a passkey.",
 		})
 	})

@@ -157,6 +157,9 @@ func TestAdminServerSettings(t *testing.T) {
 	mail.Set("username", "relay-owner")
 	mail.Set("secret", "smtp-secret-test-value")
 	post(admin, "/admin/settings/smtp", mail, http.StatusSeeOther, "/admin/settings/smtp?saved=smtp")
+	if body := post(admin, "/admin/settings/test", form(2), http.StatusBadRequest); !strings.Contains(body, "Verify your email address in Account to receive a test email.") {
+		t.Fatal("SMTP test did not require a verified recipient")
+	}
 	revision, saved, err := db.ServerSettings(t.Context())
 	if err != nil || revision != 2 || len(saved) == 0 || saved[0] != 1 || bytes.Contains(saved, []byte(mail.Get("secret"))) {
 		t.Fatal("SMTP settings were not saved in an encrypted record")

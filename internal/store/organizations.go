@@ -174,7 +174,7 @@ func (s *Store) RedeemOrganizationInvite(ctx context.Context, token, username, e
 		}
 		account := signedInID
 		if account == 0 {
-			err = tx.QueryRow(ctx, `INSERT INTO accounts(username,email,password_hash) VALUES ($1,NULLIF($2,''),$3) RETURNING id`, username, email, passwordHash).Scan(&account)
+			err = tx.QueryRow(ctx, `INSERT INTO accounts(username,pending_email,password_hash) VALUES ($1,NULLIF($2,''),$3) RETURNING id`, username, email, passwordHash).Scan(&account)
 			var pgErr *pgconn.PgError
 			if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 				return ErrUsername

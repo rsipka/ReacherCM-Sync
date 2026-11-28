@@ -238,7 +238,7 @@ func (p *Portal) oidcFailure(w http.ResponseWriter, r *http.Request, flow store.
 			return
 		}
 		p.render(w, r.WithContext(context.WithValue(r.Context(), signedInAccountContextKey{}, account)), http.StatusBadRequest, page{
-			Title: "Account", View: "account", Session: account.Username, Email: account.Email, Error: message,
+			Title: "Account", View: "account", Session: account.Username, Error: message,
 		})
 		return
 	}
@@ -260,7 +260,7 @@ func (p *Portal) verifyOIDCPassword(w http.ResponseWriter, r *http.Request, acco
 	password := r.PostForm.Get("oidc_password")
 	if password == "" || len(password) > 1024 || !verifyPassword(password, hash) {
 		p.render(w, r, http.StatusForbidden, page{
-			Title: "Account", View: "account", Session: account.Username, Email: account.Email,
+			Title: "Account", View: "account", Session: account.Username,
 			Error: "Enter your current password to change the provider link.",
 		})
 		return "", false

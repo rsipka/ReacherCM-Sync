@@ -117,6 +117,7 @@
 
 {{define "email"}}
   <label for="email">Email address (optional)</label>
+  <p class="hint">Verify this address in Account after signing in.</p>
   <input id="email" name="email" type="email" value="{{.Email}}" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254"{{if .Error}} aria-describedby="form-error"{{end}}>
 {{end}}
 
@@ -193,12 +194,40 @@
     <button class="button primary" type="submit">Save theme</button>
   </form>
   <h2>Email address</h2>
-  <p class="muted">To remove your email, clear the field and save.</p>
-  <form class="fields account-form" action="/account/email" method="post">
-    {{template "csrf" .}}
-    <div>{{template "email" .}}</div>
-    <button class="button primary" type="submit">Save email address</button>
-  </form>
+  {{if .VerifiedEmail}}<p>Verified address: <strong>{{.VerifiedEmail}}</strong></p>{{end}}
+  {{if .EmailMFAEnabled}}
+    <p class="muted">Disable email two-factor authentication before changing your email address.</p>
+  {{else}}
+    {{if .PendingEmail}}<p>Awaiting verification: <strong>{{.PendingEmail}}</strong></p>{{end}}
+    {{if .EmailCodeActive}}
+      <form class="fields account-form" action="/account/email/verify" method="post">
+        {{template "csrf" .}}
+        <div>
+          <label for="email-code">Verification code</label>
+          <input id="email-code" name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="43" required>
+        </div>
+        <button class="button primary" type="submit">Verify email address</button>
+      </form>
+    {{end}}
+    {{if .EmailCanSend}}
+      <form class="fields account-form" action="/account/email" method="post">
+        {{template "csrf" .}}
+        <div>
+          <label for="email">Email address to verify</label>
+          <input id="email" name="email" type="email" value="{{.Email}}" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required>
+        </div>
+        <button class="button {{if .EmailCodeActive}}secondary{{else}}primary{{end}}" type="submit">Send verification code</button>
+      </form>
+    {{else}}
+      <p class="muted">Email verification is unavailable until an administrator configures SMTP.</p>
+    {{end}}
+    {{if or .VerifiedEmail .PendingEmail}}
+      <form class="fields account-form" action="/account/email" method="post">
+        {{template "csrf" .}}
+        <button class="button secondary" name="remove" value="1" type="submit">{{if .VerifiedEmail}}Remove email address{{else}}Clear pending email{{end}}</button>
+      </form>
+    {{end}}
+  {{end}}
   {{if .OIDCName}}
     <h2>Sign-in provider</h2>
     {{if .OIDCLinked}}<p class="muted">Linked to {{.OIDCName}}.</p>{{else}}<p class="muted">Link {{.OIDCName}} to sign in to this account with that provider.</p>{{end}}

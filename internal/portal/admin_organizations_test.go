@@ -182,7 +182,7 @@ func TestOrganizationDirectory(t *testing.T) {
 	}
 
 	users, err := db.AdminUsers(ctx, "member", "")
-	if err != nil || len(users) != 1 || users[0].Email != "member@example.com" || users[0].PersonalVaults != 1 || users[0].SharedVaults != 1 {
+	if err != nil || len(users) != 1 || users[0].Email != "" || users[0].PersonalVaults != 1 || users[0].SharedVaults != 1 {
 		t.Fatalf("unexpected admin user counts: %+v, %v", users, err)
 	}
 	grantee, err := db.AdminAccount(ctx, "recipient")

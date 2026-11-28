@@ -164,8 +164,8 @@ func TestAccountPortal(t *testing.T) {
 	}
 	admin := get("/admin/users", http.StatusOK)
 	if !strings.Contains(admin, "Server admin") || !strings.Contains(admin, "member") ||
-		!strings.Contains(admin, "User&#43;tag@example.com") || !strings.Contains(admin, "Personal vaults") || !strings.Contains(admin, "Shared vaults") {
-		t.Fatal("admin directory did not show account emails, roles, and vault count columns")
+		strings.Contains(admin, "User&#43;tag@example.com") || !strings.Contains(admin, "Personal vaults") || !strings.Contains(admin, "Shared vaults") {
+		t.Fatal("admin directory exposed a pending email or omitted account roles or vault count columns")
 	}
 	adminCSRF := url.Values{"csrf": {csrf(admin)}}
 	submit("/admin/users/invite", url.Values{}, http.StatusForbidden)
@@ -193,8 +193,8 @@ func TestAccountPortal(t *testing.T) {
 	submit("/sign-in", credentials(get("/sign-in", http.StatusOK), "member", testPassword, ""), http.StatusSeeOther)
 	get("/admin/users", http.StatusForbidden)
 	memberAccount := get("/account", http.StatusOK)
-	if !strings.Contains(memberAccount, `name="email" type="email" value="User&#43;tag@example.com"`) {
-		t.Fatal("registration email was not saved")
+	if !strings.Contains(memberAccount, "Awaiting verification: <strong>User&#43;tag@example.com</strong>") {
+		t.Fatal("registration email is missing from the account's verification form")
 	}
 	if !strings.Contains(memberAccount, `href="/static/portal-dark.css" media="(prefers-color-scheme: dark)"`) {
 		t.Fatal("an account without a preference should follow the system theme")
@@ -250,16 +250,33 @@ func TestAccountPortal(t *testing.T) {
 		t.Fatal("invalid update modified the email")
 	}
 	emailForm.Set("email", " changed@example.com ")
-	submit("/account/email", emailForm, http.StatusSeeOther)
-	if !strings.Contains(get("/account", http.StatusOK), `name="email" type="email" value="changed@example.com"`) {
-		t.Fatal("email was not updated")
+	submit("/account/email", emailForm, http.StatusServiceUnavailable)
+	if strings.Contains(get("/account", http.StatusOK), "changed@example.com") {
+		t.Fatal("an address was changed while verification was unavailable")
 	}
+	code := store.NewToken()
+	if err := db.BeginAccountEmailVerification(ctx, member.ID, "changed@example.com", code); err != nil {
+		t.Fatal(err)
+	}
+	if body := get("/account", http.StatusOK); !strings.Contains(body, "Awaiting verification: <strong>changed@example.com</strong>") ||
+		strings.Contains(body, "Verified address:") {
+		t.Fatal("the pending address was shown as verified")
+	}
+	submit("/account/email/verify", url.Values{"code": {code}}, http.StatusForbidden)
+	verifyForm := url.Values{"csrf": {csrf(memberAccount)}, "code": {store.NewToken()}}
+	submit("/account/email/verify", verifyForm, http.StatusBadRequest)
+	verifyForm.Set("code", code)
+	submit("/account/email/verify", verifyForm, http.StatusSeeOther)
+	if !strings.Contains(get("/account", http.StatusOK), "Verified address: <strong>changed@example.com</strong>") {
+		t.Fatal("email was not verified")
+	}
+	submit("/account/email/verify", verifyForm, http.StatusBadRequest)
 	if strings.Contains(get("/api/v1/me", http.StatusOK), "email") {
 		t.Fatal("profile email appeared in the sync identity API")
 	}
-	emailForm.Set("email", "")
+	emailForm.Set("remove", "1")
 	submit("/account/email", emailForm, http.StatusSeeOther)
-	if !strings.Contains(get("/account", http.StatusOK), `name="email" type="email" value=""`) {
+	if strings.Contains(get("/account", http.StatusOK), "changed@example.com") {
 		t.Fatal("email was not removed")
 	}
 	submit("/sign-in", credentials(get("/sign-in", http.StatusOK), "owner", testPassword, ""), http.StatusSeeOther)

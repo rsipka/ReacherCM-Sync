@@ -286,7 +286,7 @@ Server administrators must enroll an authenticator app at their next portal sign
 
 Administrators can choose **Remove or replace authenticator** in **Account → Manage two-factor authentication** and confirm with their current password. This signs them out of all browser sessions and invalidates their recovery codes. The next sign-in requires authenticator setup before they can use the portal.
 
-Other users can enable two-factor authentication in **Account → Manage two-factor authentication**. They can choose an authenticator app or email codes when SMTP is enabled and their account has an email address. Email enrollment verifies the address by sending a code. Users with email codes enabled must disable two-factor authentication before changing their email address.
+Other users can enable two-factor authentication in **Account → Manage two-factor authentication**. They can choose an authenticator app or email codes when SMTP is enabled and their account has a verified email address. Users with email codes enabled must disable two-factor authentication before changing their email address.
 
 Two-factor authentication applies after password, linked OIDC, or passkey sign-in. It also applies before approving a new Reacher CM device in the browser. Existing enrolled devices continue to sync with their device tokens.
 
@@ -316,7 +316,7 @@ Users first sign in with their local username and password and link the provider
 
 ### Email (SMTP)
 
-Set the relay host and port, connection security, sender address, and optional username and password. The server supports STARTTLS and implicit TLS with certificate verification. Save the settings, then send a test email to the address on your **Account** page. Invitations and password resets use the existing one-time links.
+Set the relay host and port, connection security, sender address, and optional username and password. The server supports STARTTLS and implicit TLS with certificate verification. Save the settings, then verify your address in **Account** by entering the code sent to your inbox. The server uses only verified account addresses, including for test emails and email two-factor authentication. A verified address stays active until its replacement is verified or you remove it. Addresses entered before this requirement need verification unless they were already verified through active email two-factor authentication. Invitations and password resets use the existing one-time links.
 
 Deployment defaults are available through `SMTP_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS` (`starttls` or `implicit`), `SMTP_FROM`, `SMTP_USERNAME`, and `SMTP_PASSWORD`.
 

@@ -233,6 +233,17 @@ func TestPortalMFA(t *testing.T) {
 	}
 	// Simulate receipt of a code in a TLS SMTP mailbox. The browser still has
 	// to verify the challenge, and the challenge is bound to its own session.
+	memberAccount, _, err := db.Credentials(ctx, "member")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addressCode := store.NewToken()
+	if err := db.BeginAccountEmailVerification(ctx, memberAccount.ID, "member@example.test", addressCode); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.VerifyAccountEmail(ctx, memberAccount.ID, addressCode); err != nil {
+		t.Fatal(err)
+	}
 	const emailCode = "002746"
 	simulateEmail := func(client *http.Client, code string) {
 		t.Helper()

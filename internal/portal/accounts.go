@@ -3,7 +3,6 @@ package portal
 import (
 	"errors"
 	"net/http"
-	"net/mail"
 	"strings"
 	"time"
 
@@ -243,10 +242,18 @@ func (p *Portal) resetPassword(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *Portal) account(w http.ResponseWriter, r *http.Request, account store.Account) {
-	data := page{Title: "Account", View: "account", Session: account.Username, Email: account.Email}
+	data := page{Title: "Account", View: "account", Session: account.Username}
 	switch r.URL.Query().Get("saved") {
 	case "email":
-		data.Message = "Email address updated."
+		if account.Email != "" {
+			data.Message = "Email address verified."
+		}
+	case "email-sent":
+		if account.EmailCodeActive {
+			data.Message = "Verification code sent. Enter it below to verify your email address."
+		}
+	case "email-removed":
+		data.Message = "Email address removed."
 	case "theme":
 		data.Message = "Portal theme saved."
 	case "oidc":
@@ -264,45 +271,14 @@ func (p *Portal) account(w http.ResponseWriter, r *http.Request, account store.A
 const invalidEmailMessage = "Enter a valid email address or leave it blank."
 
 func validOptionalEmail(value string) bool {
-	if value == "" {
-		return true
-	}
-	if len(value) > 254 || strings.ContainsAny(value, "\r\n") {
-		return false
-	}
-	address, err := mail.ParseAddress(value)
-	return err == nil && address.Name == "" && address.Address == value
-}
-
-func (p *Portal) changeEmail(w http.ResponseWriter, r *http.Request, account store.Account) {
-	if !p.parseForm(w, r) {
-		return
-	}
-	email := strings.TrimSpace(r.PostForm.Get("email"))
-	if !validOptionalEmail(email) {
-		p.render(w, r, http.StatusBadRequest, page{
-			Title: "Account", View: "account", Session: account.Username, Email: email,
-			Error: invalidEmailMessage,
-		})
-		return
-	}
-	if err := p.store.UpdateAccountEmail(r.Context(), account.ID, email); err != nil {
-		if errors.Is(err, store.ErrMFAEmail) {
-			p.render(w, r, http.StatusConflict, page{Title: "Account", View: "account", Session: account.Username,
-				Email: account.Email, Error: "Disable email two-factor authentication before changing your email address."})
-			return
-		}
-		fail(w, err)
-		return
-	}
-	redirect(w, r, "/account?saved=email")
+	return value == "" || smtpMailbox(value)
 }
 
 func (p *Portal) changePassword(w http.ResponseWriter, r *http.Request, account store.Account) {
 	if !p.parseForm(w, r) {
 		return
 	}
-	data := page{Title: "Account", View: "account", Session: account.Username, Email: account.Email}
+	data := page{Title: "Account", View: "account", Session: account.Username}
 	current := r.PostForm.Get("current_password")
 	password := r.PostForm.Get("password")
 	data.Error = passwordError(password)

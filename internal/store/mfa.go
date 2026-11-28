@@ -250,17 +250,3 @@ func clearBrowserMFA(ctx context.Context, tx pgx.Tx, accountID int64) error {
 	}
 	return nil
 }
-
-func (s *Store) UpdateAccountEmail(ctx context.Context, accountID int64, email string) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockAccounts(ctx, tx); err != nil {
-			return err
-		}
-		result, err := tx.Exec(ctx, `UPDATE accounts SET email=NULLIF($2,'') WHERE id=$1
-			AND (mfa_method<>'email' OR email=$2)`, accountID, email)
-		if err == nil && result.RowsAffected() == 0 {
-			return ErrMFAEmail
-		}
-		return err
-	})
-}

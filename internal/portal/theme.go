@@ -16,7 +16,7 @@ func (p *Portal) changeTheme(w http.ResponseWriter, r *http.Request, account sto
 	case "system", "dark", "light":
 	default:
 		p.render(w, r, http.StatusBadRequest, page{
-			Title: "Account", View: "account", Session: account.Username, Email: account.Email,
+			Title: "Account", View: "account", Session: account.Username,
 			Error: "Choose System, Dark, or Light.",
 		})
 		return
