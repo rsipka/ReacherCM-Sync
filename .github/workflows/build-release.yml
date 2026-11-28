@@ -143,11 +143,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         working-directory: ${{ runner.temp }}/release
         run: |
-          release_args=()
-          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
-            release_args+=(--prerelease)
+          assets=(reachersync-linux-amd64.tar.gz SHA256SUMS)
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            release_args=()
+            if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+              release_args+=(--prerelease)
+            fi
+            notes=$(printf 'Container images (Linux x86-64)\n\n- %s\n- %s\n' "\`$APP_IMAGE\`" "\`$BACKUP_IMAGE\`")
+            if gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --notes "$notes" \
+              "${release_args[@]}"; then
+              exit 0
+            fi
+
+            # A release published in GitHub can appear after the first lookup.
+            gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null
           fi
-          notes=$(printf 'Container images (Linux x86-64)\n\n- %s\n- %s\n' "\`$APP_IMAGE\`" "\`$BACKUP_IMAGE\`")
-          gh release create "$GITHUB_REF_NAME" reachersync-linux-amd64.tar.gz SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --notes "$notes" \
-            "${release_args[@]}"
+
+          gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
