@@ -49,6 +49,8 @@ type signedInAccountContextKey struct{}
 
 type page struct {
 	Build             buildinfo.Info
+	MFA               *mfaPage
+	SuggestMFA        bool
 	PasskeysEnabled   bool
 	Passkeys          []store.Passkey
 	Settings          *settingsPage
@@ -207,6 +209,11 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("GET /account", p.signedIn(p.account))
 	mux.HandleFunc("GET /account/preferences", p.signedIn(p.accountPreferences))
 	mux.HandleFunc("POST /account/preferences/{key}", p.signedIn(p.saveAccountPreference))
+	mux.HandleFunc("GET /account/security", p.showMFA)
+	mux.HandleFunc("GET /account/security/qr", p.mfaQR)
+	mux.HandleFunc("POST /account/security/start", p.beginMFA)
+	mux.HandleFunc("POST /account/security/verify", p.verifyMFA)
+	mux.HandleFunc("POST /account/security/remove", p.signedIn(p.removeMFA))
 	mux.HandleFunc("POST /account/email", p.signedIn(p.changeEmail))
 	mux.HandleFunc("POST /account/theme", p.signedIn(p.changeTheme))
 	mux.HandleFunc("POST /account/password", p.signedIn(p.changePassword))
@@ -299,6 +306,8 @@ func (p *Portal) cookie(r *http.Request, name string) string {
 func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data page) {
 	account, _ := r.Context().Value(signedInAccountContextKey{}).(store.Account)
 	data.ServerAdmin = account.ServerAdmin
+	data.SuggestMFA = data.View == "devices" && account.ID != 0 && account.MFAMethod == "" &&
+		(p.settings.key != nil || requestSettings(r).smtp.Enabled && smtpMailbox(account.Email))
 	data.Build = serverBuild
 	data.Theme = "system"
 	if account.ID != 0 {

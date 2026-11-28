@@ -56,6 +56,9 @@ func (s *Store) SetServerAdmin(ctx context.Context, username string, grant bool)
 		// A server-admin promotion must invalidate earlier support reset links.
 		if grant {
 			_, err = tx.Exec(ctx, `DELETE FROM account_grants WHERE account_id=$1 AND purpose='reset'`, id)
+			if err == nil {
+				_, err = tx.Exec(ctx, `DELETE FROM browser_sessions WHERE account_id=$1`, id)
+			}
 		}
 		return err
 	})

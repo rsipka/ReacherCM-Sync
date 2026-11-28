@@ -65,6 +65,7 @@ func TestAdminAccountAccess(t *testing.T) {
 		}, status)
 	}
 	signIn(admin, "owner", http.StatusSeeOther)
+	completeTestBrowserMFA(t, db, admin, server.URL)
 	signIn(member, "member", http.StatusSeeOther)
 	account, _, err := db.Credentials(ctx, "member")
 	must(err)
@@ -250,6 +251,7 @@ func TestAdminAccountDeletion(t *testing.T) {
 		checkResponse(t, response, err, status)
 	}
 	post(admin, "/sign-in", "/sign-in", url.Values{"username": {"owner"}, "password": {testPassword}}, http.StatusSeeOther)
+	completeTestBrowserMFA(t, db, admin, server.URL)
 	post(regular, "/sign-in", "/sign-in", url.Values{"username": {"member"}, "password": {testPassword}}, http.StatusSeeOther)
 
 	const detail = "/admin/users/member"
@@ -345,6 +347,7 @@ func TestAdminAccountDeletion(t *testing.T) {
 	t.Cleanup(server.Close)
 	admin = deviceTestClient(t)
 	post(admin, "/sign-in", "/sign-in", url.Values{"username": {"owner"}, "password": {testPassword}}, http.StatusSeeOther)
+	completeTestBrowserMFA(t, db, admin, server.URL)
 	const immediateDetail = "/admin/users/immediate"
 	confirm.Set("confirm_username", "immediate")
 	post(admin, immediateDetail, immediateDetail+"/delete", confirm, http.StatusConflict)

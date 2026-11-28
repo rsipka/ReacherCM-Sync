@@ -94,6 +94,9 @@ func TestDeviceEnrollment(t *testing.T) {
 		page, _ := request(client, http.MethodGet, path, nil, "", http.StatusOK)
 		_, next := request(client, http.MethodPost, "/sign-in",
 			url.Values{"csrf": {csrf(page)}, "request": {requestID}, "username": {username}, "password": {testPassword}}, "", http.StatusSeeOther)
+		if completeTestBrowserMFA(t, db, client, server.URL) {
+			return signedInPath(requestID)
+		}
 		return next
 	}
 	const callback = "http://127.0.0.1:35671/oauth/callback"

@@ -280,6 +280,20 @@ On the sign-in page, choose **Sign in with a passkey**. You can use it for porta
 
 Passkeys require a browser with WebAuthn support and an HTTPS hostname in `PUBLIC_URL`. Loopback development can use `http://localhost`. Open the portal at the configured origin. Moving to a new hostname requires adding passkeys again for that hostname.
 
+## Portal two-factor authentication
+
+Server administrators must enroll an authenticator app at their next portal sign-in, including after a new setup or promotion. Existing administrator browser sessions must sign in again. The settings encryption key protects authenticator secrets in PostgreSQL. Compose supplies it automatically. Set a persistent `SETTINGS_KEY_FILE` before upgrading a standalone deployment and retain that key with your recovery materials.
+
+Other users can enable two-factor authentication in **Account → Manage two-factor authentication**. They can choose an authenticator app or email codes when SMTP is enabled and their account has an email address. Email enrollment verifies the address by sending a code. Users with email codes enabled must disable two-factor authentication before changing their email address.
+
+Two-factor authentication applies after password, linked OIDC, or passkey sign-in. It also applies before approving a new Reacher CM device in the browser. Existing enrolled devices continue to sync with their device tokens.
+
+At enrollment, save the one-use recovery codes. A recovery code can complete sign-in when the authenticator or email is unavailable. If a user loses access to their method and recovery codes, a server operator can verify their identity and clear their enrollment with `reachersync reset-two-factor USERNAME`. This clears browser sessions and recovery codes. Administrators must enroll again on their next sign-in.
+
+```sh
+docker compose exec app /reachersync reset-two-factor USERNAME
+```
+
 ## Server settings
 
 Sign in as a server administrator and open **Settings** in the navigation. Changes to registration, OpenID Connect, and SMTP take effect when saved. The page requires your current password for changes and test emails.

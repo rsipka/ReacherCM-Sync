@@ -74,13 +74,14 @@ func (c SMTPConfig) sendTest(ctx context.Context, recipient string) error {
 	if !smtpMailbox(recipient) {
 		return errors.New("Add a valid email address in Account to receive a test email.")
 	}
-	if err := c.deliverTest(ctx, recipient); err != nil {
+	if err := c.deliver(ctx, recipient, "Reacher CM Sync test email",
+		"Reacher CM Sync sent this message to verify the server's SMTP settings."); err != nil {
 		return errors.New("The SMTP server did not accept the test email. Check its address, TLS mode, sender, and credentials.")
 	}
 	return nil
 }
 
-func (c SMTPConfig) deliverTest(ctx context.Context, recipient string) error {
+func (c SMTPConfig) deliver(ctx context.Context, recipient, subject, body string) error {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	dialer := net.Dialer{}
@@ -125,9 +126,9 @@ func (c SMTPConfig) deliverTest(ctx context.Context, recipient string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(writer, "From: %s\r\nTo: %s\r\nSubject: Reacher CM Sync test email\r\n"+
+	if _, err := fmt.Fprintf(writer, "From: %s\r\nTo: %s\r\nSubject: %s\r\n"+
 		"MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n"+
-		"Reacher CM Sync sent this message to verify the server's SMTP settings.\r\n", c.From, recipient); err != nil {
+		"%s\r\n", c.From, recipient, subject, body); err != nil {
 		return err
 	}
 	if err := writer.Close(); err != nil {

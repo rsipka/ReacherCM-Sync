@@ -102,6 +102,7 @@ func TestAdminOrganizationDirectory(t *testing.T) {
 		t.Helper()
 		client := deviceTestClient(t)
 		post(client, "/sign-in", "/sign-in", url.Values{"username": {name}, "password": {testPassword}}, http.StatusSeeOther)
+		completeTestBrowserMFA(t, db, client, server.URL)
 		return client
 	}
 	adminClient, memberClient := signIn("admin"), signIn("member")

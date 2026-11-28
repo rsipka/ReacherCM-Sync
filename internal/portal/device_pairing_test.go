@@ -55,6 +55,7 @@ func TestMobilePairingApprovalAndSingleUse(t *testing.T) {
 			"username": {username}, "password": {testPassword}}, http.StatusSeeOther)
 	}
 	signIn(owner, "owner")
+	completeTestBrowserMFA(t, db, owner, server.URL)
 	signIn(other, "other")
 	begin := func() (string, string) {
 		t.Helper()

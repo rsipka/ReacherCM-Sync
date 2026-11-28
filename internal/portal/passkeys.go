@@ -273,8 +273,13 @@ func (p *Portal) finishPasskeySignIn(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	next, err := p.signInDestination(r, session, flow.Request)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	p.setSignInCookies(w, session)
-	jsonResponse(w, http.StatusOK, map[string]string{"next": signedInPath(flow.Request)})
+	jsonResponse(w, http.StatusOK, map[string]string{"next": next})
 }
 
 func rejectPasskeySignIn(w http.ResponseWriter) {
