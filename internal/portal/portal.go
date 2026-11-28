@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/rsipka/ReacherCM-Sync/internal/buildinfo"
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
 
@@ -25,6 +26,7 @@ var assets embed.FS
 
 var pages = template.Must(template.New("portal").Funcs(template.FuncMap{"deviceTime": deviceTime}).ParseFS(assets, "templates/*.html"))
 var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{2,31}$`)
+var serverBuild = buildinfo.Read()
 
 const sessionLifetime = 12 * time.Hour
 const pagePolicy = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
@@ -46,6 +48,7 @@ type Portal struct {
 type signedInAccountContextKey struct{}
 
 type page struct {
+	Build             buildinfo.Info
 	PasskeysEnabled   bool
 	Passkeys          []store.Passkey
 	Settings          *settingsPage
@@ -277,6 +280,7 @@ func (p *Portal) cookie(r *http.Request, name string) string {
 func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data page) {
 	account, _ := r.Context().Value(signedInAccountContextKey{}).(store.Account)
 	data.ServerAdmin = account.ServerAdmin
+	data.Build = serverBuild
 	data.Theme = "system"
 	if account.ID != 0 {
 		prefs, err := p.store.Preferences(r.Context(), store.PreferenceOwner{AccountID: account.ID})

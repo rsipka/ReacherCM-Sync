@@ -3,6 +3,9 @@ services:
     build:
       context: .
       target: app
+      args:
+        BUILD_VERSION: ${BUILD_VERSION:-}
+        BUILD_COMMIT: ${BUILD_COMMIT:-}
     environment:
       PGHOST: db
       PGUSER: reachersync
@@ -41,6 +44,9 @@ services:
     build:
       context: .
       target: backup
+      args:
+        BUILD_VERSION: ${BUILD_VERSION:-}
+        BUILD_COMMIT: ${BUILD_COMMIT:-}
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
