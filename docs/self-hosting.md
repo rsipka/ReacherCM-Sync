@@ -57,7 +57,7 @@ docker compose up -d --build --wait
 
 ## Change the portal theme
 
-In **Account → Appearance**, choose **System**, **Light**, or **Dark**, then select **Save theme**. The portal uses Reacher CM's built-in light and dark palettes. System follows the appearance of the current device. The choice is shared with Reacher CM devices signed in to this account with **Sync preferences** enabled. The sign-in and setup pages follow the browser's system setting.
+In **Account → Appearance**, choose **System**, **Light**, or **Dark**, then select **Save theme**. The portal saves this choice to your account for signed-in pages. System follows the browser’s system appearance and is the default for new and existing accounts. Set the Reacher CM app theme separately under **App preferences**. The sign-in and setup pages follow the browser’s system appearance.
 
 ## Invite or recover an account
 

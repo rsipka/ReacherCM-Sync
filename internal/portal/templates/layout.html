@@ -178,7 +178,20 @@
 
 {{define "account"}}
   <dl class="profile"><dt>Username</dt><dd>{{.Session}}</dd></dl>
-  <p><a href="/account/preferences">App preferences and portal theme</a></p>
+  <p><a href="/account/preferences">App preferences</a></p>
+  <h2>Appearance</h2>
+  <form class="fields account-form" action="/account/theme" method="post">
+    {{template "csrf" .}}
+    <div>
+      <label for="portal-theme">Portal theme</label>
+      <select id="portal-theme" name="theme">
+        <option value="system"{{if eq .Theme "system"}} selected{{end}}>System</option>
+        <option value="dark"{{if eq .Theme "dark"}} selected{{end}}>Dark</option>
+        <option value="light"{{if eq .Theme "light"}} selected{{end}}>Light</option>
+      </select>
+    </div>
+    <button class="button primary" type="submit">Save theme</button>
+  </form>
   <h2>Email address</h2>
   <p class="muted">To remove your email, clear the field and save.</p>
   <form class="fields account-form" action="/account/email" method="post">

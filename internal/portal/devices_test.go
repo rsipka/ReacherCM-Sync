@@ -272,8 +272,9 @@ func TestDeviceEnrollment(t *testing.T) {
 	a = preferences(native, patch, first.Access, `{"revision":0,"changes":{"theme":"light","fontSize":"18","compactLayout":"false","sessionLogFolder":"/example/logs"}}`, http.StatusOK)
 	res, err := browser.Get(server.URL + "/account/preferences")
 	accountPage := checkResponse(t, res, err, http.StatusOK)
-	if !strings.Contains(accountPage, `<option value="light" selected>`) || strings.Contains(accountPage, "/static/portal-dark.css") {
-		t.Fatal("the synced light preference was not applied in the portal")
+	if !strings.Contains(accountPage, `<option value="light" selected>`) ||
+		!strings.Contains(accountPage, `href="/static/portal-dark.css" media="(prefers-color-scheme: dark)"`) {
+		t.Fatal("the app preference editor should show the synced light value and keep the portal on System")
 	}
 	b = preferences(native, patch, second.Access, `{"revision":0,"changes":{"terminalCursorStyle":"block"}}`, http.StatusConflict)
 	if a.Revision != 1 || b.Revision != a.Revision || b.Values["theme"] != "light" {
