@@ -266,8 +266,8 @@ func (p *Portal) removeMFA(w http.ResponseWriter, r *http.Request, account store
 		return
 	}
 	password := r.PostForm.Get("password")
-	if account.ServerAdmin || len(password) > 1024 {
-		http.Error(w, "Two-factor authentication could not be disabled.", http.StatusForbidden)
+	if len(password) > 1024 {
+		http.Error(w, "Two-factor authentication could not be reset.", http.StatusForbidden)
 		return
 	}
 	if !p.allowPasswordWork(w, r, account.Username) {
@@ -295,6 +295,10 @@ func (p *Portal) removeMFA(w http.ResponseWriter, r *http.Request, account store
 		return
 	}
 	p.clearSession(w)
+	if account.ServerAdmin {
+		redirect(w, r, "/sign-in?from=mfa-reset")
+		return
+	}
 	redirect(w, r, "/sign-in?from=mfa-disabled")
 }
 

@@ -85,16 +85,17 @@
   {{else}}
     <p>Two-factor authentication is enabled using {{if eq .MFA.Method "totp"}}an authenticator app{{else}}email codes{{end}}.</p>
     <p>Keep your recovery codes somewhere safe. Each code works once.</p>
-    {{if not .MFA.ServerAdmin}}
-      <form class="fields account-form" action="/account/security/remove" method="post">
-        {{template "csrf" .}}
-        <div>
-          <label for="mfa-password">Current password</label>
-          <input id="mfa-password" name="password" type="password" autocomplete="current-password" maxlength="1024" required>
-        </div>
-        <button class="button secondary" type="submit">Disable two-factor authentication</button>
-      </form>
+    {{if .MFA.ServerAdmin}}
+      <p>Removing your authenticator signs you out of all browser sessions and invalidates your recovery codes. You’ll need to set up an authenticator app the next time you sign in.</p>
     {{end}}
+    <form class="fields account-form" action="/account/security/remove" method="post">
+      {{template "csrf" .}}
+      <div>
+        <label for="mfa-password">Current password</label>
+        <input id="mfa-password" name="password" type="password" autocomplete="current-password" maxlength="1024" required>
+      </div>
+      <button class="button secondary" type="submit">{{if .MFA.ServerAdmin}}Remove or replace authenticator{{else}}Disable two-factor authentication{{end}}</button>
+    </form>
     <p><a href="/account">Back to account</a></p>
   {{end}}
   {{if or .MFA.NeedsVerification .MFA.NeedsEnrollment}}

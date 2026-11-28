@@ -149,10 +149,14 @@ func TestPortalMFA(t *testing.T) {
 		t.Fatalf("old session survived MFA: %v", err)
 	}
 	get(admin, "/admin/users", http.StatusOK)
-	post(admin, mfaPath+"/remove", url.Values{"password": {testPassword}, "csrf": {csrf(admin, mfaPath)}}, http.StatusForbidden)
+	if body := get(admin, mfaPath, http.StatusOK); !strings.Contains(body, "Remove or replace authenticator") {
+		t.Fatal("administrator cannot manage the enrolled authenticator")
+	}
+	post(admin, mfaPath+"/remove", url.Values{"password": {newPassword}, "csrf": {csrf(admin, mfaPath)}}, http.StatusForbidden)
 
 	nextBrowser := deviceTestClient(t)
 	signIn(nextBrowser, "operator", desktopRequest, withApproval(mfaPath, desktopRequest))
+	post(nextBrowser, mfaPath+"/remove", url.Values{"password": {testPassword}, "csrf": {csrf(nextBrowser, mfaPath)}}, http.StatusSeeOther)
 	verify(nextBrowser, "totp", enrollmentCode, "", desktopRequest, http.StatusUnauthorized)
 	_, next := verify(nextBrowser, "totp", recoveryCodes[0][1], "1", desktopRequest, http.StatusSeeOther)
 	if next != approvalPath(desktopRequest) {
@@ -174,14 +178,40 @@ func TestPortalMFA(t *testing.T) {
 	limit := deviceTestClient(t)
 	signIn(limit, "operator", "", mfaPath)
 	verify(limit, "totp", recoveryCodes[1][1], "1", "", http.StatusTooManyRequests)
+	_, next = post(admin, mfaPath+"/remove", url.Values{"password": {testPassword}, "csrf": {csrf(admin, mfaPath)}}, http.StatusSeeOther)
+	if next != "/sign-in?from=mfa-reset" {
+		t.Fatalf("unexpected reset destination: %s", next)
+	}
+	if body := get(admin, next, http.StatusOK); !strings.Contains(body, "Sign in to set up a new authenticator app.") {
+		t.Fatal("administrator was not told how to replace the authenticator")
+	}
+	for _, client := range []*http.Client{admin, nextBrowser, totpBrowser, limit} {
+		get(client, "/api/v1/me", http.StatusUnauthorized)
+	}
+	signIn(replay, "operator", "", mfaPath)
+	if state, err := db.BrowserMFA(ctx, session(replay)); err != nil || !state.NeedsEnrollment() || !state.ServerAdmin {
+		t.Fatalf("administrator reset did not require new enrollment: %v", err)
+	}
+	get(replay, "/admin/users", http.StatusSeeOther)
+	get(replay, "/api/v1/me", http.StatusUnauthorized)
+	post(replay, mfaPath+"/start", url.Values{"method": {"totp"}, "csrf": {csrf(replay, mfaPath)}}, http.StatusSeeOther)
+	replacementKey := regexp.MustCompile(`Setup key <code>([A-Z2-7]+)</code>`).FindStringSubmatch(get(replay, mfaPath, http.StatusOK))
+	if len(replacementKey) != 2 || replacementKey[1] == key[1] {
+		t.Fatal("replacement did not create a fresh setup key")
+	}
+	replacementSecret, err := totpEncoding.DecodeString(replacementKey[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	verify(replay, "totp", totpCode(replacementSecret, time.Now().Unix()/30), "", "", http.StatusOK)
+	get(replay, "/admin/users", http.StatusOK)
+
+	signIn(limit, "operator", "", mfaPath)
+	verify(limit, "totp", recoveryCodes[1][1], "1", "", http.StatusUnauthorized)
 	if err := db.ResetBrowserMFA(ctx, "operator"); err != nil {
 		t.Fatal(err)
 	}
-	get(admin, "/api/v1/me", http.StatusUnauthorized)
-	signIn(replay, "operator", "", mfaPath)
-	if state, err := db.BrowserMFA(ctx, session(replay)); err != nil || !state.NeedsEnrollment() {
-		t.Fatalf("operator reset did not require new enrollment: %v", err)
-	}
+	get(replay, "/api/v1/me", http.StatusUnauthorized)
 
 	member := deviceTestClient(t)
 	signIn(member, "member", "", "/devices")
