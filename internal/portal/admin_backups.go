@@ -42,7 +42,7 @@ func (p *Portal) renderBackups(w http.ResponseWriter, r *http.Request, account s
 		return
 	}
 	p.render(w, r, status, page{
-		Title: "Backups", View: "admin-backups", Session: account.Username, Message: message, Error: issue,
+		Title: "Settings", View: "admin-settings", SettingsSection: "backups", Session: account.Username, Message: message, Error: issue,
 		Backups: &backupsPage{
 			Schedule: schedule, Online: schedule.WorkerSeen != nil && time.Since(*schedule.WorkerSeen) < 45*time.Second,
 			RunTime: fmt.Sprintf("%02d:%02d", schedule.MinuteUTC/60, schedule.MinuteUTC%60), Runs: runs,

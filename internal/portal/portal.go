@@ -53,6 +53,7 @@ type page struct {
 	SuggestMFA        bool
 	PasskeysEnabled   bool
 	Passkeys          []store.Passkey
+	SettingsSection   string
 	Settings          *settingsPage
 	Backups           *backupsPage
 	OIDCName          string
@@ -188,7 +189,8 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("PATCH /api/v1/devices/{id}", p.browserAPI(p.changeDeviceAPI))
 	mux.HandleFunc("DELETE /api/v1/devices/{id}", p.browserAPI(p.changeDeviceAPI))
 	mux.HandleFunc("GET /admin/settings", p.serverAdmin(p.adminSettings))
-	mux.HandleFunc("GET /admin/settings/backups", p.serverAdmin(p.adminBackups))
+	mux.HandleFunc("GET /admin/settings/{section}", p.serverAdmin(p.adminSettings))
+	mux.HandleFunc("GET "+backupsPath, p.serverAdmin(p.adminBackups))
 	mux.HandleFunc("POST /admin/settings/backups/schedule", p.serverAdmin(p.saveBackupSchedule))
 	mux.HandleFunc("POST /admin/settings/backups/run", p.serverAdmin(p.runBackupNow))
 	mux.HandleFunc("POST /admin/settings/{section}", p.serverAdmin(p.changeServerSettings))

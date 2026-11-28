@@ -3,14 +3,24 @@
   <input type="hidden" name="revision" value="{{.Settings.Revision}}">
 {{end}}
 
-{{define "settings"}}
+{{define "settings-nav"}}
   <nav class="links" aria-label="Settings sections">
-    <a href="#registration">{{template "nav-icon" "registration"}}Registration</a>
-    <a href="#oidc">{{template "nav-icon" "oidc"}}OpenID Connect</a>
-    <a href="#smtp">{{template "nav-icon" "email"}}Email (SMTP)</a>
-    <a href="/admin/settings/backups">{{template "nav-icon" "backups"}}Backups</a>
+    <a href="/admin/settings/registration"{{if eq .SettingsSection "registration"}} aria-current="page"{{end}}>{{template "nav-icon" "registration"}}Registration</a>
+    <a href="/admin/settings/oidc"{{if eq .SettingsSection "oidc"}} aria-current="page"{{end}}>{{template "nav-icon" "oidc"}}OpenID Connect</a>
+    <a href="/admin/settings/smtp"{{if eq .SettingsSection "smtp"}} aria-current="page"{{end}}>{{template "nav-icon" "email"}}Email (SMTP)</a>
+    <a href="/admin/settings/backups"{{if eq .SettingsSection "backups"}} aria-current="page"{{end}}>{{template "nav-icon" "backups"}}Backups</a>
   </nav>
+{{end}}
 
+{{define "settings"}}
+  {{if eq .SettingsSection "registration"}}{{template "settings-registration" .}}
+  {{else if eq .SettingsSection "oidc"}}{{template "settings-oidc" .}}
+  {{else if eq .SettingsSection "smtp"}}{{template "settings-smtp" .}}
+  {{else if eq .SettingsSection "backups"}}{{template "backups" .}}
+  {{end}}
+{{end}}
+
+{{define "settings-registration"}}
   <section id="registration" class="settings-section" aria-labelledby="registration-title">
     <h2 id="registration-title">Registration</h2>
     <form class="fields account-form" action="/admin/settings/registration" method="post">
@@ -32,7 +42,9 @@
       </div>
     </form>
   </section>
+{{end}}
 
+{{define "settings-oidc"}}
   <section id="oidc" class="settings-section" aria-labelledby="oidc-title">
     <h2 id="oidc-title">OpenID Connect</h2>
     <p class="muted">Let users sign in with a linked identity provider. Register this redirect URL with the provider: <code>{{.PublicURL}}/oidc/callback</code>.</p>
@@ -61,7 +73,9 @@
       </div>
     </form>
   </section>
+{{end}}
 
+{{define "settings-smtp"}}
   <section id="smtp" class="settings-section" aria-labelledby="smtp-title">
     <h2 id="smtp-title">Email (SMTP)</h2>
     <form class="fields account-form" action="/admin/settings/smtp" method="post" autocomplete="off">

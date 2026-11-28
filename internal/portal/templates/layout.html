@@ -24,7 +24,7 @@
           <a href="/organizations" {{if or (eq .View "organizations") (eq .View "organization") (eq .View "organization-audit")}}aria-current="page"{{end}}>{{template "nav-icon" "organizations"}}Organizations</a>
           {{if .ServerAdmin}}
             <a href="/admin/users" {{if or (eq .View "admin-users") (eq .View "admin-user")}}aria-current="page"{{end}}>{{template "nav-icon" "users"}}Users</a>
-            <a href="/admin/settings" {{if or (eq .View "admin-settings") (eq .View "admin-backups")}}aria-current="page"{{end}}>{{template "nav-icon" "settings"}}Settings</a>
+            <a href="/admin/settings" {{if eq .View "admin-settings"}}aria-current="page"{{end}}>{{template "nav-icon" "settings"}}Settings</a>
           {{end}}
           <a href="/account/preferences" {{if eq .View "preferences"}}aria-current="page"{{end}}>{{template "nav-icon" "settings"}}Preferences</a>
           <a href="/account" {{if eq .View "account"}}aria-current="page"{{end}}>{{template "nav-icon" "account"}}Account</a>
@@ -39,6 +39,7 @@
   <main id="main" class="{{if .Session}}workspace{{else}}auth-page{{end}}">
     <section class="panel">
       <h1>{{.Title}}</h1>
+      {{if eq .View "admin-settings"}}{{template "settings-nav" .}}{{end}}
       {{if not .Session}}<p class="muted instance">{{.Host}}</p>{{end}}
       {{if .Error}}<p id="form-error" class="notice error" role="alert">{{.Error}}</p>{{end}}
       {{if .Message}}<p class="notice success" role="status">{{.Message}}</p>{{end}}
@@ -89,8 +90,6 @@
         {{template "admin-user" .}}
       {{else if eq .View "admin-settings"}}
         {{template "settings" .}}
-      {{else if eq .View "admin-backups"}}
-        {{template "backups" .}}
       {{else if eq .View "account"}}
         {{template "account" .}}
       {{else if eq .View "mfa"}}
