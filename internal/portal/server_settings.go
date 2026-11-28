@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -39,6 +40,11 @@ type smtpSettings struct {
 	From     string
 	Username string
 	Password *string
+}
+
+func (s *smtpSettings) matchesAccount(host string, port int, username string) bool {
+	// SMTP host names are ASCII and case-insensitive. Usernames are compared as entered.
+	return s.Port == port && s.Username == username && len(s.Host) == len(host) && strings.EqualFold(s.Host, host)
 }
 
 type settingsOverrides struct {
@@ -129,7 +135,7 @@ func (s *serverSettings) resolve(revision int64, overrides settingsOverrides) *r
 		current.smtp.Username = smtp.Username
 		if smtp.Password != nil {
 			current.smtp.Password = *smtp.Password
-		} else if smtp.Host != s.defaults.SMTP.Host || smtp.Port != s.defaults.SMTP.Port || smtp.Username != s.defaults.SMTP.Username {
+		} else if !smtp.matchesAccount(s.defaults.SMTP.Host, s.defaults.SMTP.Port, s.defaults.SMTP.Username) {
 			current.smtp.Password = ""
 		}
 	}

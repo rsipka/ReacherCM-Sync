@@ -49,8 +49,11 @@ func (c SMTPConfig) validate() error {
 	if len(c.Username) > 254 || len(c.Password) > 2048 || strings.ContainsAny(c.Username+c.Password, "\x00\r\n") {
 		return errors.New("Invalid SMTP credentials.")
 	}
-	if c.Enabled && (c.Username == "") != (c.Password == "") {
-		return errors.New("Enter both SMTP username and password, or clear both for an unauthenticated relay.")
+	if c.Enabled && c.Username != "" && c.Password == "" {
+		return errors.New("Enter the SMTP password for this host, port, and username, or clear the username for an unauthenticated relay.")
+	}
+	if c.Enabled && c.Username == "" && c.Password != "" {
+		return errors.New("Enter the SMTP username, or clear the password for an unauthenticated relay.")
 	}
 	return nil
 }

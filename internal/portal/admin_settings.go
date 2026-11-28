@@ -194,7 +194,7 @@ func readSettingsForm(r *http.Request, section string, overrides settingsOverrid
 			Enabled: f.Get("enabled") == "on", Host: strings.TrimSpace(f.Get("host")), Port: port,
 			TLS: f.Get("tls"), From: strings.TrimSpace(f.Get("from")), Username: strings.TrimSpace(f.Get("username")),
 		}
-		if previous := overrides.SMTP; previous != nil && previous.Host == config.Host && previous.Port == config.Port && previous.Username == config.Username {
+		if previous := overrides.SMTP; previous != nil && config.matchesAccount(previous.Host, previous.Port, previous.Username) {
 			config.Password = previous.Password
 		}
 		config.Password = settingsSecret(config.Password, f.Get("secret"), f.Get("clear_secret") == "on")
