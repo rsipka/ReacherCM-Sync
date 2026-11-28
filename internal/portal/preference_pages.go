@@ -94,8 +94,6 @@ func preferenceChoiceLabel(key, value string) string {
 
 func preferenceHelp(key, kind string, choices []string) string {
 	switch key {
-	case "theme":
-		return "Also controls the appearance of this portal."
 	case "themeId", "themeLight", "themeDark", "terminalThemeId":
 		return "Enter a theme ID. The device must have that theme installed. An empty value uses the built-in selection."
 	case "fontFamily":

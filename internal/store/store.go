@@ -97,12 +97,16 @@ var devicePreferencesMigration string
 //go:embed migrations/024_browser_mfa.sql
 var browserMFAMigration string
 
+//go:embed migrations/025_portal_theme.sql
+var portalThemeMigration string
+
 type Account struct {
 	ID          int64
 	Username    string
 	Email       string `json:"-"`
 	ServerAdmin bool   `json:"-"`
 	MFAMethod   string `json:"-"`
+	PortalTheme string `json:"-"`
 }
 
 type Store struct {
@@ -133,7 +137,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)`); err != nil {
 			return err
 		}
-		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration, portalManagementMigration, oidcMigration, serverSettingsMigration, backupsMigration, passkeysMigration, accountAccessMigration, managedVaultAccessMigration, personalVaultHistoryMigration, sharedVaultHistoryMigration, portalOrganizationAdminMigration, accountDeletionMigration, vaultDeviceLinksMigration, devicePreferencesMigration, browserMFAMigration} {
+		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration, portalManagementMigration, oidcMigration, serverSettingsMigration, backupsMigration, passkeysMigration, accountAccessMigration, managedVaultAccessMigration, personalVaultHistoryMigration, sharedVaultHistoryMigration, portalOrganizationAdminMigration, accountDeletionMigration, vaultDeviceLinksMigration, devicePreferencesMigration, browserMFAMigration, portalThemeMigration} {
 			version := index + 1
 			var applied bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied); err != nil {
@@ -405,13 +409,21 @@ func (s *Store) Session(ctx context.Context, token string) (Account, error) {
 		return Account{}, ErrAccount
 	}
 	var account Account
-	err := s.pool.QueryRow(ctx, `SELECT a.id, a.username, COALESCE(a.email, ''), a.server_admin, a.mfa_method FROM browser_sessions AS s
+	err := s.pool.QueryRow(ctx, `SELECT a.id, a.username, COALESCE(a.email, ''), a.server_admin, a.mfa_method, a.portal_theme FROM browser_sessions AS s
 		JOIN accounts AS a ON a.id = s.account_id WHERE s.token_digest = $1 AND s.expires_at > now() AND a.suspended_at IS NULL AND `+browserMFAAllowed,
-		digest(token)).Scan(&account.ID, &account.Username, &account.Email, &account.ServerAdmin, &account.MFAMethod)
+		digest(token)).Scan(&account.ID, &account.Username, &account.Email, &account.ServerAdmin, &account.MFAMethod, &account.PortalTheme)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrAccount
 	}
 	return account, err
+}
+
+func (s *Store) UpdatePortalTheme(ctx context.Context, accountID int64, theme string) error {
+	result, err := s.pool.Exec(ctx, `UPDATE accounts SET portal_theme=$2 WHERE id=$1 AND suspended_at IS NULL`, accountID, theme)
+	if err == nil && result.RowsAffected() == 0 {
+		return ErrAccount
+	}
+	return err
 }
 
 func (s *Store) EndSession(ctx context.Context, token string) error {

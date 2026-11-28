@@ -308,15 +308,8 @@ func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data
 		(p.settings.key != nil || requestSettings(r).smtp.Enabled && smtpMailbox(account.Email))
 	data.Build = serverBuild
 	data.Theme = "system"
-	if account.ID != 0 {
-		prefs, err := p.store.Preferences(r.Context(), store.PreferenceOwner{AccountID: account.ID})
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		if theme := prefs.Values["theme"]; validTheme(theme) {
-			data.Theme = theme
-		}
+	if account.PortalTheme != "" {
+		data.Theme = account.PortalTheme
 	}
 	switch {
 	case p.passkeys != nil && data.View == "sign-in" && !data.AllowSetup:

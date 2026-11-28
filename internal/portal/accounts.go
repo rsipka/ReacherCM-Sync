@@ -248,7 +248,7 @@ func (p *Portal) account(w http.ResponseWriter, r *http.Request, account store.A
 	case "email":
 		data.Message = "Email address updated."
 	case "theme":
-		data.Message = "Theme saved."
+		data.Message = "Portal theme saved."
 	case "oidc":
 		data.Message = "Sign-in provider linked."
 	case "oidc-unlinked":

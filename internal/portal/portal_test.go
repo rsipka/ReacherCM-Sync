@@ -204,8 +204,20 @@ func TestAccountPortal(t *testing.T) {
 		!strings.Contains(noDevices, `id="value-theme"`) || strings.Contains(noDevices, "Device to compare") {
 		t.Fatal("accounts without devices should still have an account preference editor")
 	}
-	submit("/account/theme", url.Values{"theme": {"dark"}, "revision": {"0"}}, http.StatusForbidden)
-	themeForm := url.Values{"csrf": {csrf(memberAccount)}, "theme": {"custom"}, "revision": {"0"}}
+	member, _, err := db.Credentials(ctx, "member")
+	if err != nil {
+		t.Fatal(err)
+	}
+	appTheme := "light"
+	if _, conflict, err := db.PatchPreferences(ctx, store.PreferenceOwner{AccountID: member.ID}, 0, map[string]*string{"theme": &appTheme}); err != nil || conflict {
+		t.Fatalf("could not set the synced app theme: conflict=%t, err=%v", conflict, err)
+	}
+	if body := get("/account", http.StatusOK); !strings.Contains(body, `<option value="system" selected>`) ||
+		!strings.Contains(body, `href="/static/portal-dark.css" media="(prefers-color-scheme: dark)"`) {
+		t.Fatal("saved app theme overrode the portal's System default")
+	}
+	submit("/account/theme", url.Values{"theme": {"dark"}}, http.StatusForbidden)
+	themeForm := url.Values{"csrf": {csrf(memberAccount)}, "theme": {"custom"}}
 	submit("/account/theme", themeForm, http.StatusBadRequest)
 	themeForm.Set("theme", "dark")
 	submit("/account/theme", themeForm, http.StatusSeeOther)
@@ -213,13 +225,24 @@ func TestAccountPortal(t *testing.T) {
 		!strings.Contains(body, `href="/static/portal-dark.css">`) {
 		t.Fatal("the saved dark palette was not loaded across the portal")
 	}
-	themeForm.Set("theme", "light")
-	submit("/account/theme", themeForm, http.StatusConflict)
 	var prefs store.Preferences
 	if err := json.Unmarshal([]byte(get("/api/v1/preferences", http.StatusOK)), &prefs); err != nil ||
-		prefs.Revision != 1 || prefs.Values["theme"] != "dark" {
-		t.Fatalf("theme save and stale write returned unexpected preferences: %+v, %v", prefs, err)
+		prefs.Revision != 1 || prefs.Values["theme"] != "light" {
+		t.Fatalf("setting the portal theme should preserve synced app preferences: %+v, %v", prefs, err)
 	}
+	themeForm.Set("theme", "light")
+	submit("/account/theme", themeForm, http.StatusSeeOther)
+	if body := get("/account", http.StatusOK); !strings.Contains(body, `<option value="light" selected>`) ||
+		strings.Contains(body, `href="/static/portal-dark.css"`) {
+		t.Fatal("the saved light palette was not loaded")
+	}
+	themeForm.Set("theme", "system")
+	submit("/account/theme", themeForm, http.StatusSeeOther)
+	if body := get("/account", http.StatusOK); !strings.Contains(body, `<option value="system" selected>`) {
+		t.Fatal("the portal did not return to the System theme")
+	}
+	themeForm.Set("theme", "dark")
+	submit("/account/theme", themeForm, http.StatusSeeOther)
 	submit("/account/email", url.Values{"email": {"changed@example.com"}}, http.StatusForbidden)
 	emailForm := url.Values{"csrf": {csrf(memberAccount)}, "email": {"Name <changed@example.com>"}}
 	submit("/account/email", emailForm, http.StatusBadRequest)
