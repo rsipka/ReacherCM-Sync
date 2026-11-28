@@ -1,5 +1,6 @@
 {{define "admin-users"}}
   <p class="muted">Find users, manage account access, and issue invitations or password reset links.</p>
+  <p><a href="/admin/organizations">Manage all organizations</a></p>
   <div class="management-toolbar">
     <form class="search-form" action="/admin/users">
       <label for="user-search">Search by username</label>
@@ -28,15 +29,17 @@
   {{if .Users}}
     <div class="table-scroll" role="region" aria-label="User directory" tabindex="0">
       <table class="management-table" aria-label="Server users">
-        <thead><tr><th scope="col">Username</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Joined</th><th scope="col">Active devices</th><th scope="col">Actions</th></tr></thead>
+        <thead><tr><th scope="col">Username</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Joined</th><th scope="col">Devices</th><th scope="col">Personal vaults</th><th scope="col">Shared vaults</th><th scope="col">Actions</th></tr></thead>
         <tbody>
           {{range .Users}}
             <tr>
               <th scope="row"><a href="/admin/users/{{.Username}}">{{.Username}}</a></th>
+              <td>{{if .Email}}{{.Email}}{{else}}<span class="muted">—</span>{{end}}</td>
               <td>{{if .ServerAdmin}}<span class="badge">Server admin</span>{{else}}User{{end}}</td>
               <td>{{if .SuspendedAt}}<span class="badge warning">Suspended</span>{{else}}Active{{end}}</td>
               <td>{{.CreatedAt.UTC.Format "02 Jan 2006"}}</td>
               <td>{{.ActiveDevices}}</td>
+              <td>{{.PersonalVaults}}</td><td>{{.SharedVaults}}</td>
               <td>
                 {{if .ServerAdmin}}<span class="muted">Server operator only</span>
                 {{else if not .SuspendedAt}}
@@ -61,6 +64,9 @@
   <p><a href="/admin/users">Back to users</a></p>
   {{with .ManagedUser}}
     <dl class="device-meta">
+      <div><dt>Email</dt><dd>{{if .Email}}{{.Email}}{{else}}—{{end}}</dd></div>
+      <div><dt>Personal vaults</dt><dd>{{.PersonalVaults}}</dd></div>
+      <div><dt>Shared vaults</dt><dd>{{.SharedVaults}}</dd></div>
       <div>
         <dt>Role</dt>
         <dd>{{if .ServerAdmin}}Server admin{{else}}User{{end}}</dd>

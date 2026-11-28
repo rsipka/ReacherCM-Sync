@@ -9,6 +9,7 @@ import (
 )
 
 var ErrOrganization = errors.New("organization or member not found")
+var ErrOrganizationName = errors.New("organization name already in use")
 var ErrOrganizationRole = errors.New("insufficient organization permission")
 var ErrOrganizationOwner = errors.New("organization owner cannot be removed")
 var ErrOrganizationVaultOwner = errors.New("member owns a shared vault and must transfer it before removal")
@@ -27,6 +28,9 @@ type OrganizationMember struct {
 func (s *Store) CreateOrganization(ctx context.Context, accountID int64, name string) (Organization, error) {
 	org := Organization{Name: name, Role: "owner"}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := checkOrganizationName(ctx, tx, name, ""); err != nil {
+			return err
+		}
 		if err := tx.QueryRow(ctx, `INSERT INTO organizations (name) VALUES ($1) RETURNING id::text`, name).Scan(&org.ID); err != nil {
 			return err
 		}

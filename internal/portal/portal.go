@@ -24,7 +24,7 @@ import (
 //go:embed templates/*.html static/*
 var assets embed.FS
 
-var pages = template.Must(template.New("portal").Funcs(template.FuncMap{"deviceTime": deviceTime}).ParseFS(assets, "templates/*.html"))
+var pages = template.Must(template.New("portal").Funcs(template.FuncMap{"deviceTime": deviceTime, "bundleSize": bundleSize}).ParseFS(assets, "templates/*.html"))
 var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{2,31}$`)
 var serverBuild = buildinfo.Read()
 
@@ -94,6 +94,11 @@ type page struct {
 	DevicePlatform    string
 	Devices           []store.Device
 	PublicURL         string
+
+	AdminOrganizations []store.AdminOrganization
+	AdminOrganization  *store.AdminOrganization
+	OrganizationQuery  string
+	OrganizationNext   int
 
 	Theme              string
 	PreferenceRevision int64
@@ -180,6 +185,9 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("POST /admin/settings/backups/schedule", p.serverAdmin(p.saveBackupSchedule))
 	mux.HandleFunc("POST /admin/settings/backups/run", p.serverAdmin(p.runBackupNow))
 	mux.HandleFunc("POST /admin/settings/{section}", p.serverAdmin(p.changeServerSettings))
+	mux.HandleFunc("GET /admin/organizations", p.serverAdmin(p.adminOrganizations))
+	mux.HandleFunc("GET /admin/organizations/{org}", p.serverAdmin(p.adminOrganization))
+	mux.HandleFunc("POST /admin/organizations/{org}/{action}", p.serverAdmin(p.changeAdminOrganization))
 	mux.HandleFunc("GET /admin/users", p.serverAdmin(p.adminUsers))
 	mux.HandleFunc("GET /admin/users/{username}", p.serverAdmin(p.adminUser))
 	mux.HandleFunc("POST /admin/users/{username}/access", p.serverAdmin(p.changeUserAccess))

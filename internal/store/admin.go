@@ -13,16 +13,25 @@ var ErrServerAdmin = errors.New("server administrator access required")
 const AdminUserPageSize = 50
 
 type AdminUser struct {
-	Username      string
-	ServerAdmin   bool
-	CreatedAt     time.Time
-	ActiveDevices int
-	SuspendedAt   *time.Time
+	Username       string
+	ServerAdmin    bool
+	CreatedAt      time.Time
+	ActiveDevices  int
+	SuspendedAt    *time.Time
+	Email          string
+	PersonalVaults int
+	SharedVaults   int
 }
+
+// Count synced vaults across both ownership and current sharing grants.
+const adminVaultCounts = `(SELECT count(*) FROM personal_vault_bundles p WHERE p.account_id=a.id),
+	(SELECT count(*) FROM organization_vaults v WHERE v.owner_account_id=a.id AND v.bundle IS NOT NULL)
+	+ (SELECT count(*) FROM organization_vault_grants g JOIN organization_vaults v USING (organization_id,vault_id)
+		WHERE g.account_id=a.id AND v.owner_account_id<>a.id AND v.bundle IS NOT NULL)`
 
 func (s *Store) AdminUsers(ctx context.Context, query, after string) ([]AdminUser, error) {
 	rows, err := s.pool.Query(ctx, `SELECT a.username,a.server_admin,a.created_at,
-		(SELECT count(*) FROM devices d WHERE d.account_id=a.id AND d.revoked_at IS NULL), a.suspended_at
+		(SELECT count(*) FROM devices d WHERE d.account_id=a.id AND d.revoked_at IS NULL), a.suspended_at, COALESCE(a.email,''), `+adminVaultCounts+`
 		FROM accounts a WHERE strpos(a.username,$1)>0 AND a.username>$2
 		ORDER BY a.username LIMIT $3`, query, after, AdminUserPageSize+1)
 	if err != nil {
