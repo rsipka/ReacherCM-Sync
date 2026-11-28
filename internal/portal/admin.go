@@ -93,6 +93,9 @@ func (p *Portal) renderAdminUser(w http.ResponseWriter, r *http.Request, account
 		fail(w, err)
 		return
 	}
+	if user.SuspendedAt != nil && p.settings.defaults.AllowImmediateAccountDeletion {
+		user.DeletionCooldownMet = true
+	}
 	data := page{Title: user.Username, View: "admin-user", Session: account.Username, ManagedUser: &user, Error: issue}
 	switch r.URL.Query().Get("access") {
 	case "suspend":
@@ -151,7 +154,7 @@ func (p *Portal) deleteAdminUser(w http.ResponseWriter, r *http.Request, account
 		p.renderAdminUser(w, r, account, http.StatusBadRequest, "Type the exact username to confirm deletion.")
 		return
 	}
-	switch err := p.store.DeleteAccount(r.Context(), account.ID, p.cookie(r, "session"), hash, username); {
+	switch err := p.store.DeleteAccount(r.Context(), account.ID, p.cookie(r, "session"), hash, username, p.settings.defaults.AllowImmediateAccountDeletion); {
 	case err == nil:
 		redirect(w, r, "/admin/users?access=deleted")
 	case errors.Is(err, store.ErrSession):
@@ -160,6 +163,8 @@ func (p *Portal) deleteAdminUser(w http.ResponseWriter, r *http.Request, account
 		http.NotFound(w, r)
 	case errors.Is(err, store.ErrServerAdmin), errors.Is(err, store.ErrProtectedAdmin):
 		http.Error(w, "This account cannot be deleted by this administrator.", http.StatusForbidden)
+	case errors.Is(err, store.ErrAccountDeletionRequiresSuspension):
+		p.renderAdminUser(w, r, account, http.StatusConflict, "Suspend this account before deleting it.")
 	case errors.Is(err, store.ErrAccountDeletionTooSoon):
 		p.renderAdminUser(w, r, account, http.StatusConflict, "The account must be suspended for 30 consecutive days before deletion.")
 	case errors.Is(err, store.ErrAccountDeletionMemberships):

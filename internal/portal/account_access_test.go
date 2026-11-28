@@ -329,4 +329,31 @@ func TestAdminAccountDeletion(t *testing.T) {
 	if _, err := db.RedeemOrganizationInvite(ctx, invite, "member", "", hash, 0); !errors.Is(err, store.ErrUsername) {
 		t.Fatalf("registration with an organization invite and reserved username returned %v", err)
 	}
+
+	must(db.CreateAccount(ctx, "immediate", "", hash, "open", ""))
+	immediate, _, err := db.Credentials(ctx, "immediate")
+	must(err)
+	invite, err = db.IssueOrganizationInvite(ctx, org.ID, owner.ID, "immediate")
+	must(err)
+	_, err = db.RedeemOrganizationInvite(ctx, invite, "immediate", "", "", immediate.ID)
+	must(err)
+	handler, err := NewWithSettings(ctx, db, origin, 1024, SettingsDefaults{
+		Registration: "open", AllowImmediateAccountDeletion: true,
+	}, nil)
+	must(err)
+	server = httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	admin = deviceTestClient(t)
+	post(admin, "/sign-in", "/sign-in", url.Values{"username": {"owner"}, "password": {testPassword}}, http.StatusSeeOther)
+	const immediateDetail = "/admin/users/immediate"
+	confirm.Set("confirm_username", "immediate")
+	post(admin, immediateDetail, immediateDetail+"/delete", confirm, http.StatusConflict)
+	post(admin, immediateDetail, immediateDetail+"/access", access, http.StatusSeeOther)
+	post(admin, immediateDetail, immediateDetail+"/delete", confirm, http.StatusConflict)
+	must(db.ChangeOrganizationMember(ctx, org.ID, owner.ID, "immediate", ""))
+	if body := get(admin, immediateDetail, http.StatusOK); !strings.Contains(body, "Delete account permanently") {
+		t.Fatal("the immediate deletion setting did not make the form available after suspension")
+	}
+	post(admin, immediateDetail, immediateDetail+"/delete", confirm, http.StatusSeeOther)
+	get(admin, immediateDetail, http.StatusNotFound)
 }
