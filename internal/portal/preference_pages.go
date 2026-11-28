@@ -5,7 +5,9 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,9 +45,10 @@ type preferenceChoice struct {
 
 type preferenceRow struct {
 	preferenceDefinition
-	Key, Name, Value, Fingerprint, Status, Help string
-	Present                                     bool
-	Options                                     []preferenceChoice
+	Key, Name, Value, AccountValue, Fingerprint, Help string
+	DeviceStatus, LocalValue                          string
+	Present, Editing                                  bool
+	Options                                           []preferenceChoice
 }
 
 type preferenceGroup struct {
@@ -55,8 +58,9 @@ type preferenceGroup struct {
 }
 
 type preferenceEditorState struct {
-	key   string
-	draft *string
+	key     string
+	draft   *string
+	editing bool
 }
 
 func preferenceFingerprint(value string, present bool) string {
@@ -127,41 +131,50 @@ func preferenceGroups(values map[string]string, report *store.DevicePreferenceRe
 				continue
 			}
 			row := preferenceRow{preferenceDefinition: definition, Key: key, Name: preferenceLabels[definition.Label]}
-			if report == nil {
-				row.Value, row.Present = values[key]
-				row.Fingerprint = preferenceFingerprint(row.Value, row.Present)
-				if key == edit.key && edit.draft != nil {
+			row.Value, row.Present = values[key]
+			row.Fingerprint = preferenceFingerprint(row.Value, row.Present)
+			row.AccountValue = "Not set"
+			if row.Present {
+				row.AccountValue = row.Value
+				if definition.Kind == "boolean" || definition.Kind == "enum" || row.Value == "" {
+					row.AccountValue = preferenceChoiceLabel(key, row.Value)
+				}
+			}
+			if key == edit.key {
+				row.Editing = edit.editing
+				if edit.draft != nil {
 					row.Value = *edit.draft
 				}
-				row.Help = preferenceHelp(key, definition.Kind, definition.Choices)
-				choices := definition.Choices
-				if definition.Kind == "boolean" {
-					choices = []string{"true", "false"}
+			}
+			row.Help = preferenceHelp(key, definition.Kind, definition.Choices)
+			choices := definition.Choices
+			if definition.Kind == "boolean" {
+				choices = []string{"true", "false"}
+			}
+			if definition.Kind == "enum" || definition.Kind == "boolean" {
+				for _, choice := range choices {
+					row.Options = append(row.Options, preferenceChoice{choice, preferenceChoiceLabel(key, choice)})
 				}
-				if definition.Kind == "enum" || definition.Kind == "boolean" {
-					for _, choice := range choices {
-						row.Options = append(row.Options, preferenceChoice{choice, preferenceChoiceLabel(key, choice)})
-					}
-				}
-			} else {
-				row.Value, row.Present = report.LocalValues[key]
-				if row.Present {
-					row.Value = preferenceChoiceLabel(key, row.Value)
+			}
+
+			if report != nil {
+				if value, present := report.LocalValues[key]; present {
+					row.LocalValue = preferenceChoiceLabel(key, value)
 				}
 				switch report.Modes[key] {
 				case "sync":
-					row.Status = "Sync"
+					row.DeviceStatus = "Syncs with account"
 					if !report.SyncEnabled {
-						row.Status = "Sync paused"
+						row.DeviceStatus = "Sync paused"
 					}
 				case "keep_local":
-					row.Status = "Keep local"
+					row.DeviceStatus = "Keep local"
 				case "device_only":
-					row.Status = "Device only"
+					row.DeviceStatus = "Device only"
 				case "unavailable":
-					row.Status = "Unavailable on this device"
+					row.DeviceStatus = "Unavailable"
 				default:
-					row.Status = "No report for this setting"
+					row.DeviceStatus = "No report for this setting"
 				}
 			}
 			group.Open = group.Open || key == edit.key
@@ -175,13 +188,69 @@ func preferenceGroups(values map[string]string, report *store.DevicePreferenceRe
 	return groups
 }
 
+func preferencesURL(deviceID, savedKey string) string {
+	target := url.URL{Path: "/account/preferences"}
+	query := url.Values{}
+	if deviceID != "" {
+		query.Set("device", deviceID)
+	}
+	if savedKey != "" {
+		query.Set("saved", savedKey)
+		target.Fragment = "preference-" + savedKey
+	}
+	target.RawQuery = query.Encode()
+	return target.String()
+}
+
+func (p *Portal) redirectDevicePreferences(w http.ResponseWriter, r *http.Request, account store.Account) {
+	device, err := p.store.FindDevice(r.Context(), account.ID, r.PathValue("id"))
+	if errors.Is(err, store.ErrDevice) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	redirect(w, r, preferencesURL(device.ID, ""))
+}
+
+func (p *Portal) preferencePage(w http.ResponseWriter, r *http.Request, account store.Account, deviceID string) (page, bool) {
+	data := page{Title: "Preferences", View: "preferences", Session: account.Username}
+	devices, err := p.store.Devices(r.Context(), account.ID)
+	if err != nil {
+		fail(w, err)
+		return page{}, false
+	}
+	data.Devices = devices
+	if deviceID == "" && len(devices) > 0 {
+		deviceID = devices[0].ID
+	}
+	if deviceID != "" {
+		device, err := p.store.DevicePreferences(r.Context(), account.ID, deviceID)
+		if errors.Is(err, store.ErrDevice) {
+			http.NotFound(w, r)
+			return page{}, false
+		}
+		if err != nil {
+			fail(w, err)
+			return page{}, false
+		}
+		data.DevicePreferences = &device
+	}
+	return data, true
+}
+
 func (p *Portal) accountPreferences(w http.ResponseWriter, r *http.Request, account store.Account) {
+	data, ok := p.preferencePage(w, r, account, r.URL.Query().Get("device"))
+	if !ok {
+		return
+	}
 	snapshot, err := p.store.Preferences(r.Context(), store.PreferenceOwner{AccountID: account.ID})
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	data := page{Title: "Preferences", View: "account-preferences", Session: account.Username}
 	key := r.URL.Query().Get("saved")
 	if _, ok := preferenceCatalog[key]; ok {
 		data.Message = "Preference saved."
@@ -191,7 +260,11 @@ func (p *Portal) accountPreferences(w http.ResponseWriter, r *http.Request, acco
 
 func (p *Portal) renderAccountPreferences(w http.ResponseWriter, r *http.Request, status int, data page, snapshot store.Preferences, edit preferenceEditorState) {
 	data.EditorRevision = snapshot.Revision
-	data.PreferenceGroups = preferenceGroups(snapshot.Values, nil, edit)
+	var report *store.DevicePreferenceReport
+	if data.DevicePreferences != nil {
+		report = data.DevicePreferences.Report
+	}
+	data.PreferenceGroups = preferenceGroups(snapshot.Values, report, edit)
 	p.render(w, r, status, data)
 }
 
@@ -210,7 +283,11 @@ func (p *Portal) saveAccountPreference(w http.ResponseWriter, r *http.Request, a
 		http.Error(w, "Invalid preference revision.", http.StatusBadRequest)
 		return
 	}
-	data := page{Title: "Preferences", View: "account-preferences", Session: account.Username}
+	deviceID := r.PostForm.Get("device")
+	data, ok := p.preferencePage(w, r, account, deviceID)
+	if !ok {
+		return
+	}
 	owner := store.PreferenceOwner{AccountID: account.ID}
 	action := r.PostForm.Get("action")
 	var value *string
@@ -228,7 +305,7 @@ func (p *Portal) saveAccountPreference(w http.ResponseWriter, r *http.Request, a
 			return
 		}
 		data.Error = "Check the value for " + preferenceLabels[definition.Label] + "."
-		p.renderAccountPreferences(w, r, http.StatusBadRequest, data, snapshot, preferenceEditorState{key: key, draft: value})
+		p.renderAccountPreferences(w, r, http.StatusBadRequest, data, snapshot, preferenceEditorState{key: key, draft: value, editing: true})
 		return
 	}
 	var snapshot store.Preferences
@@ -240,7 +317,7 @@ func (p *Portal) saveAccountPreference(w http.ResponseWriter, r *http.Request, a
 			return
 		}
 		if !conflict {
-			redirect(w, r, "/account/preferences?saved="+key+"#preference-"+key)
+			redirect(w, r, preferencesURL(deviceID, key))
 			return
 		}
 		current, exists := snapshot.Values[key]
@@ -250,5 +327,5 @@ func (p *Portal) saveAccountPreference(w http.ResponseWriter, r *http.Request, a
 		revision = snapshot.Revision
 	}
 	data.Error = "Preferences changed while you were editing. Review the latest value and try again."
-	p.renderAccountPreferences(w, r, http.StatusConflict, data, snapshot, preferenceEditorState{key: key})
+	p.renderAccountPreferences(w, r, http.StatusConflict, data, snapshot, preferenceEditorState{key: key, editing: true})
 }

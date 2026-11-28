@@ -80,23 +80,3 @@ func (p *Portal) reportDevicePreferences(w http.ResponseWriter, r *http.Request)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
-
-func (p *Portal) viewDevicePreferences(w http.ResponseWriter, r *http.Request, account store.Account) {
-	device, err := p.store.DevicePreferences(r.Context(), account.ID, r.PathValue("id"))
-	if errors.Is(err, store.ErrDevice) {
-		http.NotFound(w, r)
-		return
-	}
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	data := page{
-		Title: "Device preferences", View: "device-preferences", Session: account.Username,
-		DevicePreferences: device,
-	}
-	if device.Report != nil {
-		data.PreferenceGroups = preferenceGroups(nil, device.Report, preferenceEditorState{})
-	}
-	p.render(w, r, http.StatusOK, data)
-}
