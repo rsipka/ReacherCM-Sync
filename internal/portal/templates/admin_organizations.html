@@ -1,0 +1,65 @@
+{{define "admin-organizations"}}
+  <p class="muted">View and manage every organization on this server.</p>
+  <div class="management-toolbar">
+    <form class="search-form" action="/admin/organizations">
+      <label for="organization-search">Search by organization name</label>
+      <div class="inline-form">
+        <input type="search" id="organization-search" name="q" value="{{.OrganizationQuery}}" maxlength="64">
+        <button class="button secondary" type="submit">Search</button>
+        {{if .OrganizationQuery}}<a href="/admin/organizations">Clear</a>{{end}}
+      </div>
+    </form>
+  </div>
+  {{if .AdminOrganizations}}
+    <div class="table-scroll" role="region" aria-label="All organizations" tabindex="0">
+      <table class="management-table">
+        <thead><tr><th scope="col">Organization</th><th scope="col">Owner</th><th scope="col">Members</th><th scope="col">Synced vaults</th><th scope="col">Created</th></tr></thead>
+        <tbody>
+          {{range .AdminOrganizations}}
+            <tr>
+              <th scope="row"><a href="/admin/organizations/{{.ID}}">{{.Name}}</a></th>
+              <td>{{if .Owner}}<a href="/admin/users/{{.Owner}}">{{.Owner}}</a>{{else}}<span class="muted">—</span>{{end}}</td>
+              <td>{{.Members}}</td><td>{{.SyncedVaults}}</td><td>{{.CreatedAt.UTC.Format "02 Jan 2006"}}</td>
+            </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{if .OrganizationNext}}<p><a href="?q={{.OrganizationQuery}}&amp;offset={{.OrganizationNext}}">Next page</a></p>{{end}}
+  {{else}}
+    <p class="empty-state">No organizations match this search.</p>
+  {{end}}
+{{end}}
+
+{{define "admin-organization"}}
+  <p><a href="/admin/organizations">Back to all organizations</a></p>
+  {{with .AdminOrganization}}
+    <dl class="device-meta">
+      <div><dt>Organization ID</dt><dd><code>{{.ID}}</code></dd></div>
+      <div><dt>Owner</dt><dd>{{if .Owner}}<a href="/admin/users/{{.Owner}}">{{.Owner}}</a>{{else}}—{{end}}</dd></div>
+      <div><dt>Members</dt><dd>{{.Members}}</dd></div>
+      <div><dt>Shared vaults</dt><dd>{{.Vaults}} ({{.SyncedVaults}} synced)</dd></div>
+    </dl>
+    <section class="settings-section">
+      <h2>Rename organization</h2>
+      <form class="fields account-form" action="/admin/organizations/{{.ID}}/rename" method="post">
+        {{template "csrf" $}}
+        <div><label for="organization-name">Organization name</label><input id="organization-name" name="name" value="{{.Name}}" maxlength="64" required></div>
+        <div><label for="rename-password">Your current password</label><input id="rename-password" name="current_password" type="password" autocomplete="current-password" required maxlength="1024"></div>
+        <button class="button secondary" type="submit">Save name</button>
+      </form>
+    </section>
+    <section class="settings-section">
+      <h2>Delete organization</h2>
+      <p class="notice warning">This permanently deletes the organization’s server data, including its shared vaults, snapshots, memberships, and invitations. Copies already saved on devices can remain there.</p>
+      <form class="fields account-form" action="/admin/organizations/{{.ID}}/delete" method="post">
+        {{template "csrf" $}}
+        <input type="hidden" name="members" value="{{.Members}}">
+        <input type="hidden" name="vaults" value="{{.Vaults}}">
+        <div><label for="organization-delete-name">Type {{.Name}} to confirm</label><input id="organization-delete-name" name="confirm_name" maxlength="64" required></div>
+        <div><label for="delete-password">Your current password</label><input id="delete-password" name="current_password" type="password" autocomplete="current-password" required maxlength="1024"></div>
+        <button class="button danger" type="submit">Delete organization permanently</button>
+      </form>
+    </section>
+  {{end}}
+{{end}}

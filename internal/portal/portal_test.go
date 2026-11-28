@@ -162,8 +162,9 @@ func TestAccountPortal(t *testing.T) {
 		t.Fatal("another account's email was visible")
 	}
 	admin := get("/admin/users", http.StatusOK)
-	if !strings.Contains(admin, "Server admin") || !strings.Contains(admin, "member") || strings.Contains(admin, "example.com") {
-		t.Fatal("admin directory did not show usernames and roles with private emails omitted")
+	if !strings.Contains(admin, "Server admin") || !strings.Contains(admin, "member") ||
+		!strings.Contains(admin, "User&#43;tag@example.com") || !strings.Contains(admin, "Personal vaults") || !strings.Contains(admin, "Shared vaults") {
+		t.Fatal("admin directory did not show account emails, roles, and vault count columns")
 	}
 	adminCSRF := url.Values{"csrf": {csrf(admin)}}
 	submit("/admin/users/invite", url.Values{}, http.StatusForbidden)

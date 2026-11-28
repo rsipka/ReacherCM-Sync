@@ -35,6 +35,10 @@ func (p *Portal) createOrganization(w http.ResponseWriter, r *http.Request, acco
 		return
 	}
 	org, err := p.store.CreateOrganization(r.Context(), account.ID, name)
+	if errors.Is(err, store.ErrOrganizationName) {
+		p.renderOrganizations(w, r, account, "An organization already uses that name.", http.StatusConflict)
+		return
+	}
 	if err != nil {
 		fail(w, err)
 		return

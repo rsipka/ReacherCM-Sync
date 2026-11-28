@@ -19,19 +19,22 @@ type AccountAccessEvent struct {
 }
 
 type AdminAccount struct {
-	Username    string
-	ServerAdmin bool
-	CreatedAt   time.Time
-	SuspendedAt *time.Time
-	Devices     []Device
-	AccessLog   []AccountAccessEvent
+	Username       string
+	Email          string
+	PersonalVaults int
+	SharedVaults   int
+	ServerAdmin    bool
+	CreatedAt      time.Time
+	SuspendedAt    *time.Time
+	Devices        []Device
+	AccessLog      []AccountAccessEvent
 }
 
 func (s *Store) AdminAccount(ctx context.Context, username string) (AdminAccount, error) {
 	var user AdminAccount
 	var id int64
-	err := s.pool.QueryRow(ctx, `SELECT id, username, server_admin, created_at, suspended_at FROM accounts WHERE username=$1`, username).
-		Scan(&id, &user.Username, &user.ServerAdmin, &user.CreatedAt, &user.SuspendedAt)
+	err := s.pool.QueryRow(ctx, `SELECT id, username, server_admin, created_at, suspended_at, COALESCE(email,''), `+adminVaultCounts+` FROM accounts a WHERE username=$1`, username).
+		Scan(&id, &user.Username, &user.ServerAdmin, &user.CreatedAt, &user.SuspendedAt, &user.Email, &user.PersonalVaults, &user.SharedVaults)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AdminAccount{}, ErrAccount
 	}

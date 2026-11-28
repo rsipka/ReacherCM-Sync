@@ -83,9 +83,17 @@ Share the resulting link privately. Invitations expire after 24 hours. Reset lin
 
 ### Manage account access
 
-In **Users**, open a username to see its status, active devices, and recent access changes. **Revoke all sessions and devices** signs the user out and requires fresh approval for every installation. **Suspend account** also blocks sign-in until an administrator selects **Reactivate account**. Reactivating an account allows sign-in again. Previously revoked sessions and devices still require fresh approval.
+In **Users**, open a username to see its email, synced personal and shared vault counts, status, active devices, and recent access changes. **Revoke all sessions and devices** signs the user out and requires fresh approval for every installation. **Suspend account** also blocks sign-in until an administrator selects **Reactivate account**. Reactivating an account allows sign-in again. Previously revoked sessions and devices still require fresh approval.
 
 These actions cancel pending device approvals and password reset links. Vault data and organization memberships are retained. Updated clients lock this account’s Sync-backed vaults when they receive the suspension status. Local data stays on the device and can be reopened after the user signs in and enrolls again. An offline device learns about the suspension when it checks in. Server administrator accounts are protected from these web controls.
+
+### Manage organizations
+
+Server administrators can open **Organizations → Manage all organizations** to search the server-wide directory and see each organization's owner, member count, and shared vault counts. Organization names are checked for uniqueness regardless of case and surrounding whitespace. Existing duplicates keep their names until a server administrator renames them.
+
+To delete an organization, open it in that directory, enter its current name and your current password, and select **Delete organization**. This permanently removes its shared vaults and their server-side history, memberships, and invitations. Member accounts and personal vaults remain. A deletion audit record stays on the server. Previously downloaded copies and server backup archives can still hold the data.
+
+The **Vaults** inventory shows the size of the current encrypted bundle for each synced vault you can access. Session records are encrypted before upload, and current clients supply no session count.
 
 ## Serve over HTTPS
 

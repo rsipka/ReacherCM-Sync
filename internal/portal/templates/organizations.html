@@ -1,4 +1,5 @@
 {{define "organizations"}}
+  {{if .ServerAdmin}}<p><a href="/admin/organizations">Manage all organizations</a></p>{{end}}
   {{if .Organizations}}
     <ul class="device-list">
       {{range .Organizations}}
