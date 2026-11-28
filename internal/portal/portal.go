@@ -102,11 +102,10 @@ type page struct {
 	OrganizationQuery  string
 	OrganizationNext   int
 
-	Theme              string
-	PreferenceRevision int64
-	PreferenceGroups   []preferenceGroup
-	EditorRevision     int64
-	DevicePreferences  store.DevicePreferences
+	Theme             string
+	PreferenceGroups  []preferenceGroup
+	EditorRevision    int64
+	DevicePreferences *store.DevicePreferences
 }
 
 func Username(value string) string {
@@ -159,7 +158,7 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("GET /reset-password", p.resetPage)
 	mux.HandleFunc("POST /reset-password", p.resetPassword)
 	mux.HandleFunc("GET /devices", p.signedIn(p.devices))
-	mux.HandleFunc("GET /devices/{id}/preferences", p.signedIn(p.viewDevicePreferences))
+	mux.HandleFunc("GET /devices/{id}/preferences", p.signedIn(p.redirectDevicePreferences))
 	mux.HandleFunc("GET /vaults", p.signedIn(p.vaultStatusPage))
 	mux.HandleFunc("GET /vaults/{id}/history", p.signedIn(p.vaultHistoryPage))
 	mux.HandleFunc("GET /vaults/{id}/history/{snapshot}/restore", p.signedIn(p.vaultHistoryPage))
@@ -319,7 +318,6 @@ func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data
 		if theme := prefs.Values["theme"]; validTheme(theme) {
 			data.Theme = theme
 		}
-		data.PreferenceRevision = prefs.Revision
 	}
 	switch {
 	case p.passkeys != nil && data.View == "sign-in" && !data.AllowSetup:

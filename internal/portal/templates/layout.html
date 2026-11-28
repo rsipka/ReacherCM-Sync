@@ -19,14 +19,15 @@
       <a href="/" class="wordmark">{{template "sync-mark"}}Reacher CM Sync</a>
       {{if .Session}}
         <nav aria-label="Main">
-          <a href="/devices" {{if or (eq .View "devices") (eq .View "device-preferences")}}aria-current="page"{{end}}>{{template "nav-icon" "devices"}}Devices</a>
+          <a href="/devices" {{if eq .View "devices"}}aria-current="page"{{end}}>{{template "nav-icon" "devices"}}Devices</a>
           <a href="/vaults" {{if or (eq .View "vault-status") (eq .View "vault-devices") (eq .View "vault-history")}}aria-current="page"{{end}}>{{template "nav-icon" "vaults"}}Vaults</a>
           <a href="/organizations" {{if or (eq .View "organizations") (eq .View "organization") (eq .View "organization-audit") (eq .View "admin-organizations") (eq .View "admin-organization")}}aria-current="page"{{end}}>{{template "nav-icon" "organizations"}}Organizations</a>
           {{if .ServerAdmin}}
             <a href="/admin/users" {{if or (eq .View "admin-users") (eq .View "admin-user")}}aria-current="page"{{end}}>{{template "nav-icon" "users"}}Users</a>
             <a href="/admin/settings" {{if or (eq .View "admin-settings") (eq .View "admin-backups")}}aria-current="page"{{end}}>{{template "nav-icon" "settings"}}Settings</a>
           {{end}}
-          <a href="/account" {{if or (eq .View "account") (eq .View "account-preferences")}}aria-current="page"{{end}}>{{template "nav-icon" "account"}}Account</a>
+          <a href="/account/preferences" {{if eq .View "preferences"}}aria-current="page"{{end}}>{{template "nav-icon" "settings"}}Preferences</a>
+          <a href="/account" {{if eq .View "account"}}aria-current="page"{{end}}>{{template "nav-icon" "account"}}Account</a>
           <form action="/sign-out" method="post">
             {{template "csrf" .}}
             <button class="button secondary compact" type="submit">{{template "nav-icon" "sign-out"}}Sign out</button>
@@ -48,10 +49,8 @@
       {{else if eq .View "devices"}}
         {{if .SuggestMFA}}<p class="notice">Protect your account with <a href="/account/security">two-factor authentication</a>.</p>{{end}}
         {{template "devices" .}}
-      {{else if eq .View "device-preferences"}}
-        {{template "device-preferences" .}}
-      {{else if eq .View "account-preferences"}}
-        {{template "account-preferences" .}}
+      {{else if eq .View "preferences"}}
+        {{template "preferences" .}}
       {{else if eq .View "vault-status"}}
         {{template "vault-status" .}}
       {{else if eq .View "vault-devices"}}
@@ -184,24 +183,7 @@
 
 {{define "account"}}
   <dl class="profile"><dt>Username</dt><dd>{{.Session}}</dd></dl>
-  <p><a href="/account/preferences">Manage application preferences</a></p>
-  <h2>Appearance</h2>
-  <form class="fields account-form" action="/account/theme" method="post">
-    {{template "csrf" .}}
-    <input type="hidden" name="revision" value="{{.PreferenceRevision}}">
-    <div>
-      <label for="account-theme">Theme</label>
-      <select id="account-theme" name="theme" aria-describedby="theme-hint">
-        <option value="system"{{if eq .Theme "system"}} selected{{end}}>System</option>
-        <option value="light"{{if eq .Theme "light"}} selected{{end}}>Light</option>
-        <option value="dark"{{if eq .Theme "dark"}} selected{{end}}>Dark</option>
-      </select>
-      <p class="hint" id="theme-hint">Applies to this portal and devices that sync the base theme mode.</p>
-    </div>
-    <button class="button primary" type="submit">Save theme</button>
-  </form>
-  <h2>Two-factor authentication</h2>
-  <p><a href="/account/security">Manage two-factor authentication</a></p>
+  <p><a href="/account/preferences">App preferences and portal theme</a></p>
   <h2>Email address</h2>
   <p class="muted">To remove your email, clear the field and save.</p>
   <form class="fields account-form" action="/account/email" method="post">

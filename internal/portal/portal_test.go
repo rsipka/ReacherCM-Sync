@@ -196,9 +196,13 @@ func TestAccountPortal(t *testing.T) {
 	if !strings.Contains(memberAccount, `name="email" type="email" value="User&#43;tag@example.com"`) {
 		t.Fatal("registration email was not saved")
 	}
-	if !strings.Contains(memberAccount, `<option value="system" selected>`) ||
-		!strings.Contains(memberAccount, `href="/static/portal-dark.css" media="(prefers-color-scheme: dark)"`) {
+	if !strings.Contains(memberAccount, `href="/static/portal-dark.css" media="(prefers-color-scheme: dark)"`) {
 		t.Fatal("an account without a preference should follow the system theme")
+	}
+	noDevices := get("/account/preferences", http.StatusOK)
+	if !strings.Contains(noDevices, "Enrolled devices will appear here") ||
+		!strings.Contains(noDevices, `id="value-theme"`) || strings.Contains(noDevices, "Device to compare") {
+		t.Fatal("accounts without devices should still have an account preference editor")
 	}
 	submit("/account/theme", url.Values{"theme": {"dark"}, "revision": {"0"}}, http.StatusForbidden)
 	themeForm := url.Values{"csrf": {csrf(memberAccount)}, "theme": {"custom"}, "revision": {"0"}}
@@ -238,7 +242,7 @@ func TestAccountPortal(t *testing.T) {
 	submit("/sign-in", credentials(get("/sign-in", http.StatusOK), "owner", testPassword, ""), http.StatusSeeOther)
 	completeTestBrowserMFA(t, db, client, server.URL)
 
-	if body := get("/account", http.StatusOK); !strings.Contains(body, `<option value="system" selected>`) {
+	if body := get("/account", http.StatusOK); !strings.Contains(body, `<meta name="color-scheme" content="light dark">`) {
 		t.Fatal("the member's theme was applied to the owner's account")
 	}
 	reset := token("reset", "owner", time.Minute)

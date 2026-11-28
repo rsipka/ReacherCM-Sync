@@ -270,7 +270,7 @@ func TestDeviceEnrollment(t *testing.T) {
 	preferences(native, patch, first.Access, `{"revision":0,"changes":{"theme":"custom"}}`, http.StatusBadRequest)
 	preferences(browser, patch, "", `{"revision":0,"changes":{"theme":"dark"}}`, http.StatusForbidden)
 	a = preferences(native, patch, first.Access, `{"revision":0,"changes":{"theme":"light","fontSize":"18","compactLayout":"false","sessionLogFolder":"/example/logs"}}`, http.StatusOK)
-	res, err := browser.Get(server.URL + "/account")
+	res, err := browser.Get(server.URL + "/account/preferences")
 	accountPage := checkResponse(t, res, err, http.StatusOK)
 	if !strings.Contains(accountPage, `<option value="light" selected>`) || strings.Contains(accountPage, "/static/portal-dark.css") {
 		t.Fatal("the synced light preference was not applied in the portal")
@@ -351,8 +351,13 @@ func TestDeviceEnrollment(t *testing.T) {
 	if isolated.Revision != 0 || len(isolated.Values) != 0 {
 		t.Fatal("different account could see the operator's preferences")
 	}
-	firstPreferences := "/devices/" + first.DeviceID + "/preferences"
-	secondPreferences := "/devices/" + second.DeviceID + "/preferences"
+	firstPreferences := preferencesURL(first.DeviceID, "")
+	secondPreferences := preferencesURL(second.DeviceID, "")
+	legacyPreferences := "/devices/" + first.DeviceID + "/preferences"
+	_, legacyRedirect := request(browser, get, legacyPreferences, nil, "", http.StatusSeeOther)
+	if legacyRedirect != firstPreferences {
+		t.Fatalf("old device link redirects to %q, want %q", legacyRedirect, firstPreferences)
+	}
 	noReport, _ := request(browser, get, firstPreferences, nil, "", http.StatusOK)
 	if !strings.Contains(noReport, "No report yet") {
 		t.Fatal("a device without a report should say so")
@@ -376,19 +381,28 @@ func TestDeviceEnrollment(t *testing.T) {
 	report(first.Access, `{"shareLocalValues":true,"modes":{"fileEditorCommand":"device_only"},"localValues":{"fileEditorCommand":"example"}}`, http.StatusBadRequest)
 	report(first.Access, shared, http.StatusNoContent)
 	shown, _ := request(browser, get, firstPreferences, nil, "", http.StatusOK)
-	for _, want := range []string{"Local value: 21", "Local value: Top left", "Unavailable on this device", "Keep local"} {
+	_, fontRow, _ := strings.Cut(shown, `<tr id="preference-fontSize">`)
+	fontRow, _, _ = strings.Cut(fontRow, "</tr>")
+	for _, want := range []string{`>18</span>`, `Keep local</td>`, `21</td>`} {
+		if !strings.Contains(fontRow, want) {
+			t.Fatalf("font size row is missing %q", want)
+		}
+	}
+	for _, want := range []string{"Device to compare", "Account value", "Device sync", "Local value", "Top left", "Unavailable",
+		`<option value="` + first.DeviceID + `" selected>`, `<option value="` + second.DeviceID + `">`} {
 		if !strings.Contains(shown, want) {
-			t.Fatalf("device report is missing %q", want)
+			t.Fatalf("combined preferences view is missing %q", want)
 		}
 	}
 	request(other, get, firstPreferences, nil, "", http.StatusNotFound)
+	request(other, get, legacyPreferences, nil, "", http.StatusNotFound)
 	stillMissing, _ := request(browser, get, secondPreferences, nil, "", http.StatusOK)
-	if !strings.Contains(stillMissing, "No report yet") {
+	if !strings.Contains(stillMissing, "No report yet") || strings.Contains(stillMissing, "Top left</td>") {
 		t.Fatal("report from one device appeared on another device")
 	}
 	report(first.Access, private, http.StatusNoContent)
 	cleared, _ := request(browser, get, firstPreferences, nil, "", http.StatusOK)
-	if strings.Contains(cleared, "Local value:") || !strings.Contains(cleared, "Sync paused") {
+	if strings.Contains(cleared, "Top left</td>") || !strings.Contains(cleared, "Sync paused") {
 		t.Fatal("a private replacement should clear local values and show the new sync state")
 	}
 
@@ -419,6 +433,47 @@ func TestDeviceEnrollment(t *testing.T) {
 	}
 	request(native, http.MethodGet, "/api/v1/me", nil, second.Access, http.StatusOK)
 
+	report(second.Access, shared, http.StatusNoContent)
+	editor, _ := request(browser, get, secondPreferences, nil, "", http.StatusOK)
+	for _, want := range []string{`name="revision" value="4"`, `name="value" type="number" value="18"`, "Editor command", "Set in app", "Not set"} {
+		if !strings.Contains(editor, want) {
+			t.Fatalf("account editor is missing %q", want)
+		}
+	}
+	change := url.Values{"csrf": {csrf(editor)}, "device": {second.DeviceID}, "revision": {"4"}, "original": {preferenceFingerprint("18", true)}, "action": {"save"}, "value": {"20"}}
+	const font = "/account/preferences/fontSize"
+	request(other, http.MethodPost, font, change, "", http.StatusForbidden)
+	request(browser, http.MethodPost, "/account/preferences/fileEditorCommand", change, "", http.StatusNotFound)
+	_, savedURL := request(browser, http.MethodPost, font, change, "", http.StatusSeeOther)
+	if savedURL != preferencesURL(second.DeviceID, "fontSize") {
+		t.Fatalf("saving should return to the selected device, got %q", savedURL)
+	}
+	saved, _ := request(browser, get, savedURL, nil, "", http.StatusOK)
+	if !strings.Contains(saved, "Preference saved.") || !strings.Contains(saved, ">20</span>") ||
+		!strings.Contains(saved, "21</td>") {
+		t.Fatal("saving an account value should keep the selected device's local value visible")
+	}
+	change.Set("value", "22")
+	conflictPage, _ := request(browser, http.MethodPost, font, change, "", http.StatusConflict)
+	if !strings.Contains(conflictPage, `<option value="`+second.DeviceID+`" selected>`) ||
+		!strings.Contains(conflictPage, `class="preference-editor" open`) {
+		t.Fatal("conflict should keep the selected device and the editor open")
+	}
+
+	independent := url.Values{"csrf": {csrf(editor)}, "revision": {"4"}, "original": {preferenceFingerprint("false", true)}, "action": {"save"}, "value": {"true"}}
+	request(browser, http.MethodPost, "/account/preferences/compactLayout", independent, "", http.StatusSeeOther)
+	snapshot := preferences(browser, get, "", "", http.StatusOK)
+	if snapshot.Revision != 6 || snapshot.Values["fontSize"] != "20" || snapshot.Values["compactLayout"] != "true" {
+		t.Fatal("account editor overwrote a conflicting value or lost an independent change")
+	}
+	change.Set("revision", "6")
+	change.Set("action", "clear")
+	request(browser, http.MethodPost, font, change, "", http.StatusSeeOther)
+	snapshot = preferences(browser, get, "", "", http.StatusOK)
+	if _, exists := snapshot.Values["fontSize"]; exists {
+		t.Fatal("clearing the account value should remove it from the snapshot")
+	}
+
 	rotated := refresh(second.Refresh, http.StatusOK)
 	if rotated.DeviceID != second.DeviceID || rotated.Refresh == second.Refresh {
 		t.Fatal("refresh did not rotate credentials for the original device")
@@ -437,33 +492,6 @@ func TestDeviceEnrollment(t *testing.T) {
 	report(first.Access, shared, http.StatusUnauthorized)
 	request(browser, get, firstPreferences, nil, "", http.StatusNotFound)
 
-	editor, _ := request(browser, get, "/account/preferences", nil, "", http.StatusOK)
-	for _, want := range []string{`name="revision" value="4"`, `name="value" type="number" value="18"`, "Editor command", "Device only", "No account value"} {
-		if !strings.Contains(editor, want) {
-			t.Fatalf("account editor is missing %q", want)
-		}
-	}
-	change := url.Values{"csrf": {csrf(editor)}, "revision": {"4"}, "original": {preferenceFingerprint("18", true)}, "action": {"save"}, "value": {"20"}}
-	const font = "/account/preferences/fontSize"
-	request(other, http.MethodPost, font, change, "", http.StatusForbidden)
-	request(browser, http.MethodPost, "/account/preferences/fileEditorCommand", change, "", http.StatusNotFound)
-	request(browser, http.MethodPost, font, change, "", http.StatusSeeOther)
-	change.Set("value", "22")
-	request(browser, http.MethodPost, font, change, "", http.StatusConflict)
-
-	independent := url.Values{"csrf": {csrf(editor)}, "revision": {"4"}, "original": {preferenceFingerprint("false", true)}, "action": {"save"}, "value": {"true"}}
-	request(browser, http.MethodPost, "/account/preferences/compactLayout", independent, "", http.StatusSeeOther)
-	snapshot := preferences(browser, get, "", "", http.StatusOK)
-	if snapshot.Revision != 6 || snapshot.Values["fontSize"] != "20" || snapshot.Values["compactLayout"] != "true" {
-		t.Fatal("account editor overwrote a conflicting value or lost an independent change")
-	}
-	change.Set("revision", "6")
-	change.Set("action", "clear")
-	request(browser, http.MethodPost, font, change, "", http.StatusSeeOther)
-	snapshot = preferences(browser, get, "", "", http.StatusOK)
-	if _, exists := snapshot.Values["fontSize"]; exists {
-		t.Fatal("clearing the account value should remove it from the snapshot")
-	}
 }
 
 func deviceTestClient(t *testing.T) *http.Client {

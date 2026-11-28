@@ -36,8 +36,10 @@ receive `401` when they try to read or write preferences.
 
 ## Portal and device reports
 
-The account preferences page shows the full application preference catalog.
-It edits the same revisioned account snapshot as the device API. The page can
+The portal’s **Preferences** page shows the full application preference catalog.
+Use the device picker to see a device’s last reported sync choices and shared
+local values alongside the account values. The editor uses the same revisioned
+account snapshot as the device API. The page can
 retry a concurrent write to a different field and asks the user to review
 when the field they are changing has changed.
 
@@ -60,5 +62,5 @@ entry. The other mode is `unavailable`. Only catalog entries with
 actively syncing are omitted. Device-only fields eligible for reporting
 have a `deviceValueKind` for validation. Local values are off by default.
 On opt-out, the device sends a replacement report with no local values.
-The device page shows the server's last-reported time. Reports from older apps
+The Preferences page shows the selected device's last-reported time. Reports from older apps
 may be absent. Only the owner account can view a device's report in the portal.
