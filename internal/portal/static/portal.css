@@ -57,7 +57,7 @@ a { color: var(--accent); text-underline-offset: 0.2em; }
   color: #15223a;
 }
 nav { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; }
-nav a, .topbar nav button { display: inline-flex; align-items: center; gap: 0.4rem; }
+nav a, .account-menu summary, .account-menu button { display: inline-flex; align-items: center; gap: 0.4rem; }
 nav a { padding: 0.35rem 0.55rem; color: var(--muted); text-decoration: none; border-radius: 0.35rem; }
 .nav-icon { flex: none; }
 nav a[aria-current] { color: var(--accent); background: var(--tint); font-weight: 650; }
@@ -103,6 +103,51 @@ code { overflow-wrap: anywhere; }
 .rename-form { margin-top: 0.65rem; max-width: 25rem; }
 .rename-form button { margin-top: 0.5rem; }
 summary { cursor: pointer; color: var(--accent); width: fit-content; }
+.account-menu { position: relative; min-width: 0; max-width: 100%; margin-inline-start: auto; }
+.account-menu summary {
+  max-width: 100%;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.35rem;
+  color: var(--text);
+}
+.account-menu summary::-webkit-details-marker { display: none; }
+.account-menu summary::after {
+  content: "";
+  flex: none;
+  width: 0.42em;
+  height: 0.42em;
+  margin: 0 0.15rem 0.2em;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.account-menu[open] summary, .account-menu .account-menu-current { color: var(--accent); background: var(--tint); }
+.account-menu-name { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-menu-items {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(100% + 0.35rem);
+  inset-inline-end: 0;
+  display: grid;
+  width: max-content;
+  padding: 0.3rem;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 0.45rem;
+  box-shadow: var(--shadow-panel);
+}
+.account-menu button {
+  width: 100%;
+  padding: 0.35rem 0.55rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.account-menu button:hover { color: var(--accent); background: var(--tint); }
 
 .pair-qr {
   display: block;
