@@ -60,7 +60,7 @@ func TestPersonalVaultHistoryAndRestore(t *testing.T) {
 	_, otherSession, outsiderTokens := enroll(t, "outsider")
 	token, otherToken := ownerTokens.Access, outsiderTokens.Access
 	origin, _ := url.Parse("http://127.0.0.1:8080")
-	server := httptest.NewServer(New(db, origin, "invite", 1024))
+	server := httptest.NewServer(New(db, origin, "invite", 1<<20))
 	defer server.Close()
 	client := deviceTestClient(t)
 	const id = "70000000-0000-4000-8000-000000000097"
