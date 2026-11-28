@@ -298,7 +298,7 @@ docker compose exec app /reachersync reset-two-factor USERNAME
 
 ## Server settings
 
-Sign in as a server administrator and open **Settings** in the navigation. Changes to registration, OpenID Connect, and SMTP take effect when saved. The page requires your current password for changes and test emails.
+Sign in as a server administrator and open **Settings** in the navigation. Use the **Registration**, **OpenID Connect**, **Email (SMTP)**, and **Backups** tabs. Changes to registration, OpenID Connect, and SMTP take effect when saved. Changes and test emails require your current password.
 
 Deployment environment values are the defaults. Saving a section in the portal overrides those defaults for the section. **Use deployment defaults** discards the section's portal override. Database connection, listener, public URL, and request size limits are set on the deployment.
 

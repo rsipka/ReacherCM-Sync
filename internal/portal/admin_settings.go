@@ -32,22 +32,37 @@ type settingsPage struct {
 }
 
 func (p *Portal) adminSettings(w http.ResponseWriter, r *http.Request, account store.Account) {
-	message := ""
-	switch r.URL.Query().Get("saved") {
-	case "registration":
-		message = "Registration settings saved."
-	case "oidc":
-		message = "OpenID Connect settings saved."
-	case "smtp":
-		message = "SMTP settings saved."
-	case "test":
-		message = "The SMTP server accepted the test email."
+	section := r.PathValue("section")
+	if section == "" {
+		section = "registration"
 	}
-	p.renderSettings(w, r, account, requestSettings(r), http.StatusOK, message, "")
+	saved := r.URL.Query().Get("saved")
+	var message string
+	switch section {
+	case "registration":
+		if saved == section {
+			message = "Registration settings saved."
+		}
+	case "oidc":
+		if saved == section {
+			message = "OpenID Connect settings saved."
+		}
+	case "smtp":
+		switch saved {
+		case "smtp":
+			message = "SMTP settings saved."
+		case "test":
+			message = "The SMTP server accepted the test email."
+		}
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	p.renderSettings(w, r, account, section, requestSettings(r), http.StatusOK, message, "")
 }
 
-func (p *Portal) renderSettings(w http.ResponseWriter, r *http.Request, account store.Account, current *runtimeSettings, status int, message, issue string) {
-	p.render(w, r, status, page{Title: "Settings", View: "admin-settings", Session: account.Username, Message: message, Error: issue,
+func (p *Portal) renderSettings(w http.ResponseWriter, r *http.Request, account store.Account, section string, current *runtimeSettings, status int, message, issue string) {
+	p.render(w, r, status, page{Title: "Settings", View: "admin-settings", SettingsSection: section, Session: account.Username, Message: message, Error: issue,
 		Settings: &settingsPage{
 			Revision: current.revision, Registration: current.registration,
 			OIDCEnabled: current.oidcEnabled, OIDCActive: current.provider != nil,
@@ -68,30 +83,35 @@ func (p *Portal) changeServerSettings(w http.ResponseWriter, r *http.Request, ac
 		http.NotFound(w, r)
 		return
 	}
+	settingsSection := section
+	if section == "test" {
+		settingsSection = "smtp"
+	}
+	settingsURL := "/admin/settings/" + settingsSection
 	current := requestSettings(r)
 	hash, ok := p.confirmCurrentPassword(w, r, account, func() {
-		p.renderSettings(w, r, account, current, http.StatusForbidden, "", "Enter your current password to change server settings or send a test email.")
+		p.renderSettings(w, r, account, settingsSection, current, http.StatusForbidden, "", "Enter your current password to change server settings or send a test email.")
 	})
 	if !ok {
 		return
 	}
 	if section == "test" {
 		if err := current.smtp.sendTest(r.Context(), account.Email); err != nil {
-			p.renderSettings(w, r, account, current, http.StatusBadRequest, "", err.Error())
+			p.renderSettings(w, r, account, settingsSection, current, http.StatusBadRequest, "", err.Error())
 			return
 		}
-		redirect(w, r, "/admin/settings?saved=test")
+		redirect(w, r, settingsURL+"?saved=test")
 		return
 	}
 	revision, err := strconv.ParseInt(r.PostForm.Get("revision"), 10, 64)
 	if err != nil || revision != current.revision {
-		p.settingsConflict(w, r, account)
+		p.settingsConflict(w, r, account, settingsSection)
 		return
 	}
 
 	overrides, err := readSettingsForm(r, section, current.overrides)
 	if err != nil {
-		p.renderSettings(w, r, account, current, http.StatusBadRequest, "", err.Error())
+		p.renderSettings(w, r, account, settingsSection, current, http.StatusBadRequest, "", err.Error())
 		return
 	}
 	candidate := p.settings.resolve(revision+1, overrides)
@@ -112,18 +132,18 @@ func (p *Portal) changeServerSettings(w http.ResponseWriter, r *http.Request, ac
 		err = candidate.smtp.validate()
 	}
 	if err != nil {
-		p.renderSettings(w, r, account, current, http.StatusBadRequest, "", err.Error())
+		p.renderSettings(w, r, account, settingsSection, current, http.StatusBadRequest, "", err.Error())
 		return
 	}
 	encoded, err := p.settings.encode(overrides)
 	if err != nil {
-		p.renderSettings(w, r, account, current, http.StatusBadRequest, "", err.Error())
+		p.renderSettings(w, r, account, settingsSection, current, http.StatusBadRequest, "", err.Error())
 		return
 	}
 	if err := p.saveServerSettings(r.Context(), account.ID, hash, revision, encoded, candidate); err != nil {
 		switch {
 		case errors.Is(err, store.ErrSettingsChanged):
-			p.settingsConflict(w, r, account)
+			p.settingsConflict(w, r, account, settingsSection)
 		case errors.Is(err, store.ErrServerAdmin):
 			http.Error(w, "Server administrator access and current password required.", http.StatusForbidden)
 		default:
@@ -131,7 +151,7 @@ func (p *Portal) changeServerSettings(w http.ResponseWriter, r *http.Request, ac
 		}
 		return
 	}
-	redirect(w, r, "/admin/settings?saved="+section)
+	redirect(w, r, settingsURL+"?saved="+section)
 }
 
 func (p *Portal) saveServerSettings(ctx context.Context, accountID int64, hash string, revision int64, encoded []byte, candidate *runtimeSettings) error {
@@ -144,8 +164,8 @@ func (p *Portal) saveServerSettings(ctx context.Context, accountID int64, hash s
 	return nil
 }
 
-func (p *Portal) settingsConflict(w http.ResponseWriter, r *http.Request, account store.Account) {
-	p.renderSettings(w, r, account, p.settings.current.Load(), http.StatusConflict, "", "Server settings changed. Review the current values and try again.")
+func (p *Portal) settingsConflict(w http.ResponseWriter, r *http.Request, account store.Account, section string) {
+	p.renderSettings(w, r, account, section, p.settings.current.Load(), http.StatusConflict, "", "Server settings changed. Review the current values and try again.")
 }
 
 func readSettingsForm(r *http.Request, section string, overrides settingsOverrides) (settingsOverrides, error) {
