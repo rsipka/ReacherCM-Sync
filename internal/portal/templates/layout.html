@@ -180,6 +180,8 @@
 {{define "account"}}
   <dl class="profile"><dt>Username</dt><dd>{{.Session}}</dd></dl>
   <p><a href="/account/preferences">App preferences and portal theme</a></p>
+  <h2>Two-factor authentication</h2>
+  <p><a href="/account/security">Manage two-factor authentication</a></p>
   <h2>Email address</h2>
   <p class="muted">To remove your email, clear the field and save.</p>
   <form class="fields account-form" action="/account/email" method="post">

@@ -96,6 +96,16 @@ func TestPortalMFA(t *testing.T) {
 			"method": {method}, "code": {code}, "recovery": {recovery}, "request": {request}}, status)
 	}
 
+	accountSecurity := func(client *http.Client) string {
+		t.Helper()
+		account := get(client, "/account", http.StatusOK)
+		link := regexp.MustCompile(`href="([^"]+)">Manage two-factor authentication</a>`).FindStringSubmatch(account)
+		if len(link) != 2 || link[1] != mfaPath {
+			t.Fatal("Account does not link to two-factor authentication settings")
+		}
+		return get(client, link[1], http.StatusOK)
+	}
+
 	admin := deviceTestClient(t)
 	desktopRequest := store.NewToken()
 	signIn(admin, "operator", desktopRequest, withApproval(mfaPath, desktopRequest))
@@ -149,7 +159,7 @@ func TestPortalMFA(t *testing.T) {
 		t.Fatalf("old session survived MFA: %v", err)
 	}
 	get(admin, "/admin/users", http.StatusOK)
-	if body := get(admin, mfaPath, http.StatusOK); !strings.Contains(body, "Remove or replace authenticator") {
+	if body := accountSecurity(admin); !strings.Contains(body, "Remove or replace authenticator") {
 		t.Fatal("administrator cannot manage the enrolled authenticator")
 	}
 	post(admin, mfaPath+"/remove", url.Values{"password": {newPassword}, "csrf": {csrf(admin, mfaPath)}}, http.StatusForbidden)
@@ -218,8 +228,8 @@ func TestPortalMFA(t *testing.T) {
 	if body := get(member, "/devices", http.StatusOK); !strings.Contains(body, "Protect your account") {
 		t.Fatal("member was not offered optional two-factor authentication")
 	}
-	if body := get(member, mfaPath, http.StatusOK); strings.Contains(body, "Send an email code") {
-		t.Fatal("email enrollment was offered without SMTP")
+	if body := accountSecurity(member); !strings.Contains(body, "Set up authenticator app") || strings.Contains(body, "Send an email code") {
+		t.Fatal("member did not see the available enrollment methods")
 	}
 	// Simulate receipt of a code in a TLS SMTP mailbox. The browser still has
 	// to verify the challenge, and the challenge is bound to its own session.
