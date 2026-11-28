@@ -1,0 +1,10 @@
+services:
+  app:
+    networks:
+      default: {}
+      proxy: {}
+
+networks:
+  proxy:
+    external: true
+    name: ${REACHER_PROXY_NETWORK:-proxy}

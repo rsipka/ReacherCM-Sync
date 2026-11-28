@@ -113,6 +113,19 @@ Replace `sync.example.com` in the examples with your hostname. Forward requests 
 
 For Caddy and Traefik, save the examples beside `compose.yaml` and add the chosen override to the end of `COMPOSE_FILE` in `.env`. The proxy and app share a Docker network. The app's host port is removed and the database remains on the default network.
 
+### Existing reverse proxy on a shared Docker network
+
+Use `compose.proxy.yaml` when your reverse proxy already runs in a separate Docker stack on the same host. Make sure the shared Docker network exists and the proxy container is attached to it. Set these values in the Sync stack's `.env` for a GHCR installation.
+
+```dotenv
+COMPOSE_FILE=compose.yaml:compose.registry.yaml:compose.proxy.yaml
+REACHER_PROXY_NETWORK=proxy
+```
+
+For a source build, use `COMPOSE_FILE=compose.yaml:compose.proxy.yaml` and run `docker compose up -d --build --wait`. Set `REACHER_PROXY_NETWORK` to the existing network's name if it differs from `proxy`, the default.
+
+Point the proxy at `http://app:8080`. The app also stays on the default network to reach PostgreSQL. PostgreSQL and the backup worker use only the default network. The app's loopback port binding remains available on the Docker host.
+
 ### Caddy in Docker
 
 Save this as `compose.caddy.yaml` and set `COMPOSE_FILE=compose.yaml:compose.registry.yaml:compose.caddy.yaml`.
