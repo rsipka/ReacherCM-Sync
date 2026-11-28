@@ -28,13 +28,21 @@ type AdminAccount struct {
 	SuspendedAt    *time.Time
 	Devices        []Device
 	AccessLog      []AccountAccessEvent
+
+	DeletionAvailableAt *time.Time
+	DeletionCooldownMet bool
+	OrganizationCount   int
 }
 
 func (s *Store) AdminAccount(ctx context.Context, username string) (AdminAccount, error) {
 	var user AdminAccount
 	var id int64
-	err := s.pool.QueryRow(ctx, `SELECT id, username, server_admin, created_at, suspended_at, COALESCE(email,''), `+adminVaultCounts+` FROM accounts a WHERE username=$1`, username).
-		Scan(&id, &user.Username, &user.ServerAdmin, &user.CreatedAt, &user.SuspendedAt, &user.Email, &user.PersonalVaults, &user.SharedVaults)
+	err := s.pool.QueryRow(ctx, `SELECT id, username, server_admin, created_at, suspended_at, COALESCE(email,''), `+adminVaultCounts+`,
+		`+accountDeletionDate+`, COALESCE(`+accountDeletionDate+` <= statement_timestamp(),false),
+		(SELECT count(*) FROM organization_members m WHERE m.account_id=a.id)
+		FROM accounts a WHERE username=$1`, username).
+		Scan(&id, &user.Username, &user.ServerAdmin, &user.CreatedAt, &user.SuspendedAt, &user.Email, &user.PersonalVaults, &user.SharedVaults,
+			&user.DeletionAvailableAt, &user.DeletionCooldownMet, &user.OrganizationCount)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AdminAccount{}, ErrAccount
 	}

@@ -22,6 +22,9 @@ type SettingsDefaults struct {
 	OIDCEnabled  bool
 	OIDC         OIDCConfig
 	SMTP         SMTPConfig
+
+	// Deployment-only policy. Web settings cannot override it.
+	AllowImmediateAccountDeletion bool
 }
 
 type oidcSettings struct {

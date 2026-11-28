@@ -104,6 +104,27 @@
       </form>
     {{end}}
 
+    {{if and .SuspendedAt (not .ServerAdmin)}}
+      <section class="settings-section">
+        <h2>Delete account</h2>
+        {{if not .DeletionCooldownMet}}
+          <p class="muted">Deletion becomes available {{deviceTime .DeletionAvailableAt.UTC}} after 30 consecutive days of suspension.</p>
+        {{end}}
+        {{if .OrganizationCount}}
+          <p class="muted">Remove this user from all organizations before deleting the account. They still belong to {{.OrganizationCount}} {{if eq .OrganizationCount 1}}organization{{else}}organizations{{end}}.</p>
+        {{end}}
+        {{if and .DeletionCooldownMet (not .OrganizationCount)}}
+          <p class="notice warning">This permanently deletes the user's server account, personal vault, and snapshots. The username stays reserved. Copies on devices and in server backups can remain.</p>
+          <form class="fields account-form" action="/admin/users/{{.Username}}/delete" method="post">
+            {{template "csrf" $}}
+            <div><label for="delete-username">Type {{.Username}} to confirm</label><input id="delete-username" name="confirm_username" maxlength="32" required></div>
+            <div><label for="delete-user-password">Your current password</label><input id="delete-user-password" name="current_password" type="password" autocomplete="current-password" maxlength="1024" required></div>
+            <button class="button danger" type="submit">Delete account permanently</button>
+          </form>
+        {{end}}
+      </section>
+    {{end}}
+
     <h2>Active devices</h2>
     {{if .Devices}}
       <ul class="compact-list">

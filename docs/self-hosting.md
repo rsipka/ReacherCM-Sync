@@ -87,6 +87,12 @@ In **Users**, open a username to see its email, synced personal and shared vault
 
 These actions cancel pending device approvals and password reset links. Vault data and organization memberships are retained. Updated clients lock this account’s Sync-backed vaults when they receive the suspension status. Local data stays on the device and can be reopened after the user signs in and enrolls again. An offline device learns about the suspension when it checks in. Server administrator accounts are protected from these web controls.
 
+By default, a server administrator can manually delete a regular account from its **Users** detail page after 30 consecutive days of suspension. Reactivating and suspending again starts a new 30-day wait. Before deletion, remove the user from every organization through the normal member-removal workflow. Transfer any shared vaults the user owns before removing their membership. A user who owns an organization can stay suspended while that organization is retained.
+
+Set `ALLOW_IMMEDIATE_ACCOUNT_DELETION=true` in the app environment to skip the 30-day wait. The default is `false`. For Docker Compose, add the setting to `.env` and run `docker compose up -d app` to recreate the service. For a standalone binary, set the environment variable and restart the server. An administrator must still suspend the account and manually confirm deletion. Organization membership and administrator-account protections still apply.
+
+Deletion requires the exact username and the administrator's current password. It removes the account, sync preferences, personal vault and snapshots, and linked sign-in methods from the live server. The server keeps an audit record and reserves the former username to prevent another account from taking it over. Copies on devices and in older backups can remain.
+
 ### Manage organizations
 
 Server administrators can open **Organizations → Manage all organizations** to search the server-wide directory and see each organization's owner, member count, and shared vault counts. Organization names are checked for uniqueness regardless of case and surrounding whitespace. Existing duplicates keep their names until a server administrator renames them.

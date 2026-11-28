@@ -93,6 +93,10 @@ func run(args []string) error {
 		fmt.Println(link.String())
 		return nil
 	}
+	allowImmediateAccountDeletion, err := strconv.ParseBool(env("ALLOW_IMMEDIATE_ACCOUNT_DELETION", "false"))
+	if err != nil {
+		return errors.New("ALLOW_IMMEDIATE_ACCOUNT_DELETION must be true or false")
+	}
 	oidcEnabled, err := strconv.ParseBool(env("OIDC_ENABLED", "false"))
 	if err != nil {
 		return errors.New("OIDC_ENABLED must be true or false")
@@ -111,6 +115,7 @@ func run(args []string) error {
 	}
 	defaults := portal.SettingsDefaults{
 		Registration: registration, OIDCEnabled: oidcEnabled,
+		AllowImmediateAccountDeletion: allowImmediateAccountDeletion,
 		OIDC: portal.OIDCConfig{
 			Issuer: os.Getenv("OIDC_ISSUER"), Name: env("OIDC_NAME", "OpenID Connect"),
 			ClientID: os.Getenv("OIDC_CLIENT_ID"), ClientSecret: os.Getenv("OIDC_CLIENT_SECRET"),
