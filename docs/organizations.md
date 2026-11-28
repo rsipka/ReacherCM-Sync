@@ -28,6 +28,14 @@ The page shows vault names from the bundle header and falls back to the vault ID
 
 Select **Manage vault** or **View device status** on a vault to see the active devices signed in to your account. **Up to date** means a device reported applying the current revision. **Behind** means its last report was for an earlier revision. **No report yet** means the server has received no confirmation for that device and vault. Update the app and let it sync to populate this view. Organization members and admins see their own devices, and revoked devices no longer appear.
 
+## Restore a shared vault snapshot
+
+A vault owner can open **Vaults → Manage vault → Vault history** for a shared vault. The server retains the ten most recent replaced encrypted revisions and up to three **Before restore** snapshots. Choose a snapshot and confirm the request in the portal, then use **Review portal restore** beside that shared vault in **Settings → Sync & Backup → Sync status** on an unlocked installation.
+
+The owner’s device re-encrypts the restored contents with the current vault key. The server saves the active revision and publishes the restore atomically, preserving the current grants. Restored contents are visible to everyone who currently has vault access. A pending restore pauses uploads and is cancelled automatically when grants, ownership, or the key change. Requests, cancellations by the owner, and completed restores appear in the organization audit log.
+
+Snapshots sealed with a previous vault key remain visible in history. Restore is available for snapshots sealed with the current key. Update syncing installations before restoring. Devices that support restore preserve conflicting unsynced edits as copies.
+
 ## Audit log
 
 Organization owners and admins can open **Audit log** from the organization's page. It lists successful organization creation, invitations and joins, member role changes and removals, vault creation and grant changes, ownership transfers, revocations, and key rotations. Each entry shows when the action occurred, who performed it, and the affected username or vault ID when applicable.

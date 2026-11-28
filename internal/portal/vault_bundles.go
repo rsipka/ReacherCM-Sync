@@ -165,7 +165,7 @@ func (p *Portal) putVaultBundle(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		err = p.store.WriteSharedVault(r.Context(), token, org, id, expected, bundle, epoch)
+		err = p.store.WriteSharedVault(r.Context(), token, org, id, expected, bundle, epoch, r.Header.Get("X-Reacher-Vault-History") == "1")
 	}
 	switch {
 	case errors.Is(err, store.ErrDeviceToken):
@@ -174,8 +174,6 @@ func (p *Portal) putVaultBundle(w http.ResponseWriter, r *http.Request) {
 		jsonResponse(w, http.StatusConflict, map[string]string{"error": "personal_vault_exists"})
 	case errors.Is(err, store.ErrVaultRestoreUpgrade):
 		jsonResponse(w, http.StatusUpgradeRequired, map[string]string{"error": "vault_restore_update_required"})
-	case errors.Is(err, store.ErrVaultRestorePending):
-		jsonResponse(w, http.StatusLocked, map[string]string{"error": "vault_restore_pending"})
 	case errors.Is(err, store.ErrVaultRevision):
 		jsonResponse(w, http.StatusPreconditionFailed, map[string]string{"error": "vault_revision_changed"})
 	case err != nil:

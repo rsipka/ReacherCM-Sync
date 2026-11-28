@@ -1,29 +1,32 @@
 {{define "snapshot-date"}}{{if .UploadedAt}}{{deviceTime .UploadedAt}}{{else}}{{deviceTime .SavedAt}}{{end}}{{end}}
 
 {{define "vault-history"}}
-  <p><a href="/vaults/{{.VaultStatus.ID}}/devices">Back to vault details</a></p>
+  <p><a href="{{template "vault-path" .VaultStatus}}/devices">Back to vault details</a></p>
+  {{if .VaultHistory.RotationRequired}}<p class="notice warning">Finish key rotation in Reacher CM before requesting a restore.</p>{{end}}
   {{if .VaultHistory.Pending}}
     <section class="settings-section">
       <h2>Restore awaiting confirmation</h2>
       <p>Open <strong>Settings → Sync &amp; Backup → Sync</strong> in Reacher CM and choose <strong>Review portal restore</strong>. Vault uploads are paused until you confirm there or cancel here.</p>
-      <form method="post" action="/vaults/{{.VaultStatus.ID}}/history/cancel" class="actions">
+      <form method="post" action="{{template "vault-path" .VaultStatus}}/history/cancel" class="actions">
         {{template "csrf" .}}
         <input type="hidden" name="restore_request" value="{{.VaultHistory.Pending}}">
         <button class="button secondary" type="submit">Cancel restore request</button>
       </form>
     </section>
-  {{else if .RestoreSnapshot}}
+  {{else if and .RestoreSnapshot (not .VaultHistory.RotationRequired)}}
     <dl class="vault-meta">
       <div><dt>Snapshot</dt><dd>{{template "snapshot-date" .RestoreSnapshot}}</dd></div>
       <div><dt>Snapshot revision</dt><dd><code>{{.RestoreSnapshot.ETag}}</code></dd></div>
       <div><dt>Active revision</dt><dd><code>{{.VaultHistory.Revision}}</code></dd></div>
     </dl>
     <p>The active vault is saved as a <strong>Before restore</strong> snapshot when Reacher CM applies this restore. Confirm it from an unlocked installation to finish.</p>
-    <form method="post" action="/vaults/{{.VaultStatus.ID}}/history/{{.RestoreSnapshot.ID}}/restore" class="actions">
+    {{if .VaultStatus.OrganizationID}}<p>Restored items will be available to everyone who currently has access to this vault.</p>{{end}}
+    <form method="post" action="{{template "vault-path" .VaultStatus}}/history/{{.RestoreSnapshot.ID}}/restore" class="actions">
       {{template "csrf" .}}
       <input type="hidden" name="revision" value="{{.VaultHistory.Revision}}">
+      {{if .VaultStatus.OrganizationID}}<input type="hidden" name="acl_version" value="{{.VaultHistory.ACLVersion}}">{{end}}
       <button class="button danger" type="submit">Request restore</button>
-      <a href="/vaults/{{.VaultStatus.ID}}/history">Cancel</a>
+      <a href="{{template "vault-path" .VaultStatus}}/history">Cancel</a>
     </form>
   {{else if .VaultHistory.Snapshots}}
     <ul class="compact-list">
@@ -34,7 +37,7 @@
             {{if .BeforeRestore}}<span class="badge">Before restore</span>{{end}}
           </div>
           <p class="hint"><code>{{.ETag}}</code></p>
-          <a class="button secondary compact button-link" href="/vaults/{{$.VaultStatus.ID}}/history/{{.ID}}/restore">Restore</a>
+          {{if and .CanRestore (not $.VaultHistory.RotationRequired)}}<a class="button secondary compact button-link" href="{{template "vault-path" $.VaultStatus}}/history/{{.ID}}/restore">Restore</a>{{else if not .CanRestore}}<span class="muted">Uses a previous vault key</span>{{end}}
         </li>
       {{end}}
     </ul>

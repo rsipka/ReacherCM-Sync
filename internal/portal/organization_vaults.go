@@ -14,6 +14,8 @@ func sharedVaultError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrDeviceToken):
 		vaultUnauthorized(w)
+	case errors.Is(err, store.ErrVaultRestorePending):
+		jsonResponse(w, http.StatusLocked, map[string]string{"error": "vault_restore_pending"})
 	case errors.Is(err, store.ErrOrganization):
 		jsonResponse(w, http.StatusNotFound, map[string]string{"error": "organization_or_vault_not_found"})
 	case errors.Is(err, store.ErrOrganizationRole):
