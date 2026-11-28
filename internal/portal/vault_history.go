@@ -16,14 +16,31 @@ func personalHistoryPath(id string) string {
 	return "/vaults/" + id + "/history"
 }
 
+func vaultHistoryPath(org, id string) string {
+	if org == "" {
+		return personalHistoryPath(id)
+	}
+	return "/vaults/organizations/" + org + "/" + id + "/history"
+}
+
+func validVaultScope(org, id string) bool {
+	return vaultID.MatchString(id) && (org == "" || vaultID.MatchString(org))
+}
+
 func (p *Portal) vaultHistoryPage(w http.ResponseWriter, r *http.Request, account store.Account) {
-	id := r.PathValue("id")
-	if !vaultID.MatchString(id) {
+	org, id := r.PathValue("org"), r.PathValue("id")
+	if !validVaultScope(org, id) {
 		http.NotFound(w, r)
 		return
 	}
-	history, err := p.store.PersonalVaultHistory(r.Context(), account.ID, id)
-	if errors.Is(err, store.ErrVaultBundleMissing) {
+	var history store.VaultHistory
+	var err error
+	if org == "" {
+		history, err = p.store.PersonalVaultHistory(r.Context(), account.ID, id)
+	} else {
+		history, err = p.store.SharedVaultHistory(r.Context(), account.ID, org, id)
+	}
+	if errors.Is(err, store.ErrVaultBundleMissing) || errors.Is(err, store.ErrOrganization) {
 		http.NotFound(w, r)
 		return
 	}
@@ -31,12 +48,12 @@ func (p *Portal) vaultHistoryPage(w http.ResponseWriter, r *http.Request, accoun
 		fail(w, err)
 		return
 	}
-	data := page{Title: "Vault history", View: "vault-history", Session: account.Username, VaultStatus: store.VaultStatus{ID: id},
+	data := page{Title: "Vault history", View: "vault-history", Session: account.Username, VaultStatus: store.VaultStatus{ID: id, OrganizationID: org},
 		VaultHistory: history}
 	if selected := r.PathValue("snapshot"); selected != "" {
 		for i := range history.Snapshots {
 			snapshot := &history.Snapshots[i]
-			if strconv.FormatInt(snapshot.ID, 10) == selected {
+			if snapshot.CanRestore && strconv.FormatInt(snapshot.ID, 10) == selected {
 				data.RestoreSnapshot = snapshot
 				data.Title = "Confirm vault restore"
 				break
@@ -59,9 +76,9 @@ func (p *Portal) vaultHistoryPage(w http.ResponseWriter, r *http.Request, accoun
 }
 
 func (p *Portal) requestVaultRestore(w http.ResponseWriter, r *http.Request, account store.Account) {
-	id := r.PathValue("id")
+	org, id := r.PathValue("org"), r.PathValue("id")
 	snapshot, err := strconv.ParseInt(r.PathValue("snapshot"), 10, 64)
-	if !vaultID.MatchString(id) || err != nil || snapshot <= 0 {
+	if !validVaultScope(org, id) || err != nil || snapshot <= 0 {
 		http.NotFound(w, r)
 		return
 	}
@@ -73,13 +90,22 @@ func (p *Portal) requestVaultRestore(w http.ResponseWriter, r *http.Request, acc
 		http.Error(w, "The displayed revision is invalid.", http.StatusBadRequest)
 		return
 	}
-	err = p.store.RequestPersonalVaultRestore(r.Context(), account.ID, id, snapshot, expected)
-	p.finishVaultHistoryAction(w, r, id, "requested", err)
+	if org == "" {
+		err = p.store.RequestPersonalVaultRestore(r.Context(), account.ID, id, snapshot, expected)
+	} else {
+		acl, parseErr := strconv.ParseInt(r.PostForm.Get("acl_version"), 10, 64)
+		if parseErr != nil || acl < 0 {
+			http.Error(w, "The displayed access revision is invalid.", http.StatusBadRequest)
+			return
+		}
+		err = p.store.RequestSharedVaultRestore(r.Context(), account.ID, org, id, snapshot, expected, acl)
+	}
+	p.finishVaultHistoryAction(w, r, vaultHistoryPath(org, id), "requested", err)
 }
 
 func (p *Portal) cancelVaultRestore(w http.ResponseWriter, r *http.Request, account store.Account) {
-	id := r.PathValue("id")
-	if !vaultID.MatchString(id) {
+	org, id := r.PathValue("org"), r.PathValue("id")
+	if !validVaultScope(org, id) {
 		http.NotFound(w, r)
 		return
 	}
@@ -91,18 +117,23 @@ func (p *Portal) cancelVaultRestore(w http.ResponseWriter, r *http.Request, acco
 		http.Error(w, "The restore request is invalid.", http.StatusBadRequest)
 		return
 	}
-	err := p.store.CancelPersonalVaultRestore(r.Context(), account.ID, id, request)
-	p.finishVaultHistoryAction(w, r, id, "cancelled", err)
+	var err error
+	if org == "" {
+		err = p.store.CancelPersonalVaultRestore(r.Context(), account.ID, id, request)
+	} else {
+		err = p.store.CancelSharedVaultRestore(r.Context(), account.ID, org, id, request)
+	}
+	p.finishVaultHistoryAction(w, r, vaultHistoryPath(org, id), "cancelled", err)
 }
 
-func (p *Portal) finishVaultHistoryAction(w http.ResponseWriter, r *http.Request, id, saved string, err error) {
+func (p *Portal) finishVaultHistoryAction(w http.ResponseWriter, r *http.Request, path, saved string, err error) {
 	switch {
 	case err == nil:
-		redirect(w, r, personalHistoryPath(id)+"?saved="+saved)
-	case errors.Is(err, store.ErrVaultBundleMissing):
+		redirect(w, r, path+"?saved="+saved)
+	case errors.Is(err, store.ErrVaultBundleMissing), errors.Is(err, store.ErrOrganization):
 		http.NotFound(w, r)
-	case errors.Is(err, store.ErrVaultRevision), errors.Is(err, store.ErrVaultRestorePending), errors.Is(err, store.ErrVaultSnapshotMissing):
-		redirect(w, r, personalHistoryPath(id)+"?saved=changed")
+	case errors.Is(err, store.ErrVaultRevision), errors.Is(err, store.ErrVaultRestorePending), errors.Is(err, store.ErrVaultSnapshotMissing), errors.Is(err, store.ErrVaultSnapshotKey):
+		redirect(w, r, path+"?saved=changed")
 	default:
 		fail(w, err)
 	}
@@ -114,7 +145,14 @@ func (p *Portal) getPendingVaultRestore(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	defer func() { <-p.bundleSlots }()
-	restore, err := p.store.PendingVaultRestore(r.Context(), token, r.PathValue("id"), r.Method != http.MethodHead)
+	var restore store.VaultRestore
+	var err error
+	org, id := r.PathValue("org"), r.PathValue("id")
+	if org == "" {
+		restore, err = p.store.PendingVaultRestore(r.Context(), token, id, r.Method != http.MethodHead)
+	} else {
+		restore, err = p.store.PendingSharedVaultRestore(r.Context(), token, org, id, r.Method != http.MethodHead)
+	}
 	switch {
 	case errors.Is(err, store.ErrVaultSnapshotMissing):
 		http.NotFound(w, r)
@@ -136,7 +174,7 @@ func (p *Portal) putPendingVaultRestore(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	id := r.PathValue("id")
+	org, id := r.PathValue("org"), r.PathValue("id")
 	expected, request := r.Header.Get("If-Match"), r.Header.Get(vaultRestoreRequestHeader)
 	if !vaultETag.MatchString(expected) || !store.ValidToken(request) {
 		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_vault_restore_precondition"})
@@ -161,8 +199,12 @@ func (p *Portal) putPendingVaultRestore(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	etag := bundleETag(data)
-	err = p.store.CompletePersonalVaultRestore(r.Context(), token, id, request, expected,
-		store.VaultBundle{ETag: etag, Bytes: data, DisplayName: vaultDisplayName(data, id)})
+	bundle := store.VaultBundle{ETag: etag, Bytes: data, DisplayName: vaultDisplayName(data, id)}
+	if org == "" {
+		err = p.store.CompletePersonalVaultRestore(r.Context(), token, id, request, expected, bundle)
+	} else {
+		err = p.store.CompleteSharedVaultRestore(r.Context(), token, org, id, request, expected, bundle)
+	}
 	switch {
 	case errors.Is(err, store.ErrVaultBundleMissing):
 		http.NotFound(w, r)

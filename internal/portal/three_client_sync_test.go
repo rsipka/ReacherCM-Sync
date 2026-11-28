@@ -81,11 +81,17 @@ func TestThreeNativeClients(t *testing.T) {
 		devices = append(devices, enrolledDevice{Username: username, DeviceTokens: tokens})
 	}
 
+	editor, _, err := db.Credentials(ctx, "editor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	browserSession := testBrowserSession(t, db, editor)
 	fixture, err := json.Marshal(struct {
-		Server       string           `json:"server"`
-		Organization string           `json:"organization"`
-		Devices      []enrolledDevice `json:"devices"`
-	}{server.URL, org.ID, devices})
+		Server                string           `json:"server"`
+		Organization          string           `json:"organization"`
+		RestoreBrowserSession string           `json:"restore_browser_session"`
+		Devices               []enrolledDevice `json:"devices"`
+	}{server.URL, org.ID, browserSession, devices})
 	if err != nil {
 		t.Fatal(err)
 	}

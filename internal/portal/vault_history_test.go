@@ -95,7 +95,7 @@ func TestPersonalVaultHistoryAndRestore(t *testing.T) {
 		response, _ := call("PUT", api+"/bundle", "", token, body, http.StatusNoContent, headers)
 		return response.Header.Get("ETag")
 	}
-	history := func() store.PersonalVaultHistory {
+	history := func() store.VaultHistory {
 		t.Helper()
 		value, err := db.PersonalVaultHistory(ctx, owner.ID, id)
 		if err != nil {

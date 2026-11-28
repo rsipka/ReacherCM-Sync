@@ -300,6 +300,34 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 	get(rotationPath, memberDevice.Access, http.StatusForbidden)
 	apiCall("DELETE", grantPath, ownerDevice.Access, "", "", "", http.StatusConflict)
 
+	ownerAccount, _, err := db.Credentials(ctx, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err := db.SharedVaultHistory(ctx, ownerAccount.ID, org, vault)
+	if err != nil || len(history.Snapshots) != 1 || !history.Snapshots[0].CanRestore {
+		t.Fatalf("expected a same-key snapshot after the editor's upload: %+v, %v", history, err)
+	}
+	oldSnapshot := history.Snapshots[0].ID
+	historyPath := vaultHistoryPath(org, vault)
+	res, err = member.Get(server.URL + historyPath)
+	checkResponse(t, res, err, http.StatusNotFound)
+	get(slot+"/restore", memberDevice.Access, http.StatusForbidden)
+	get(slot+"/restore", ownerDevice.Access, http.StatusNotFound)
+	if err := db.RequestSharedVaultRestore(ctx, ownerAccount.ID, org, vault, oldSnapshot, newTag, history.ACLVersion-1); err != store.ErrVaultRevision {
+		t.Fatalf("stale grant revision was accepted: %v", err)
+	}
+	restorePath := historyPath + "/" + strconv.FormatInt(oldSnapshot, 10) + "/restore"
+	_, location := form(owner, restorePath, url.Values{"revision": {newTag}, "acl_version": {strconv.FormatInt(history.ACLVersion, 10)}}, http.StatusSeeOther)
+	if location != historyPath+"?saved=requested" {
+		t.Fatalf("shared restore was not requested: %s", location)
+	}
+	put(bundle, memberDevice.Access, "paused while reviewing", "If-Match", newTag, http.StatusLocked)
+	get(slot+"/restore", memberDevice.Access, http.StatusForbidden)
+	if get(slot+"/restore", ownerDevice.Access, http.StatusOK) != initialBundle {
+		t.Fatal("owner did not receive the selected snapshot")
+	}
+
 	current := state(ownerDevice.Access)
 	revoke := store.VaultRotation{
 		KeyEpoch: current.KeyEpoch, ACLVersion: current.ACLVersion,
@@ -311,6 +339,14 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 	revoke.Grants = map[string]store.RotatedVaultGrant{"outsider": {WrappedKey: replacement, RecipientProof: proof}}
 	put(rotationPath, memberDevice.Access, payload(revoke, "rotated bundle"), "If-Match", newTag, http.StatusForbidden)
 	rotatedTag := put(rotationPath, ownerDevice.Access, payload(revoke, "rotated bundle"), "If-Match", newTag, http.StatusNoContent)
+	get(slot+"/restore", ownerDevice.Access, http.StatusNotFound)
+	history, err = db.SharedVaultHistory(ctx, ownerAccount.ID, org, vault)
+	if err != nil || history.Pending != "" || len(history.Snapshots) != 2 || history.Snapshots[0].CanRestore {
+		t.Fatalf("rotation did not invalidate the request and retain older-key snapshots: %+v, %v", history, err)
+	}
+	if err := db.RequestSharedVaultRestore(ctx, ownerAccount.ID, org, vault, oldSnapshot, rotatedTag, history.ACLVersion); err != store.ErrVaultSnapshotKey {
+		t.Fatalf("previous-key snapshot was accepted: %v", err)
+	}
 	get(bundle, memberDevice.Access, http.StatusNotFound)
 	if strings.Contains(vaultPage(member), vault) {
 		t.Fatal("revoked user can still see the vault from the portal")

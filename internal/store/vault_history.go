@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const personalVaultHistoryLimit = 10
+const vaultHistoryLimit = 10
 const beforeRestoreHistoryLimit = 3
 
 var (
@@ -23,13 +23,16 @@ type VaultSnapshot struct {
 	UploadedAt    *time.Time
 	SavedAt       time.Time
 	BeforeRestore bool
+	CanRestore    bool
 }
 
-type PersonalVaultHistory struct {
-	Revision   string
-	Snapshots  []VaultSnapshot
-	Pending    string
-	SnapshotID int64
+type VaultHistory struct {
+	Revision         string
+	Snapshots        []VaultSnapshot
+	Pending          string
+	SnapshotID       int64
+	ACLVersion       int64
+	RotationRequired bool
 }
 
 type VaultRestore struct {
@@ -38,8 +41,8 @@ type VaultRestore struct {
 	Snapshot  VaultBundle
 }
 
-func (s *Store) PersonalVaultHistory(ctx context.Context, accountID int64, vault string) (PersonalVaultHistory, error) {
-	var history PersonalVaultHistory
+func (s *Store) PersonalVaultHistory(ctx context.Context, accountID int64, vault string) (VaultHistory, error) {
+	var history VaultHistory
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `SELECT v.etag, COALESCE(r.request_id,''), COALESCE(r.snapshot_id,0)
 			FROM personal_vault_bundles v LEFT JOIN personal_vault_restores r USING (account_id)
@@ -51,8 +54,8 @@ func (s *Store) PersonalVaultHistory(ctx context.Context, accountID int64, vault
 		if err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT id,etag,uploaded_at,saved_at,before_restore FROM personal_vault_snapshots
-			WHERE account_id=$1 AND vault_id=$2 ORDER BY id DESC LIMIT $3`, accountID, vault, personalVaultHistoryLimit+beforeRestoreHistoryLimit)
+		rows, err := tx.Query(ctx, `SELECT id,etag,uploaded_at,saved_at,before_restore,true FROM personal_vault_snapshots
+			WHERE account_id=$1 AND vault_id=$2 ORDER BY id DESC LIMIT $3`, accountID, vault, vaultHistoryLimit+beforeRestoreHistoryLimit)
 		if err != nil {
 			return err
 		}
@@ -90,7 +93,7 @@ func replacePersonalVault(ctx context.Context, tx pgx.Tx, accountID int64, vault
 			SELECT id,before_restore,row_number() OVER (PARTITION BY before_restore ORDER BY id DESC) AS position
 			FROM personal_vault_snapshots WHERE account_id=$1 AND vault_id=$2
 		) history WHERE position > CASE WHEN before_restore THEN $4::integer ELSE $3::integer END
-	)`, accountID, vault, personalVaultHistoryLimit, beforeRestoreHistoryLimit)
+	)`, accountID, vault, vaultHistoryLimit, beforeRestoreHistoryLimit)
 	return err
 }
 

@@ -129,6 +129,9 @@ func (s *Store) RotateSharedVault(ctx context.Context, token, org, vault, revisi
 				return err
 			}
 		}
+		if err := saveSharedVaultSnapshot(ctx, tx, org, vault, false); err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, `UPDATE organization_vaults SET etag=$3,bundle=$4,key_epoch=key_epoch+1,
 			acl_version=acl_version+1,rotation_required=false,owner_wrapped_key=$5,
 			display_name=COALESCE(NULLIF($6,''),display_name),uploaded_at=clock_timestamp()
