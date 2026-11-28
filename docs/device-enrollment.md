@@ -38,7 +38,25 @@ Portal sessions can also call `GET /api/v1/devices`, `PATCH /api/v1/devices/{id}
 `X-CSRF-Token` header matching the current portal form token.
 
 
-## Pair a phone or tablet
+## Sign in from a phone or tablet
+
+Start in Reacher CM on iOS or Android and select **Continue in browser**. Sign in to the
+portal, approve account access, and return to the app to finish. The browser approval
+uses a mobile-specific authorization target and an app-generated PKCE challenge.
+Only the requesting app can exchange the approval for installation tokens.
+
+To grant vault access, open Reacher CM on an unlocked device that already has synced
+vault access for that account. Select the pending request, compare the six digits, and
+approve it. The requesting device can also show a QR for another mobile app to find
+the same request. Organization vaults can be linked independently of the personal vault.
+
+The request expires after five minutes and is visible to devices in the same account.
+The phone commits to its ephemeral key before the approving app publishes its key.
+The clients derive a comparison code and a separate transfer key from the shared secret
+and transcript. The server relays the authenticated ciphertext. The receiving app clears
+the request after it saves the new vault identity.
+
+## Pair a phone or tablet from an older server
 
 Use a publicly trusted HTTPS origin reachable from the phone. In the web portal, sign in to the account and open **Devices → Add device → Pair a phone or tablet**. The portal renders the QR locally and provides a copyable pairing code if the phone cannot use its camera.
 

@@ -17,6 +17,7 @@ import (
 )
 
 const desktopClient = "reachercm-desktop"
+const mobileClient = "reachercm-mobile"
 const flowCookie = "oauth_browser"
 
 var pkceValue = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
@@ -58,9 +59,12 @@ func (p *Portal) authorization(w http.ResponseWriter, r *http.Request) {
 		RedirectURI: query.Get("redirect_uri"), State: query.Get("state"), Challenge: query.Get("code_challenge"),
 		Label: strings.TrimSpace(query.Get("device_name")), Platform: query.Get("platform"),
 	}
-	if query.Get("client_id") != desktopClient || query.Get("response_type") != "code" ||
+	desktop := query.Get("client_id") == desktopClient && loopbackRedirect(a.RedirectURI) && desktopPlatform(a.Platform)
+	mobile := query.Get("client_id") == mobileClient && a.RedirectURI == store.MobileAuthorizationTarget &&
+		(a.Platform == "iOS" || a.Platform == "Android") && store.ValidToken(a.State)
+	if (!desktop && !mobile) || query.Get("response_type") != "code" ||
 		query.Get("code_challenge_method") != "S256" || !store.ValidToken(a.Challenge) || !oauthState.MatchString(a.State) ||
-		!loopbackRedirect(a.RedirectURI) || !validLabel(a.Label) || !desktopPlatform(a.Platform) {
+		!validLabel(a.Label) {
 		http.Error(w, "Invalid Reacher CM authorization request.", http.StatusBadRequest)
 		return
 	}
@@ -145,6 +149,14 @@ func (p *Portal) decideApproval(w http.ResponseWriter, r *http.Request, account 
 		fail(w, err)
 		return
 	}
+	if a.RedirectURI == store.MobileAuthorizationTarget {
+		title := "Sign-in approved"
+		if action == "deny" {
+			title = "Sign-in denied"
+		}
+		p.render(w, r, http.StatusOK, page{Title: title, View: "mobile-authorized", Session: account.Username})
+		return
+	}
 	callback, err := url.Parse(a.RedirectURI)
 	if err != nil || !loopbackRedirect(a.RedirectURI) {
 		http.Error(w, "Invalid Reacher CM callback.", http.StatusBadRequest)
@@ -225,4 +237,30 @@ func (p *Portal) revokeToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusOK)
+}
+
+// The phone can resume a browser flow after the OS suspends the app. Its
+// verifier stays in the app, and the browser never receives a device token.
+func (p *Portal) redeemMobileAuthorization(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 2048)
+	if r.ParseForm() != nil || r.Header.Get("Authorization") != "" {
+		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
+		return
+	}
+	state, verifier := r.PostForm.Get("state"), r.PostForm.Get("code_verifier")
+	if !store.ValidToken(state) || !store.ValidToken(verifier) {
+		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
+		return
+	}
+	sum := sha256.Sum256([]byte(verifier))
+	value, err := p.store.RedeemMobileAuthorization(r.Context(), state, base64.RawURLEncoding.EncodeToString(sum[:]))
+	if errors.Is(err, store.ErrMobileAuthorizationDenied) {
+		jsonResponse(w, http.StatusForbidden, map[string]string{"error": "access_denied"})
+		return
+	}
+	if err != nil {
+		pairingError(w, err)
+		return
+	}
+	jsonResponse(w, http.StatusOK, value)
 }

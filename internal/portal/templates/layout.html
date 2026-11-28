@@ -65,6 +65,8 @@
         <p><a href="/devices">Back to devices</a></p>
       {{else if eq .View "device-pair"}}
         {{template "device-pair" .}}
+      {{else if eq .View "mobile-authorized"}}
+        <p>Return to Reacher CM to continue.</p>
       {{else if eq .View "remove-device"}}
         {{template "remove-device" .}}
       {{else if eq .View "organizations"}}

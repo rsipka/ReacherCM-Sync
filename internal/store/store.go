@@ -76,6 +76,9 @@ var accountAccessMigration string
 //go:embed migrations/017_managed_vault_access.sql
 var managedVaultAccessMigration string
 
+//go:embed migrations/018_vault_device_links.sql
+var vaultDeviceLinksMigration string
+
 type Account struct {
 	ID          int64
 	Username    string
@@ -111,7 +114,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)`); err != nil {
 			return err
 		}
-		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration, portalManagementMigration, oidcMigration, serverSettingsMigration, backupsMigration, passkeysMigration, accountAccessMigration, managedVaultAccessMigration} {
+		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration, portalManagementMigration, oidcMigration, serverSettingsMigration, backupsMigration, passkeysMigration, accountAccessMigration, managedVaultAccessMigration, vaultDeviceLinksMigration} {
 			version := index + 1
 			var applied bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied); err != nil {
@@ -333,8 +336,16 @@ func updatePassword(ctx context.Context, tx pgx.Tx, accountID int64, hash string
 	if _, err := tx.Exec(ctx, `DELETE FROM browser_sessions WHERE account_id = $1`, accountID); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `DELETE FROM device_pairings WHERE account_id = $1`, accountID)
-	return err
+	for _, query := range []string{
+		`DELETE FROM device_pairings WHERE account_id=$1`,
+		`DELETE FROM device_authorizations WHERE account_id=$1 AND redirect_uri='urn:reachercm:mobile'`,
+		`DELETE FROM vault_device_links USING devices WHERE recipient=devices.id AND devices.account_id=$1`,
+	} {
+		if _, err := tx.Exec(ctx, query, accountID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) Credentials(ctx context.Context, username string) (Account, string, error) {
