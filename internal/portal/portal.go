@@ -60,6 +60,8 @@ type page struct {
 	AdminLink         string
 	VaultMembers      []store.VaultMember
 	VaultStatuses     []store.VaultStatus
+	VaultHistory      store.PersonalVaultHistory
+	RestoreSnapshot   *store.VaultSnapshot
 	VaultStatus       store.VaultStatus
 	VaultDevices      []store.VaultDeviceStatus
 	Organizations     []store.Organization
@@ -145,6 +147,10 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("POST /reset-password", p.resetPassword)
 	mux.HandleFunc("GET /devices", p.signedIn(p.devices))
 	mux.HandleFunc("GET /vaults", p.signedIn(p.vaultStatusPage))
+	mux.HandleFunc("GET /vaults/{id}/history", p.signedIn(p.vaultHistoryPage))
+	mux.HandleFunc("GET /vaults/{id}/history/{snapshot}/restore", p.signedIn(p.vaultHistoryPage))
+	mux.HandleFunc("POST /vaults/{id}/history/{snapshot}/restore", p.signedIn(p.requestVaultRestore))
+	mux.HandleFunc("POST /vaults/{id}/history/cancel", p.signedIn(p.cancelVaultRestore))
 	mux.HandleFunc("GET /vaults/{id}/devices", p.signedIn(p.vaultDevicesPage))
 	mux.HandleFunc("GET /vaults/organizations/{org}/{id}/devices", p.signedIn(p.vaultDevicesPage))
 	mux.HandleFunc("GET /devices/add", p.signedIn(p.addDevice))
@@ -200,6 +206,8 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("PUT /api/v1/organizations/{org}/vaults/{id}/members/{username}", p.sharedVaultGrant)
 	mux.HandleFunc("DELETE /api/v1/organizations/{org}/vaults/{id}/members/{username}", p.sharedVaultGrant)
 	mux.HandleFunc("GET /api/v1/vaults", p.vaults)
+	mux.HandleFunc("GET /api/v1/vaults/{id}/restore", p.getPendingVaultRestore)
+	mux.HandleFunc("PUT /api/v1/vaults/{id}/restore", p.putPendingVaultRestore)
 	mux.HandleFunc("GET /api/v1/vaults/{id}/bundle", p.getVaultBundle)
 	mux.HandleFunc("PUT /api/v1/vaults/{id}/bundle", p.putVaultBundle)
 	mux.HandleFunc("POST /api/v1/vaults/{id}/applied", p.reportVaultApplied)
