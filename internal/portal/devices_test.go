@@ -348,6 +348,47 @@ func TestDeviceEnrollment(t *testing.T) {
 	if isolated.Revision != 0 || len(isolated.Values) != 0 {
 		t.Fatal("different account could see the operator's preferences")
 	}
+	firstPreferences := "/devices/" + first.DeviceID + "/preferences"
+	secondPreferences := "/devices/" + second.DeviceID + "/preferences"
+	noReport, _ := request(browser, get, firstPreferences, nil, "", http.StatusOK)
+	if !strings.Contains(noReport, "No report yet") {
+		t.Fatal("a device without a report should say so")
+	}
+	report := func(token, payload string, status int) {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPut, server.URL+"/api/v1/device/preferences", strings.NewReader(payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		res, err := native.Do(req)
+		checkResponse(t, res, err, status)
+	}
+	const shared = `{"syncEnabled":true,"shareLocalValues":true,"modes":{"theme":"sync","fontSize":"keep_local","toastPosition":"device_only","mobileBarShow":"unavailable"},"localValues":{"fontSize":"21","toastPosition":"top-left"}}`
+	const private = `{"syncEnabled":false,"shareLocalValues":false,"modes":{"fontSize":"sync","toastPosition":"device_only"},"localValues":{}}`
+	report("", shared, http.StatusUnauthorized)
+	report(first.Access, strings.Replace(shared, `"shareLocalValues":true`, `"shareLocalValues":false`, 1), http.StatusBadRequest)
+	report(first.Access, strings.Replace(shared, `"fontSize":"21"`, `"theme":"dark"`, 1), http.StatusBadRequest)
+	report(first.Access, `{"shareLocalValues":true,"modes":{"fileEditorCommand":"device_only"},"localValues":{"fileEditorCommand":"example"}}`, http.StatusBadRequest)
+	report(first.Access, shared, http.StatusNoContent)
+	shown, _ := request(browser, get, firstPreferences, nil, "", http.StatusOK)
+	for _, want := range []string{"Local value: 21", "Local value: Top left", "Unavailable on this device", "Keep local"} {
+		if !strings.Contains(shown, want) {
+			t.Fatalf("device report is missing %q", want)
+		}
+	}
+	request(other, get, firstPreferences, nil, "", http.StatusNotFound)
+	stillMissing, _ := request(browser, get, secondPreferences, nil, "", http.StatusOK)
+	if !strings.Contains(stillMissing, "No report yet") {
+		t.Fatal("report from one device appeared on another device")
+	}
+	report(first.Access, private, http.StatusNoContent)
+	cleared, _ := request(browser, get, firstPreferences, nil, "", http.StatusOK)
+	if strings.Contains(cleared, "Local value:") || !strings.Contains(cleared, "Sync paused") {
+		t.Fatal("a private replacement should clear local values and show the new sync state")
+	}
+
 	otherPage, _ := request(other, http.MethodGet, "/devices", nil, "", http.StatusOK)
 	request(other, http.MethodPost, "/devices/"+first.DeviceID+"/remove", url.Values{"csrf": {csrf(otherPage)}}, "", http.StatusNotFound)
 	request(native, http.MethodGet, "/api/v1/me", nil, first.Access, http.StatusOK)
@@ -390,6 +431,36 @@ func TestDeviceEnrollment(t *testing.T) {
 	request(native, http.MethodPost, "/oauth/revoke", revoke, "", http.StatusOK)
 	request(native, http.MethodGet, "/api/v1/me", nil, signedOut.Access, http.StatusUnauthorized)
 	refresh(signedOut.Refresh, http.StatusBadRequest)
+	report(first.Access, shared, http.StatusUnauthorized)
+	request(browser, get, firstPreferences, nil, "", http.StatusNotFound)
+
+	editor, _ := request(browser, get, "/account/preferences", nil, "", http.StatusOK)
+	for _, want := range []string{`name="revision" value="4"`, `name="value" type="number" value="18"`, "Editor command", "Device only", "No account value"} {
+		if !strings.Contains(editor, want) {
+			t.Fatalf("account editor is missing %q", want)
+		}
+	}
+	change := url.Values{"csrf": {csrf(editor)}, "revision": {"4"}, "original": {preferenceFingerprint("18", true)}, "action": {"save"}, "value": {"20"}}
+	const font = "/account/preferences/fontSize"
+	request(other, http.MethodPost, font, change, "", http.StatusForbidden)
+	request(browser, http.MethodPost, "/account/preferences/fileEditorCommand", change, "", http.StatusNotFound)
+	request(browser, http.MethodPost, font, change, "", http.StatusSeeOther)
+	change.Set("value", "22")
+	request(browser, http.MethodPost, font, change, "", http.StatusConflict)
+
+	independent := url.Values{"csrf": {csrf(editor)}, "revision": {"4"}, "original": {preferenceFingerprint("false", true)}, "action": {"save"}, "value": {"true"}}
+	request(browser, http.MethodPost, "/account/preferences/compactLayout", independent, "", http.StatusSeeOther)
+	snapshot := preferences(browser, get, "", "", http.StatusOK)
+	if snapshot.Revision != 6 || snapshot.Values["fontSize"] != "20" || snapshot.Values["compactLayout"] != "true" {
+		t.Fatal("account editor overwrote a conflicting value or lost an independent change")
+	}
+	change.Set("revision", "6")
+	change.Set("action", "clear")
+	request(browser, http.MethodPost, font, change, "", http.StatusSeeOther)
+	snapshot = preferences(browser, get, "", "", http.StatusOK)
+	if _, exists := snapshot.Values["fontSize"]; exists {
+		t.Fatal("clearing the account value should remove it from the snapshot")
+	}
 }
 
 func deviceTestClient(t *testing.T) *http.Client {

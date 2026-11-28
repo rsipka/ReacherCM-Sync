@@ -19,14 +19,14 @@
       <a href="/" class="wordmark">{{template "sync-mark"}}Reacher CM Sync</a>
       {{if .Session}}
         <nav aria-label="Main">
-          <a href="/devices" {{if eq .View "devices"}}aria-current="page"{{end}}>{{template "nav-icon" "devices"}}Devices</a>
+          <a href="/devices" {{if or (eq .View "devices") (eq .View "device-preferences")}}aria-current="page"{{end}}>{{template "nav-icon" "devices"}}Devices</a>
           <a href="/vaults" {{if or (eq .View "vault-status") (eq .View "vault-devices") (eq .View "vault-history")}}aria-current="page"{{end}}>{{template "nav-icon" "vaults"}}Vaults</a>
           <a href="/organizations" {{if or (eq .View "organizations") (eq .View "organization") (eq .View "organization-audit") (eq .View "admin-organizations") (eq .View "admin-organization")}}aria-current="page"{{end}}>{{template "nav-icon" "organizations"}}Organizations</a>
           {{if .ServerAdmin}}
             <a href="/admin/users" {{if or (eq .View "admin-users") (eq .View "admin-user")}}aria-current="page"{{end}}>{{template "nav-icon" "users"}}Users</a>
             <a href="/admin/settings" {{if or (eq .View "admin-settings") (eq .View "admin-backups")}}aria-current="page"{{end}}>{{template "nav-icon" "settings"}}Settings</a>
           {{end}}
-          <a href="/account" {{if eq .View "account"}}aria-current="page"{{end}}>{{template "nav-icon" "account"}}Account</a>
+          <a href="/account" {{if or (eq .View "account") (eq .View "account-preferences")}}aria-current="page"{{end}}>{{template "nav-icon" "account"}}Account</a>
           <form action="/sign-out" method="post">
             {{template "csrf" .}}
             <button class="button secondary compact" type="submit">{{template "nav-icon" "sign-out"}}Sign out</button>
@@ -47,6 +47,10 @@
         {{template "credentials" .}}
       {{else if eq .View "devices"}}
         {{template "devices" .}}
+      {{else if eq .View "device-preferences"}}
+        {{template "device-preferences" .}}
+      {{else if eq .View "account-preferences"}}
+        {{template "account-preferences" .}}
       {{else if eq .View "vault-status"}}
         {{template "vault-status" .}}
       {{else if eq .View "vault-devices"}}
@@ -175,6 +179,7 @@
 
 {{define "account"}}
   <dl class="profile"><dt>Username</dt><dd>{{.Session}}</dd></dl>
+  <p><a href="/account/preferences">Manage application preferences</a></p>
   <h2>Appearance</h2>
   <form class="fields account-form" action="/account/theme" method="post">
     {{template "csrf" .}}
@@ -186,7 +191,7 @@
         <option value="light"{{if eq .Theme "light"}} selected{{end}}>Light</option>
         <option value="dark"{{if eq .Theme "dark"}} selected{{end}}>Dark</option>
       </select>
-      <p class="hint" id="theme-hint">Applies to this portal and your Reacher CM devices with preference sync enabled.</p>
+      <p class="hint" id="theme-hint">Applies to this portal and devices that sync the base theme mode.</p>
     </div>
     <button class="button primary" type="submit">Save theme</button>
   </form>

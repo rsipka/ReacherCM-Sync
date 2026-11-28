@@ -1,0 +1,82 @@
+{{define "account-preferences"}}
+  <p><a href="/account">Back to account</a> · <a href="/devices">Choose a device</a></p>
+  <p>Account values apply to devices that have preference sync on and sync that setting. Choose <strong>Clear account value</strong> to remove an override.</p>
+  {{range .PreferenceGroups}}
+    <details class="preference-section"{{if .Open}} open{{end}}>
+      <summary>{{.Name}}</summary>
+      <ul class="preference-list">
+        {{range .Rows}}
+          <li id="preference-{{.Key}}">
+            {{if eq .Kind "local"}}
+              <div class="preference-heading"><strong>{{.Name}}</strong><span class="muted">Device only</span></div>
+              <p class="hint">Change this setting in the Reacher CM app.</p>
+            {{else}}
+              <form action="/account/preferences/{{.Key}}" method="post" class="fields preference-form">
+                {{template "csrf" $}}
+                <input type="hidden" name="revision" value="{{$.EditorRevision}}">
+                <input type="hidden" name="original" value="{{.Fingerprint}}">
+                <div class="preference-heading">
+                  <label for="value-{{.Key}}">{{.Name}}</label>
+                  {{if not .Present}}<span class="muted">No account value</span>{{end}}
+                </div>
+                {{if .Options}}
+                  {{$selected := .Value}}
+                  <select id="value-{{.Key}}" name="value" required{{if .Help}} aria-describedby="help-{{.Key}}"{{end}}>
+                    <option value="" disabled{{if not .Present}} selected{{end}}>Choose a value</option>
+                    {{range .Options}}
+                      <option value="{{.Value}}"{{if eq .Value $selected}} selected{{end}}>{{.Label}}</option>
+                    {{end}}
+                  </select>
+                {{else if or (eq .Kind "integer") (eq .Kind "number")}}
+                  <input id="value-{{.Key}}" name="value" type="number" value="{{.Value}}" min="{{.Min}}" max="{{.Max}}"
+                    step="{{if eq .Kind "integer"}}1{{else}}any{{end}}" required{{if .Help}} aria-describedby="help-{{.Key}}"{{end}}>
+                {{else}}
+                  <textarea id="value-{{.Key}}" name="value" rows="{{if or (eq .Kind "list") (eq .Kind "nullableList") (eq .Kind "shortcuts") (ge .MaxBytes 16384)}}3{{else}}1{{end}}"
+                    spellcheck="false"{{if .Help}} aria-describedby="help-{{.Key}}"{{end}}>{{.Value}}</textarea>
+                {{end}}
+                {{if .Help}}<p class="hint" id="help-{{.Key}}">{{.Help}}</p>{{end}}
+                <div class="actions">
+                  <button class="button secondary compact" name="action" value="save" type="submit" aria-label="Save {{.Name}}">Save</button>
+                  {{if .Present}}<button class="button secondary compact" name="action" value="clear" type="submit" formnovalidate aria-label="Clear account value for {{.Name}}">Clear account value</button>{{end}}
+                </div>
+              </form>
+            {{end}}
+          </li>
+        {{end}}
+      </ul>
+    </details>
+  {{end}}
+{{end}}
+
+{{define "device-preferences"}}
+  <p><a href="/devices">Back to devices</a> · <a href="/account/preferences">Edit account values</a></p>
+  <h2>{{.DevicePreferences.Label}}</h2>
+  {{with .DevicePreferences}}
+    <dl class="device-meta">
+      <div><dt>Platform</dt><dd>{{.Platform}}</dd></div>
+      <div><dt>Preferences last reported</dt><dd>{{if .ReportedAt}}{{deviceTime .ReportedAt}}{{else}}No report yet{{end}}</dd></div>
+      {{with .Report}}
+        <div><dt>Preference sync</dt><dd>{{if .SyncEnabled}}On{{else}}Off{{end}}</dd></div>
+        <div><dt>Local value sharing</dt><dd>{{if .ShareLocalValues}}On for selected preferences{{else}}Off{{end}}</dd></div>
+      {{end}}
+    </dl>
+  {{end}}
+  {{if .DevicePreferences.Report}}
+    <p>This page shows the choices and local values from the device’s last report. To change them, open Settings → Sync on that device.</p>
+    {{range .PreferenceGroups}}
+      <details class="preference-section"{{if .Open}} open{{end}}>
+        <summary>{{.Name}}</summary>
+        <dl class="preference-list">
+          {{range .Rows}}
+            <div class="device-preference-row">
+              <dt>{{.Name}}</dt>
+              <dd>{{.Status}}{{if .Present}}<span class="hint">Local value: {{.Value}}</span>{{end}}</dd>
+            </div>
+          {{end}}
+        </dl>
+      </details>
+    {{end}}
+  {{else}}
+    <p>This device has yet to send its preferences. Open an up-to-date Reacher CM app on the device while it is online.</p>
+  {{end}}
+{{end}}

@@ -15,11 +15,15 @@ import (
 var preferenceCatalogJSON []byte
 
 type preferenceDefinition struct {
-	Kind     string
-	Choices  []string
-	Min      float64
-	Max      float64
-	MaxBytes int
+	Label           string
+	Group           string
+	ReportValue     bool
+	DeviceValueKind string
+	Kind            string
+	Choices         []string
+	Min             float64
+	Max             float64
+	MaxBytes        int
 }
 
 var preferenceCatalog = func() map[string]preferenceDefinition {

@@ -33,3 +33,32 @@ current snapshot in the same format. Clients retry their outstanding field chang
 current revision, so edits to different fields survive. The last accepted write to a field
 wins. A PATCH that leaves the snapshot identical keeps the current revision. Revoked devices
 receive `401` when they try to read or write preferences.
+
+## Portal and device reports
+
+The account preferences page shows the full application preference catalog.
+It edits the same revisioned account snapshot as the device API. The page can
+retry a concurrent write to a different field and asks the user to review
+when the field they are changing has changed.
+
+An enrolled device can send `PUT /api/v1/device/preferences` with its bearer
+access token. The token identifies the sender. A successful report returns
+`204 No Content` and replaces that device's previous report.
+
+```json
+{
+  "syncEnabled": true,
+  "shareLocalValues": true,
+  "modes": {"theme": "sync", "fontSize": "keep_local", "toastPosition": "device_only"},
+  "localValues": {"fontSize": "18", "toastPosition": "top-left"}
+}
+```
+
+The example is abbreviated. Updated devices report a mode for every catalog
+entry. The other mode is `unavailable`. Only catalog entries with
+`reportValue: true` can carry a local value. Values for settings that are
+actively syncing are omitted. Device-only fields eligible for reporting
+have a `deviceValueKind` for validation. Local values are off by default.
+On opt-out, the device sends a replacement report with no local values.
+The device page shows the server's last-reported time. Reports from older apps
+may be absent. Only the owner account can view a device's report in the portal.
