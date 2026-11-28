@@ -102,6 +102,9 @@ type page struct {
 
 	Theme              string
 	PreferenceRevision int64
+	PreferenceGroups   []preferenceGroup
+	EditorRevision     int64
+	DevicePreferences  store.DevicePreferences
 }
 
 func Username(value string) string {
@@ -154,6 +157,7 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("GET /reset-password", p.resetPage)
 	mux.HandleFunc("POST /reset-password", p.resetPassword)
 	mux.HandleFunc("GET /devices", p.signedIn(p.devices))
+	mux.HandleFunc("GET /devices/{id}/preferences", p.signedIn(p.viewDevicePreferences))
 	mux.HandleFunc("GET /vaults", p.signedIn(p.vaultStatusPage))
 	mux.HandleFunc("GET /vaults/{id}/history", p.signedIn(p.vaultHistoryPage))
 	mux.HandleFunc("GET /vaults/{id}/history/{snapshot}/restore", p.signedIn(p.vaultHistoryPage))
@@ -198,6 +202,8 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("POST /vaults/organizations/{org}/{id}/label", p.signedIn(p.updateVaultLabel))
 	mux.HandleFunc("POST /vaults/organizations/{org}/{id}/revoke", p.signedIn(p.revokeVaultMember))
 	mux.HandleFunc("GET /account", p.signedIn(p.account))
+	mux.HandleFunc("GET /account/preferences", p.signedIn(p.accountPreferences))
+	mux.HandleFunc("POST /account/preferences/{key}", p.signedIn(p.saveAccountPreference))
 	mux.HandleFunc("POST /account/email", p.signedIn(p.changeEmail))
 	mux.HandleFunc("POST /account/theme", p.signedIn(p.changeTheme))
 	mux.HandleFunc("POST /account/password", p.signedIn(p.changePassword))
@@ -229,6 +235,7 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("GET /api/v1/vaults/{id}/bundle", p.getVaultBundle)
 	mux.HandleFunc("PUT /api/v1/vaults/{id}/bundle", p.putVaultBundle)
 	mux.HandleFunc("POST /api/v1/vaults/{id}/applied", p.reportVaultApplied)
+	mux.HandleFunc("PUT /api/v1/device/preferences", p.reportDevicePreferences)
 	mux.HandleFunc("GET /api/v1/preferences", p.preferenceEndpoint)
 	mux.HandleFunc("PATCH /api/v1/preferences", p.preferenceEndpoint)
 
@@ -350,7 +357,11 @@ func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data
 }
 
 func (p *Portal) parseForm(w http.ResponseWriter, r *http.Request) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+	return p.parseLimitedForm(w, r, 8<<10)
+}
+
+func (p *Portal) parseLimitedForm(w http.ResponseWriter, r *http.Request, limit int64) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "Invalid form", http.StatusBadRequest)
 		return false

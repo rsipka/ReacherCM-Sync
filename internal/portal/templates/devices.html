@@ -37,7 +37,10 @@
               <button class="button secondary" type="submit">Save name</button>
             </form>
           </details>
-          <p><a href="/devices/{{.ID}}/remove">Remove device</a></p>
+          <p class="actions">
+            <a href="/devices/{{.ID}}/preferences">View preferences</a>
+            <a href="/devices/{{.ID}}/remove">Remove device</a>
+          </p>
         </li>
       {{end}}
     </ul>
