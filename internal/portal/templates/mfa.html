@@ -76,7 +76,7 @@
         {{template "mfa-send" .}}
         {{if eq .MFA.Challenge "email"}}{{template "mfa-code" .}}{{end}}
       {{else if not .MFA.Email}}
-        <p>Email codes require an email address in your account and SMTP on the server.</p>
+        <p>Email codes require a verified email address in your account and SMTP on the server.</p>
       {{else}}
         <p>Email codes are unavailable on this server.</p>
       {{end}}

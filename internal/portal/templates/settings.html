@@ -113,7 +113,7 @@
     {{if not .Settings.SMTPEnabled}}
       <p class="muted">Enable SMTP and save to send a test email.</p>
     {{else if not .Settings.TestRecipient}}
-      <p class="muted">Add your email address in <a href="/account">Account</a> to receive a test message.</p>
+      <p class="muted">Verify your email address in <a href="/account">Account</a> to receive a test message.</p>
     {{else}}
       <p class="muted">Send using the saved SMTP settings to <strong>{{.Settings.TestRecipient}}</strong>.</p>
       <form class="fields account-form" action="/admin/settings/test" method="post">

@@ -96,8 +96,8 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 	}, http.StatusSeeOther)
 	signIn(member, "new-member")
 	res, err = member.Get(server.URL + "/account")
-	if body := checkResponse(t, res, err, http.StatusOK); !strings.Contains(body, `value="member@example.com"`) {
-		t.Fatal("email supplied during organization registration was not saved")
+	if body := checkResponse(t, res, err, http.StatusOK); !strings.Contains(body, "Awaiting verification: <strong>member@example.com</strong>") {
+		t.Fatal("email supplied during organization registration was not pending verification")
 	}
 	res, err = owner.Get(server.URL + path)
 	if body := checkResponse(t, res, err, http.StatusOK); strings.Contains(body, "member@example.com") {

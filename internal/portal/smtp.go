@@ -72,7 +72,7 @@ func (c SMTPConfig) sendTest(ctx context.Context, recipient string) error {
 		return err
 	}
 	if !smtpMailbox(recipient) {
-		return errors.New("Add a valid email address in Account to receive a test email.")
+		return errors.New("Verify your email address in Account to receive a test email.")
 	}
 	if err := c.deliver(ctx, recipient, "Reacher CM Sync test email",
 		"Reacher CM Sync sent this message to verify the server's SMTP settings."); err != nil {

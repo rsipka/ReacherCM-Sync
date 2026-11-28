@@ -83,6 +83,11 @@ type page struct {
 	CSRF              string
 	Username          string
 	Email             string
+	VerifiedEmail     string
+	PendingEmail      string
+	EmailCodeActive   bool
+	EmailCanSend      bool
+	EmailMFAEnabled   bool
 	Error             string
 	Message           string
 	Host              string
@@ -215,6 +220,7 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("POST /account/security/verify", p.verifyMFA)
 	mux.HandleFunc("POST /account/security/remove", p.signedIn(p.removeMFA))
 	mux.HandleFunc("POST /account/email", p.signedIn(p.changeEmail))
+	mux.HandleFunc("POST /account/email/verify", p.signedIn(p.verifyEmail))
 	mux.HandleFunc("POST /account/theme", p.signedIn(p.changeTheme))
 	mux.HandleFunc("POST /account/password", p.signedIn(p.changePassword))
 	mux.HandleFunc("GET /api/v1/me", p.me)
@@ -306,6 +312,17 @@ func (p *Portal) cookie(r *http.Request, name string) string {
 func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data page) {
 	account, _ := r.Context().Value(signedInAccountContextKey{}).(store.Account)
 	data.ServerAdmin = account.ServerAdmin
+	if data.View == "account" {
+		data.VerifiedEmail = account.Email
+		data.PendingEmail = account.PendingEmail
+		data.EmailCodeActive = account.EmailCodeActive
+		data.EmailMFAEnabled = account.MFAMethod == "email"
+		smtp := requestSettings(r).smtp
+		data.EmailCanSend = smtp.Enabled && smtp.validate() == nil
+		if data.Email == "" {
+			data.Email = account.PendingEmail
+		}
+	}
 	data.SuggestMFA = data.View == "devices" && account.ID != 0 && account.MFAMethod == "" &&
 		(p.settings.key != nil || requestSettings(r).smtp.Enabled && smtpMailbox(account.Email))
 	data.Build = serverBuild
