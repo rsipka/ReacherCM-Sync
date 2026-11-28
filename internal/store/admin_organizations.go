@@ -8,7 +8,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const AdminOrganizationPageSize = 50
 const organizationNameLock = 19745037
 
 var ErrOrganizationChanged = errors.New("organization changed since confirmation")
@@ -30,16 +29,6 @@ const adminOrganizations = `SELECT o.id::text,o.name,COALESCE(a.username,''),o.c
 	FROM organizations o
 	LEFT JOIN organization_members owner ON owner.organization_id=o.id AND owner.role='owner'
 	LEFT JOIN accounts a ON a.id=owner.account_id`
-
-func (s *Store) AdminOrganizations(ctx context.Context, query string, offset int) ([]AdminOrganization, error) {
-	rows, err := s.pool.Query(ctx, adminOrganizations+`
-		WHERE strpos(lower(o.name),lower($1))>0 OR $1=''
-		ORDER BY lower(o.name),o.id LIMIT $2 OFFSET $3`, query, AdminOrganizationPageSize+1, offset)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[AdminOrganization])
-}
 
 func (s *Store) AdminOrganization(ctx context.Context, id string) (AdminOrganization, error) {
 	rows, err := s.pool.Query(ctx, adminOrganizations+` WHERE o.id=$1`, id)
