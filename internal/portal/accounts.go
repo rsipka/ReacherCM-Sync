@@ -18,6 +18,8 @@ func (p *Portal) signInPage(w http.ResponseWriter, r *http.Request) {
 	}
 	data := page{Title: "Sign in", View: "sign-in", AllowRegistration: ready, AllowSetup: !ready, Request: requestID(r.URL.Query().Get("request"))}
 	switch r.URL.Query().Get("from") {
+	case "mfa-reset":
+		data.Message = "Your authenticator was removed. Sign in to set up a new authenticator app."
 	case "mfa-disabled":
 		data.Message = "Two-factor authentication was disabled. Sign in to continue."
 	case "organization":

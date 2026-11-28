@@ -208,7 +208,7 @@ func (s *Store) RemoveBrowserMFA(ctx context.Context, accountID int64, session, 
 			return err
 		}
 		var id int64
-		err := tx.QueryRow(ctx, `SELECT id FROM accounts WHERE id=$1 AND password_hash=$2 AND NOT server_admin AND mfa_method<>''`,
+		err := tx.QueryRow(ctx, `SELECT id FROM accounts WHERE id=$1 AND password_hash=$2 AND mfa_method<>''`,
 			accountID, verifiedHash).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrAccount

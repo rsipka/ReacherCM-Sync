@@ -284,6 +284,8 @@ Passkeys require a browser with WebAuthn support and an HTTPS hostname in `PUBLI
 
 Server administrators must enroll an authenticator app at their next portal sign-in, including after a new setup or promotion. Existing administrator browser sessions must sign in again. The settings encryption key protects authenticator secrets in PostgreSQL. Compose supplies it automatically. Set a persistent `SETTINGS_KEY_FILE` before upgrading a standalone deployment and retain that key with your recovery materials.
 
+Administrators can choose **Remove or replace authenticator** in **Account → Manage two-factor authentication** and confirm with their current password. This signs them out of all browser sessions and invalidates their recovery codes. The next sign-in requires authenticator setup before they can use the portal.
+
 Other users can enable two-factor authentication in **Account → Manage two-factor authentication**. They can choose an authenticator app or email codes when SMTP is enabled and their account has an email address. Email enrollment verifies the address by sending a code. Users with email codes enabled must disable two-factor authentication before changing their email address.
 
 Two-factor authentication applies after password, linked OIDC, or passkey sign-in. It also applies before approving a new Reacher CM device in the browser. Existing enrolled devices continue to sync with their device tokens.
