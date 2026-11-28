@@ -99,7 +99,8 @@ func (s *Store) AddPasskey(ctx context.Context, accountID int64, session, rpID, 
 			return ErrPasskeyLimit
 		}
 		result, err := tx.Exec(ctx, `INSERT INTO passkeys(credential_id,account_id,rp_id,label,credential)
-			SELECT $1,account_id,$4,$5,$6 FROM browser_sessions WHERE account_id=$2 AND token_digest=$3 AND expires_at>now()`,
+			SELECT $1,s.account_id,$4,$5,$6 FROM browser_sessions s JOIN accounts a ON a.id=s.account_id
+			WHERE s.account_id=$2 AND s.token_digest=$3 AND s.expires_at>now() AND a.suspended_at IS NULL AND `+browserMFAAllowed,
 			id, accountID, digest(session), rpID, label, data)
 		var conflict *pgconn.PgError
 		switch {
@@ -149,7 +150,7 @@ func (s *Store) StartPasskeySession(ctx context.Context, owner PasskeyOwner, id,
 			digest(previous), owner.AccountID); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO browser_sessions(token_digest,account_id,expires_at) VALUES($1,$2,$3)`,
+		_, err = tx.Exec(ctx, `INSERT INTO browser_sessions(token_digest,account_id,expires_at,primary_at) VALUES($1,$2,$3,now())`,
 			digest(token), owner.AccountID, expires)
 		return err
 	})

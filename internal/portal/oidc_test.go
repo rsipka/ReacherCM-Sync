@@ -168,6 +168,7 @@ func TestOptionalOIDC(t *testing.T) {
 		post(client, origin, "/sign-in", url.Values{
 			"username": {username}, "password": {testPassword}, "csrf": {csrf(client, origin, "/sign-in")},
 		}, http.StatusSeeOther)
+		completeTestBrowserMFA(t, db, client, origin)
 	}
 	authorization := func(client *http.Client, path, form string, parameters url.Values) url.Values {
 		t.Helper()
@@ -295,6 +296,21 @@ func TestOptionalOIDC(t *testing.T) {
 			get(visitor, server.URL, "/api/v1/me", http.StatusUnauthorized)
 		})
 	}
+
+	// The same linked identity must complete the admin enrollment gate.
+	if err := db.SetServerAdmin(ctx, "member", true); err != nil {
+		t.Fatal(err)
+	}
+	promoted := browser()
+	query = authorization(promoted, "/oidc/sign-in", "/sign-in?request="+approval, url.Values{"request": {approval}})
+	if res := callback(promoted, issue(query, nil, trusted), http.StatusSeeOther); res.Header.Get("Location") != withApproval(mfaPath, approval) {
+		t.Fatal("OIDC sign-in bypassed the admin MFA gate")
+	}
+	get(promoted, server.URL, "/api/v1/me", http.StatusUnauthorized)
+	if err := db.SetServerAdmin(ctx, "member", false); err != nil {
+		t.Fatal(err)
+	}
+	localSignIn(member, server.URL, "member")
 
 	unlink := password()
 	unlink.Set("csrf", csrf(member, server.URL, "/account"))

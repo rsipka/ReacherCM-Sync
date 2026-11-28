@@ -144,6 +144,7 @@ func TestAccountPortal(t *testing.T) {
 	checkResponse(t, res, err, http.StatusForbidden)
 	submit("/sign-in", credentials(signIn, "owner", newPassword, ""), http.StatusUnauthorized)
 	submit("/sign-in", credentials(signIn, "OWNER", testPassword, ""), http.StatusSeeOther)
+	completeTestBrowserMFA(t, db, client, server.URL)
 	devices := get("/devices", http.StatusOK)
 	if !strings.Contains(devices, "No installations enrolled") {
 		t.Fatal("the initial device state is missing")
@@ -185,10 +186,11 @@ func TestAccountPortal(t *testing.T) {
 	if err := db.SetServerAdmin(ctx, "member", true); err != nil {
 		t.Fatal(err)
 	}
-	get("/admin/users", http.StatusOK)
+	get("/admin/users", http.StatusSeeOther)
 	if err := db.SetServerAdmin(ctx, "member", false); err != nil {
 		t.Fatal(err)
 	}
+	submit("/sign-in", credentials(get("/sign-in", http.StatusOK), "member", testPassword, ""), http.StatusSeeOther)
 	get("/admin/users", http.StatusForbidden)
 	memberAccount := get("/account", http.StatusOK)
 	if !strings.Contains(memberAccount, `name="email" type="email" value="User&#43;tag@example.com"`) {
@@ -234,6 +236,7 @@ func TestAccountPortal(t *testing.T) {
 		t.Fatal("email was not removed")
 	}
 	submit("/sign-in", credentials(get("/sign-in", http.StatusOK), "owner", testPassword, ""), http.StatusSeeOther)
+	completeTestBrowserMFA(t, db, client, server.URL)
 
 	if body := get("/account", http.StatusOK); !strings.Contains(body, `<option value="system" selected>`) {
 		t.Fatal("the member's theme was applied to the owner's account")
@@ -245,6 +248,7 @@ func TestAccountPortal(t *testing.T) {
 	signIn = get("/sign-in", http.StatusOK)
 	submit("/sign-in", credentials(signIn, "owner", testPassword, ""), http.StatusUnauthorized)
 	submit("/sign-in", credentials(signIn, "owner", newPassword, ""), http.StatusSeeOther)
+	completeTestBrowserMFA(t, db, client, server.URL)
 	account := get("/account", http.StatusOK)
 	submit("/account/password", url.Values{
 		"csrf": {csrf(account)}, "current_password": {testPassword}, "password": {testPassword},
@@ -255,6 +259,7 @@ func TestAccountPortal(t *testing.T) {
 	get("/api/v1/me", http.StatusUnauthorized)
 	signIn = get("/sign-in", http.StatusOK)
 	submit("/sign-in", credentials(signIn, "owner", testPassword, ""), http.StatusSeeOther)
+	completeTestBrowserMFA(t, db, client, server.URL)
 	submit("/sign-out", url.Values{"csrf": {csrf(get("/devices", http.StatusOK))}}, http.StatusSeeOther)
 	get("/api/v1/me", http.StatusUnauthorized)
 }
@@ -269,7 +274,55 @@ func testBrowserSession(t *testing.T, db *store.Store, account store.Account) st
 	if err != nil {
 		t.Fatal(err)
 	}
+	if verified, changed := completeMFATestSession(t, db, session); changed {
+		return verified
+	}
 	return session
+}
+
+// These helpers advance the factor for integration tests focused on other
+// portal features. MFA-specific tests exercise the actual browser forms.
+func completeTestBrowserMFA(t *testing.T, db *store.Store, client *http.Client, origin string) bool {
+	t.Helper()
+	base, err := url.Parse(origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cookie := range client.Jar.Cookies(base) {
+		if cookie.Name == "reachersync_session" || cookie.Name == "__Host-reachersync_session" {
+			if token, changed := completeMFATestSession(t, db, cookie.Value); changed {
+				client.Jar.SetCookies(base, []*http.Cookie{{Name: cookie.Name, Value: token, Path: "/"}})
+				return true
+			}
+			return false
+		}
+	}
+	t.Fatal("missing sign-in cookie")
+	return false
+}
+
+func completeMFATestSession(t *testing.T, db *store.Store, session string) (string, bool) {
+	t.Helper()
+	ctx := t.Context()
+	m, err := db.BrowserMFA(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.NeedsEnrollment() && !m.NeedsVerification() {
+		return session, false
+	}
+	if m.NeedsEnrollment() {
+		if _, err := db.StartMFAChallenge(ctx, session, "totp", "", []byte("synthetic test secret")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	token, err := db.FinishBrowserMFA(ctx, session, "totp", "", nil, func(state store.BrowserMFA) (int64, bool, error) {
+		return state.LastStep + 1, true, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return token, true
 }
 
 func testStore(t *testing.T) (*store.Store, string) {

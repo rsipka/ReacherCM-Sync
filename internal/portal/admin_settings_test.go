@@ -71,6 +71,7 @@ func TestAdminServerSettings(t *testing.T) {
 		post(client, "/sign-in", url.Values{
 			"csrf": {csrf(get(client, "/sign-in", http.StatusOK))}, "username": {username}, "password": {testPassword},
 		}, http.StatusSeeOther)
+		completeTestBrowserMFA(t, db, client, server.URL)
 	}
 
 	get(guest, "/admin/settings", http.StatusSeeOther)

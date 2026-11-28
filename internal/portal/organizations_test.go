@@ -70,6 +70,7 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 		form(client, "/sign-in", url.Values{"username": {name}, "password": {testPassword}}, http.StatusSeeOther)
 	}
 	signIn(owner, "owner")
+	completeTestBrowserMFA(t, db, owner, server.URL)
 	signIn(outsider, "outsider")
 	_, path := form(owner, "/organizations", url.Values{"name": {"Example Team"}}, http.StatusSeeOther)
 	org := strings.TrimPrefix(path, "/organizations/")

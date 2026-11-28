@@ -94,11 +94,15 @@ var vaultDeviceLinksMigration string
 //go:embed migrations/023_device_preferences.sql
 var devicePreferencesMigration string
 
+//go:embed migrations/024_browser_mfa.sql
+var browserMFAMigration string
+
 type Account struct {
 	ID          int64
 	Username    string
 	Email       string `json:"-"`
 	ServerAdmin bool   `json:"-"`
+	MFAMethod   string `json:"-"`
 }
 
 type Store struct {
@@ -129,7 +133,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)`); err != nil {
 			return err
 		}
-		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration, portalManagementMigration, oidcMigration, serverSettingsMigration, backupsMigration, passkeysMigration, accountAccessMigration, managedVaultAccessMigration, personalVaultHistoryMigration, sharedVaultHistoryMigration, portalOrganizationAdminMigration, accountDeletionMigration, vaultDeviceLinksMigration, devicePreferencesMigration} {
+		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration, portalManagementMigration, oidcMigration, serverSettingsMigration, backupsMigration, passkeysMigration, accountAccessMigration, managedVaultAccessMigration, personalVaultHistoryMigration, sharedVaultHistoryMigration, portalOrganizationAdminMigration, accountDeletionMigration, vaultDeviceLinksMigration, devicePreferencesMigration, browserMFAMigration} {
 			version := index + 1
 			var applied bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied); err != nil {
@@ -383,8 +387,8 @@ func (s *Store) StartSession(ctx context.Context, account Account, verifiedHash 
 		if _, err := tx.Exec(ctx, `DELETE FROM browser_sessions WHERE account_id = $1 AND expires_at <= now()`, account.ID); err != nil {
 			return err
 		}
-		result, err := tx.Exec(ctx, `INSERT INTO browser_sessions (token_digest, account_id, expires_at)
-			SELECT $1, id, $3 FROM accounts WHERE id = $2 AND password_hash = $4 AND suspended_at IS NULL`, digest(token), account.ID, expires, verifiedHash)
+		result, err := tx.Exec(ctx, `INSERT INTO browser_sessions (token_digest, account_id, expires_at, primary_at)
+			SELECT $1, id, $3, now() FROM accounts WHERE id = $2 AND password_hash = $4 AND suspended_at IS NULL`, digest(token), account.ID, expires, verifiedHash)
 		if err == nil && result.RowsAffected() == 0 {
 			return ErrAccount
 		}
@@ -401,21 +405,13 @@ func (s *Store) Session(ctx context.Context, token string) (Account, error) {
 		return Account{}, ErrAccount
 	}
 	var account Account
-	err := s.pool.QueryRow(ctx, `SELECT a.id, a.username, COALESCE(a.email, ''), a.server_admin FROM browser_sessions AS s
-		JOIN accounts AS a ON a.id = s.account_id WHERE s.token_digest = $1 AND s.expires_at > now() AND a.suspended_at IS NULL`,
-		digest(token)).Scan(&account.ID, &account.Username, &account.Email, &account.ServerAdmin)
+	err := s.pool.QueryRow(ctx, `SELECT a.id, a.username, COALESCE(a.email, ''), a.server_admin, a.mfa_method FROM browser_sessions AS s
+		JOIN accounts AS a ON a.id = s.account_id WHERE s.token_digest = $1 AND s.expires_at > now() AND a.suspended_at IS NULL AND `+browserMFAAllowed,
+		digest(token)).Scan(&account.ID, &account.Username, &account.Email, &account.ServerAdmin, &account.MFAMethod)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrAccount
 	}
 	return account, err
-}
-
-func (s *Store) UpdateAccountEmail(ctx context.Context, accountID int64, email string) error {
-	result, err := s.pool.Exec(ctx, `UPDATE accounts SET email = NULLIF($2, '') WHERE id = $1`, accountID, email)
-	if err == nil && result.RowsAffected() == 0 {
-		return ErrAccount
-	}
-	return err
 }
 
 func (s *Store) EndSession(ctx context.Context, token string) error {

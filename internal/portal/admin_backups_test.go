@@ -58,6 +58,7 @@ func TestAdminBackups(t *testing.T) {
 		post(client, "/sign-in", url.Values{
 			"csrf": {csrf(get(client, "/sign-in", http.StatusOK))}, "username": {name}, "password": {testPassword},
 		}, http.StatusSeeOther)
+		completeTestBrowserMFA(t, db, client, server.URL)
 	}
 	get(browser(), backupsPath, http.StatusSeeOther)
 	get(member, backupsPath, http.StatusForbidden)

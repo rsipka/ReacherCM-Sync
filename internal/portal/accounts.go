@@ -18,6 +18,8 @@ func (p *Portal) signInPage(w http.ResponseWriter, r *http.Request) {
 	}
 	data := page{Title: "Sign in", View: "sign-in", AllowRegistration: ready, AllowSetup: !ready, Request: requestID(r.URL.Query().Get("request"))}
 	switch r.URL.Query().Get("from") {
+	case "mfa-disabled":
+		data.Message = "Two-factor authentication was disabled. Sign in to continue."
 	case "organization":
 		data.Message = "You joined the organization. Sign in to continue."
 	case "new":
@@ -73,8 +75,13 @@ func (p *Portal) signIn(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *Portal) completeSignIn(w http.ResponseWriter, r *http.Request, session, request string) {
+	next, err := p.signInDestination(r, session, request)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	p.setSignInCookies(w, session)
-	redirect(w, r, signedInPath(request))
+	redirect(w, r, next)
 }
 
 func (p *Portal) setSignInCookies(w http.ResponseWriter, session string) {
@@ -278,6 +285,11 @@ func (p *Portal) changeEmail(w http.ResponseWriter, r *http.Request, account sto
 		return
 	}
 	if err := p.store.UpdateAccountEmail(r.Context(), account.ID, email); err != nil {
+		if errors.Is(err, store.ErrMFAEmail) {
+			p.render(w, r, http.StatusConflict, page{Title: "Account", View: "account", Session: account.Username,
+				Email: account.Email, Error: "Disable email two-factor authentication before changing your email address."})
+			return
+		}
 		fail(w, err)
 		return
 	}

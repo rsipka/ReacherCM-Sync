@@ -46,6 +46,7 @@
       {{else if or (eq .View "setup") (eq .View "register") (eq .View "reset")}}
         {{template "credentials" .}}
       {{else if eq .View "devices"}}
+        {{if .SuggestMFA}}<p class="notice">Protect your account with <a href="/account/security">two-factor authentication</a>.</p>{{end}}
         {{template "devices" .}}
       {{else if eq .View "device-preferences"}}
         {{template "device-preferences" .}}
@@ -97,6 +98,10 @@
         {{template "backups" .}}
       {{else if eq .View "account"}}
         {{template "account" .}}
+      {{else if eq .View "mfa"}}
+        {{template "mfa" .}}
+      {{else if eq .View "mfa-recovery"}}
+        {{template "mfa-recovery" .}}
       {{end}}
     </section>
   </main>
@@ -195,6 +200,8 @@
     </div>
     <button class="button primary" type="submit">Save theme</button>
   </form>
+  <h2>Two-factor authentication</h2>
+  <p><a href="/account/security">Manage two-factor authentication</a></p>
   <h2>Email address</h2>
   <p class="muted">To remove your email, clear the field and save.</p>
   <form class="fields account-form" action="/account/email" method="post">

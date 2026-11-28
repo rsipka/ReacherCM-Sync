@@ -65,8 +65,8 @@ func (s *Store) LinkOIDCIdentity(ctx context.Context, accountID int64, session, 
 			return err
 		}
 		result, err := tx.Exec(ctx, `INSERT INTO oidc_identities(issuer,subject,account_id)
-			SELECT $1,$2,account_id FROM browser_sessions
-			WHERE account_id=$3 AND token_digest=$4 AND expires_at>now()`, issuer, subject, accountID, digest(session))
+			SELECT $1,$2,s.account_id FROM browser_sessions s JOIN accounts a ON a.id=s.account_id
+			WHERE s.account_id=$3 AND s.token_digest=$4 AND s.expires_at>now() AND a.suspended_at IS NULL AND `+browserMFAAllowed, issuer, subject, accountID, digest(session))
 		var databaseError *pgconn.PgError
 		switch {
 		case errors.As(err, &databaseError) && databaseError.Code == "23505":
@@ -111,7 +111,7 @@ func (s *Store) StartOIDCSession(ctx context.Context, issuer, subject, previous 
 			WHERE token_digest=$1 OR (account_id=$2 AND expires_at<=now())`, digest(previous), id); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO browser_sessions(token_digest,account_id,expires_at) VALUES($1,$2,$3)`,
+		_, err = tx.Exec(ctx, `INSERT INTO browser_sessions(token_digest,account_id,expires_at,primary_at) VALUES($1,$2,$3,now())`,
 			digest(token), id, expires)
 		return err
 	})

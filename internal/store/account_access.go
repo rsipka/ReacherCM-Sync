@@ -144,7 +144,7 @@ func revokeAccountAccess(ctx context.Context, tx pgx.Tx, id int64) error {
 func requireBrowserSession(ctx context.Context, tx pgx.Tx, accountID int64, session string) error {
 	var active bool
 	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM browser_sessions s JOIN accounts a ON a.id=s.account_id
-		WHERE s.account_id=$1 AND s.token_digest=$2 AND s.expires_at>now() AND a.suspended_at IS NULL)`,
+		WHERE s.account_id=$1 AND s.token_digest=$2 AND s.expires_at>now() AND a.suspended_at IS NULL AND `+browserMFAAllowed+`)`,
 		accountID, digest(session)).Scan(&active)
 	if err != nil {
 		return err

@@ -84,10 +84,7 @@ func TestVaultDeviceReceipts(t *testing.T) {
 	request("POST", api+"/applied", a.Access, "", "", "", http.StatusPreconditionRequired)
 	receipt(outsider, one, http.StatusNotFound)
 
-	session, err := db.StartSession(ctx, owner, hash, time.Now().Add(time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
+	session := testBrowserSession(t, db, owner)
 	view := func() string {
 		t.Helper()
 		req, err := http.NewRequest("GET", server.URL+"/vaults/"+id+"/devices", nil)

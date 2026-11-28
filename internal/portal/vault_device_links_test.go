@@ -75,6 +75,12 @@ func TestAppInitiatedMobileSignInAndVaultApproval(t *testing.T) {
 		login := get(browser, "/sign-in?request="+request, http.StatusOK)
 		form(browser, "/sign-in", url.Values{"csrf": {csrf(login)}, "request": {request},
 			"username": {username}, "password": {testPassword}}, http.StatusSeeOther)
+		if username == "owner" {
+			get(browser, redirect, http.StatusSeeOther)
+			if !completeTestBrowserMFA(t, db, browser, server.URL) {
+				t.Fatal("mobile sign-in bypassed the admin MFA gate")
+			}
+		}
 		approve := get(browser, redirect, http.StatusOK)
 		body := form(browser, "/oauth/authorize", url.Values{"csrf": {csrf(approve)}, "request": {request},
 			"decision": {decision}}, http.StatusOK)
