@@ -47,6 +47,14 @@ To update, change the tag if you pinned a version, then run `docker compose pull
 
 For local development, leave the GHCR lines in `.env` commented out. Run `docker compose up -d --build --wait`, then use the same setup command.
 
+Signed-in pages show the running server version and Git commit in the footer. Published builds include both automatically. To include the current checkout's metadata in a source build, pass it to Compose when you build from that checkout.
+
+```sh
+BUILD_VERSION="$(git describe --tags --exact-match HEAD 2>/dev/null || printf development)" \
+BUILD_COMMIT="$(git rev-parse HEAD)" \
+docker compose up -d --build --wait
+```
+
 ## Change the portal theme
 
 In **Account → Appearance**, choose **System**, **Light**, or **Dark**, then select **Save theme**. The portal uses Reacher CM's built-in light and dark palettes. System follows the appearance of the current device. The choice is shared with Reacher CM devices signed in to this account with **Sync preferences** enabled. The sign-in and setup pages follow the browser's system setting.

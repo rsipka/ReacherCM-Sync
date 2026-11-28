@@ -12,7 +12,7 @@
   {{if .TokenRequired}}<script src="/static/token.js" defer></script>{{end}}
   {{if .PasskeysEnabled}}<script src="/static/passkeys.js" defer></script>{{end}}
 </head>
-<body>
+<body{{if .Session}} class="signed-in"{{end}}>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="topbar">
     <div class="bar-content">
@@ -90,6 +90,11 @@
       {{end}}
     </section>
   </main>
+  {{if .Session}}
+    <footer class="portal-footer">
+      Reacher CM Sync {{.Build.Version}} · Commit <code title="{{.Build.Commit}}">{{.Build.ShortCommit}}</code>
+    </footer>
+  {{end}}
 </body>
 </html>
 {{end}}

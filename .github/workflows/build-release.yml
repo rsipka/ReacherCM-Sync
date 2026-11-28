@@ -62,8 +62,8 @@ jobs:
           app="reachercm-sync-check:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           backup="reachercm-sync-backup-check:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           trap 'docker image rm "$app" "$backup" >/dev/null 2>&1 || true' EXIT
-          docker build --pull --target app --tag "$app" .
-          docker build --pull --target backup --tag "$backup" .
+          docker build --pull --build-arg "BUILD_COMMIT=$GITHUB_SHA" --target app --tag "$app" .
+          docker build --pull --build-arg "BUILD_COMMIT=$GITHUB_SHA" --target backup --tag "$backup" .
 
   release:
     name: Publish release and images
@@ -102,6 +102,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/release"
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+            -ldflags="-X github.com/rsipka/ReacherCM-Sync/internal/buildinfo.version=$GITHUB_REF_NAME -X github.com/rsipka/ReacherCM-Sync/internal/buildinfo.commit=$GITHUB_SHA" \
             -o "$RUNNER_TEMP/release/reachersync" ./cmd/reachersync
           cp LICENSE "$RUNNER_TEMP/release/"
           cd "$RUNNER_TEMP/release"
@@ -115,13 +116,15 @@ jobs:
           docker_config=$(mktemp -d "$RUNNER_TEMP/ghcr.XXXXXX")
           images=("$APP_IMAGE" "$BACKUP_IMAGE")
           trap 'rm -rf -- "$docker_config"; docker image rm "${images[@]}" >/dev/null 2>&1 || true' EXIT
-          labels=(
+          build_options=(
+            --build-arg "BUILD_VERSION=$GITHUB_REF_NAME"
+            --build-arg "BUILD_COMMIT=$GITHUB_SHA"
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
             --label "org.opencontainers.image.revision=$GITHUB_SHA"
             --label "org.opencontainers.image.version=$GITHUB_REF_NAME"
           )
-          docker build --pull --platform linux/amd64 --target app --tag "$APP_IMAGE" "${labels[@]}" .
-          docker build --pull --platform linux/amd64 --target backup --tag "$BACKUP_IMAGE" "${labels[@]}" .
+          docker build --pull --platform linux/amd64 --target app --tag "$APP_IMAGE" "${build_options[@]}" .
+          docker build --pull --platform linux/amd64 --target backup --tag "$BACKUP_IMAGE" "${build_options[@]}" .
           export DOCKER_CONFIG="$docker_config"
           printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker push "$APP_IMAGE"

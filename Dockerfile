@@ -4,7 +4,11 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
-RUN CGO_ENABLED=0 go build -trimpath -o /out/reachersync ./cmd/reachersync
+ARG BUILD_VERSION
+ARG BUILD_COMMIT
+RUN CGO_ENABLED=0 go build -trimpath \
+    -ldflags="-X github.com/rsipka/ReacherCM-Sync/internal/buildinfo.version=${BUILD_VERSION} -X github.com/rsipka/ReacherCM-Sync/internal/buildinfo.commit=${BUILD_COMMIT}" \
+    -o /out/reachersync ./cmd/reachersync
 
 RUN install -d -m 0700 -o 65532 -g 65532 /out/settings && touch /out/settings/.keep
 
