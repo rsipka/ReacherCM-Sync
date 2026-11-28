@@ -147,7 +147,19 @@ func TestPersonalVaultHistoryAndRestore(t *testing.T) {
 	if empty != "" || head.Header.Get("ETag") != first || head.Header.Get(vaultRestoreActiveHeader) != active {
 		t.Fatal("review didn't return the requested snapshot's metadata")
 	}
+	cancelled := head.Header.Get(vaultRestoreRequestHeader)
+	cancelForm := url.Values{"restore_request": {cancelled}, "csrf": {csrf}}
+	cancelResponse, _ := call("POST", historyPath+"/cancel", session, "", cancelForm.Encode(), http.StatusSeeOther, headers)
+	if !strings.HasSuffix(cancelResponse.Header.Get("Location"), "?saved=cancelled") || history().Pending != "" {
+		t.Fatal("cancel did not clear the pending restore")
+	}
+	if !strings.HasSuffix(submit(active).Header.Get("Location"), "?saved=requested") {
+		t.Fatal("could not request the restore again after cancelling")
+	}
+	head, _ = call("HEAD", api+"/restore", "", token, "", http.StatusOK, nil)
 	request := head.Header.Get(vaultRestoreRequestHeader)
+	call("PUT", api+"/restore", "", token, "cancelled request", http.StatusPreconditionFailed,
+		map[string]string{"If-Match": active, vaultRestoreRequestHeader: cancelled})
 	_, data := call("GET", api+"/restore", "", token, "", http.StatusOK, nil)
 	if data != "encrypted snapshot contents" {
 		t.Fatal("restore returned the wrong snapshot bytes")
