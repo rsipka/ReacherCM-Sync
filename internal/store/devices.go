@@ -8,6 +8,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+var ErrMobileAuthorizationDenied = errors.New("mobile authorization was denied")
+
+const MobileAuthorizationTarget = "urn:reachercm:mobile"
+
 const AccessLifetime = 15 * time.Minute
 const refreshLifetime = 30 * 24 * time.Hour
 
@@ -60,7 +64,7 @@ func (s *Store) Authorization(ctx context.Context, id, browser string) (Authoriz
 	}
 	a := Authorization{ID: id}
 	err := s.pool.QueryRow(ctx, `SELECT redirect_uri, client_state, label, platform FROM device_authorizations
-		WHERE id=$1 AND browser_digest=$2 AND code_digest IS NULL AND expires_at > now()`,
+		WHERE id=$1 AND browser_digest=$2 AND code_digest IS NULL AND expires_at > now() AND NOT mobile_denied`,
 		id, digest(browser)).Scan(&a.RedirectURI, &a.State, &a.Label, &a.Platform)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrGrant
@@ -82,15 +86,24 @@ func (s *Store) DecideAuthorization(ctx context.Context, id, browser, session st
 			return err
 		}
 		var row pgx.Row
+		if !approve {
+			err := tx.QueryRow(ctx, `UPDATE device_authorizations SET mobile_denied=true, expires_at=now()+interval '2 minutes'
+				WHERE id=$1 AND browser_digest=$2 AND code_digest IS NULL AND expires_at>now()
+					AND redirect_uri=$3 AND NOT mobile_denied
+				RETURNING redirect_uri, client_state`, id, digest(browser), MobileAuthorizationTarget).Scan(&a.RedirectURI, &a.State)
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
 		if approve {
 			code = NewToken()
 			row = tx.QueryRow(ctx, `UPDATE device_authorizations SET
 				code_digest=$3, account_id=$4, expires_at=now() + interval '2 minutes'
-				WHERE id=$1 AND browser_digest=$2 AND code_digest IS NULL AND expires_at > now()
+				WHERE id=$1 AND browser_digest=$2 AND code_digest IS NULL AND expires_at > now() AND NOT mobile_denied
 				RETURNING redirect_uri, client_state`, id, digest(browser), digest(code), accountID)
 		} else {
 			row = tx.QueryRow(ctx, `DELETE FROM device_authorizations
-				WHERE id=$1 AND browser_digest=$2 AND code_digest IS NULL AND expires_at > now()
+				WHERE id=$1 AND browser_digest=$2 AND code_digest IS NULL AND expires_at > now() AND NOT mobile_denied
 				RETURNING redirect_uri, client_state`, id, digest(browser))
 		}
 		err := row.Scan(&a.RedirectURI, &a.State)
@@ -126,6 +139,43 @@ func (s *Store) ExchangeAuthorization(ctx context.Context, code, redirect, chall
 			return err
 		}
 		tokens, err = enrollDevice(ctx, tx, accountID, label, platform)
+		return err
+	})
+	return tokens, err
+}
+
+// Redeem only the browser-approved request bound to this app's verifier.
+func (s *Store) RedeemMobileAuthorization(ctx context.Context, state, challenge string) (DeviceTokens, error) {
+	var tokens DeviceTokens
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockAccounts(ctx, tx); err != nil {
+			return err
+		}
+		// The lookup runs after the authorization page creates the request.
+		// No row may also mean the browser has not yet loaded that page.
+		var label, platform string
+		var accountID *int64
+		var denied bool
+		err := tx.QueryRow(ctx, `SELECT account_id, label, platform, mobile_denied FROM device_authorizations
+			WHERE redirect_uri=$1 AND client_state=$2 AND challenge=$3 AND expires_at>now()
+			ORDER BY mobile_denied DESC, account_id IS NULL, id LIMIT 1 FOR UPDATE`,
+			MobileAuthorizationTarget, state, challenge).Scan(&accountID, &label, &platform, &denied)
+		if err == nil && denied {
+			return ErrMobileAuthorizationDenied
+		}
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && accountID == nil) {
+			return ErrPairingPending
+		}
+		if err != nil {
+			return err
+		}
+		// Remove duplicate browser opens for this proof as well as the approved row.
+		_, err = tx.Exec(ctx, `DELETE FROM device_authorizations
+			WHERE redirect_uri=$1 AND client_state=$2 AND challenge=$3`, MobileAuthorizationTarget, state, challenge)
+		if err != nil {
+			return err
+		}
+		tokens, err = enrollDevice(ctx, tx, *accountID, label, platform)
 		return err
 	})
 	return tokens, err
