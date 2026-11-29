@@ -19,7 +19,7 @@ Start with a Docker Compose stack that serves a built-in account portal and a ve
 
 ## API and storage
 
-Keep versioned JSON metadata routes and an opaque binary vault route. Publish an OpenAPI contract with the first server slice. Browser actions use the portal session. Native sync uses device-scoped bearer tokens. Resolve ownership on the server for every resource.
+Keep versioned JSON metadata routes and an opaque binary vault route. Use the [OpenAPI contract](openapi.yaml) for the current HTTP routes, credentials, request and response schemas, and revision headers. Browser actions use the portal session. Native sync uses device-scoped bearer tokens. Resolve ownership on the server for every resource.
 
 | Route | Behavior |
 | --- | --- |
