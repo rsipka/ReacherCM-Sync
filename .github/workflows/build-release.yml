@@ -6,6 +6,15 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      channel:
+        description: Container channel to refresh
+        type: choice
+        options: [stable, nightly]
+        default: stable
+  schedule:
+    - cron: '17 3 * * *'
+      timezone: Europe/Prague
 
 permissions:
   contents: read
@@ -20,7 +29,7 @@ env:
 jobs:
   build:
     name: Compile, test, and build images
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     # Public repositories and all PRs and feature branches use hosted workers.
     runs-on: ${{ github.event.repository.private && vars.SELF_HOSTED_RUNNER == 'true' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && fromJSON('["self-hosted","linux","x64","reachercm-sync"]') || 'ubuntu-24.04' }}
     timeout-minutes: 30
@@ -183,7 +192,7 @@ jobs:
     needs: release
     if: >-
       always() && !cancelled() &&
-      (github.event_name == 'workflow_dispatch' ||
+      ((github.event_name == 'workflow_dispatch' && inputs.channel == 'stable') ||
        (needs.release.result == 'success' && !contains(github.ref_name, '-')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -216,3 +225,77 @@ jobs:
           for name in "$image" "$image-backup"; do
             docker buildx imagetools create --prefer-index=false --tag "$name:latest" "$name:$latest_tag"
           done
+
+
+  nightly:
+    name: Build and retain the latest nightly images
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.channel == 'nightly')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: sync-nightly
+      queue: max
+    permissions:
+      contents: read
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check whether main changed
+        id: nightly
+        run: |
+          NIGHTLY_REVISION=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          export NIGHTLY_REVISION
+          printf 'revision=%s\n' "$NIGHTLY_REVISION" >> "$GITHUB_OUTPUT"
+          bash scripts/nightly-images.sh plan
+
+      - name: Check out the selected main revision
+        if: steps.nightly.outputs.build_app == 'true' || steps.nightly.outputs.build_backup == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ steps.nightly.outputs.revision }}
+          path: nightly-source
+          persist-credentials: false
+
+      - name: Publish changed nightly images
+        if: steps.nightly.outputs.publish == 'true'
+        env:
+          NIGHTLY_REVISION: ${{ steps.nightly.outputs.revision }}
+          BUILD_APP: ${{ steps.nightly.outputs.build_app }}
+          BUILD_BACKUP: ${{ steps.nightly.outputs.build_backup }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          marker="nightly-$NIGHTLY_REVISION"
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/ghcr-nightly.XXXXXX")
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          build_options=(
+            --build-arg BUILD_VERSION=nightly
+            --build-arg "BUILD_COMMIT=$NIGHTLY_REVISION"
+            --build-arg "BUILD_SOURCE_URL=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            --label "org.opencontainers.image.licenses=AGPL-3.0-only"
+            --label "org.opencontainers.image.revision=$NIGHTLY_REVISION"
+            --label org.opencontainers.image.version=nightly
+          )
+          if [[ "$BUILD_APP" == true ]]; then
+            docker build --pull --platform linux/amd64 --target app -t "$image:$marker" "${build_options[@]}" nightly-source
+            docker push "$image:$marker"
+          fi
+          if [[ "$BUILD_BACKUP" == true ]]; then
+            docker build --pull --platform linux/amd64 --target backup -t "$image-backup:$marker" "${build_options[@]}" nightly-source
+            docker push "$image-backup:$marker"
+          fi
+          for name in "$image" "$image-backup"; do
+            docker buildx imagetools create --prefer-index=false --tag "$name:nightly" "$name:$marker"
+          done
+
+      - name: Keep one nightly version per image
+        env:
+          NIGHTLY_REVISION: ${{ steps.nightly.outputs.revision }}
+        run: bash scripts/nightly-images.sh prune

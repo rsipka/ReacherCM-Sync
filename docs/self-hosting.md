@@ -21,7 +21,7 @@ COMPOSE_FILE=compose.yaml:compose.registry.yaml
 REACHERSYNC_IMAGE_TAG=v0.1.0
 ```
 
-Pin a version for deployments you need to reproduce. Use `latest` to follow published stable releases or `edge` to follow prereleases. With either moving tag, the running containers change when you pull and recreate them.
+Pin a version for deployments you need to reproduce. Use `latest` to follow stable releases, `edge` to follow prereleases, or `nightly` to try the latest nightly build from `main`. A moving tag changes your running containers when you pull and recreate them. Nightly images are replaced, so choose a versioned release tag when you need a build you can pull again later.
 
 If the GHCR packages are private, sign in with an account that can read both packages and a classic GitHub personal access token with `read:packages`. GitHub repository visibility does not control container package visibility. Run this in Bash as the same user who runs Docker Compose. You can also [build from source](#build-from-source).
 
