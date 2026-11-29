@@ -268,6 +268,8 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("PUT /api/v1/organizations/{org}/vaults/{id}/restore", p.putPendingVaultRestore)
 	mux.HandleFunc("GET /api/v1/vaults/{id}/bundle", p.getVaultBundle)
 	mux.HandleFunc("PUT /api/v1/vaults/{id}/bundle", p.putVaultBundle)
+	mux.HandleFunc("GET /api/v1/vaults/{id}/terminal-history", p.getTerminalHistory)
+	mux.HandleFunc("POST /api/v1/vaults/{id}/terminal-history", p.postTerminalHistory)
 	mux.HandleFunc("POST /api/v1/vaults/{id}/applied", p.reportVaultApplied)
 	mux.HandleFunc("PUT /api/v1/device/preferences", p.reportDevicePreferences)
 	mux.HandleFunc("GET /api/v1/preferences", p.preferenceEndpoint)

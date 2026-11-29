@@ -810,6 +810,75 @@ paths:
         '426': {$ref: '#/components/responses/VaultUpgrade'}
         '428': {$ref: '#/components/responses/VaultRevisionRequired'}
         '503': {$ref: '#/components/responses/VaultBusy'}
+  /api/v1/vaults/{id}/terminal-history:
+    parameters:
+      - {$ref: '#/components/parameters/VaultID'}
+    get:
+      tags: [Vaults]
+      summary: Read a page of encrypted terminal history changes
+      operationId: getTerminalHistory
+      parameters:
+        - name: after
+          in: query
+          description: Last cursor committed locally. A new device starts at zero.
+          schema: {$ref: '#/components/schemas/TerminalHistoryCursor'}
+      responses:
+        '200':
+          description: The next page in revision order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cursor, records, has_more]
+                properties:
+                  cursor: {$ref: '#/components/schemas/TerminalHistoryCursor'}
+                  records:
+                    type: array
+                    maxItems: 64
+                    items: {$ref: '#/components/schemas/TerminalHistoryRecord'}
+                  has_more: {type: boolean}
+        '400': {description: The cursor was invalid.}
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '404': {description: The device account has no matching personal vault.}
+        '409': {$ref: '#/components/responses/TerminalHistoryCursorChanged'}
+        '503': {$ref: '#/components/responses/VaultBusy'}
+    post:
+      tags: [Vaults]
+      summary: Apply a batch of encrypted terminal history changes
+      operationId: postTerminalHistory
+      description: >-
+        Send the current cursor after downloading all pending pages. On conflict, pull from the
+        cursor already committed locally, merge the pending pages, and retry the upload.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cursor, records]
+              properties:
+                cursor: {$ref: '#/components/schemas/TerminalHistoryCursor'}
+                records:
+                  type: array
+                  minItems: 1
+                  maxItems: 64
+                  items: {$ref: '#/components/schemas/TerminalHistoryRecord'}
+      responses:
+        '200':
+          description: The resulting cursor. Replaying unchanged records leaves it unchanged.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cursor]
+                properties:
+                  cursor: {$ref: '#/components/schemas/TerminalHistoryCursor'}
+        '400': {description: The batch was invalid.}
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '404': {description: The device account has no matching personal vault.}
+        '409': {$ref: '#/components/responses/TerminalHistoryCursorChanged'}
+        '413': {description: The batch or the account's terminal history storage exceeds its limit.}
+        '503': {$ref: '#/components/responses/VaultBusy'}
   /api/v1/vaults/{id}/applied:
     post:
       tags: [Vaults]
@@ -1541,6 +1610,29 @@ paths:
         '503': {$ref: '#/components/responses/Unavailable'}
 components:
   schemas:
+    TerminalHistoryCursor:
+      type: integer
+      format: int64
+      minimum: 0
+    TerminalHistoryRecord:
+      type: object
+      required: [id, deleted, ciphertext]
+      properties:
+        id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: Client-derived opaque record ID.
+        run_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: Opaque parent run ID. Required for live records and omitted for deletions.
+        deleted:
+          type: boolean
+          description: A deletion permanently suppresses this record and any children under this ID.
+        ciphertext:
+          type: string
+          contentEncoding: base64
+          description: Client-authenticated ciphertext, up to 32768 bytes before Base64 encoding.
     OpaqueToken:
       type: string
       minLength: 43
@@ -1975,6 +2067,16 @@ components:
       description: Opaque request ID returned when reading the pending restore.
       schema: {$ref: '#/components/schemas/OpaqueToken'}
   responses:
+    TerminalHistoryCursorChanged:
+      description: The server cursor differs from the write precondition, or the read cursor is ahead of the server.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error, cursor]
+            properties:
+              error: {const: terminal_history_cursor_changed}
+              cursor: {$ref: '#/components/schemas/TerminalHistoryCursor'}
     NoContent:
       description: Operation completed. No response body.
     Unavailable:
