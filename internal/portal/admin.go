@@ -14,7 +14,7 @@ func (p *Portal) adminUsers(w http.ResponseWriter, r *http.Request, account stor
 func (p *Portal) renderAdminUsers(w http.ResponseWriter, r *http.Request, account store.Account, link string) {
 	query, after := Username(r.URL.Query().Get("q")), Username(r.URL.Query().Get("after"))
 	if len(query) > 32 || len(after) > 32 {
-		http.Error(w, "User search is limited to 32 characters.", http.StatusBadRequest)
+		localizedError(w, r, "User search is limited to 32 characters.", http.StatusBadRequest)
 		return
 	}
 	users, err := p.store.AdminUsers(r.Context(), query, after)
@@ -50,7 +50,7 @@ func (p *Portal) issueAdminLink(w http.ResponseWriter, r *http.Request, account 
 		return
 	}
 	if !p.allowAttempt(r, "") {
-		http.Error(w, "Too many requests. Try again shortly.", http.StatusTooManyRequests)
+		localizedError(w, r, "Too many requests. Try again shortly.", http.StatusTooManyRequests)
 		return
 	}
 	token, err := p.store.IssueAdminGrant(r.Context(), account.ID, username)
@@ -59,7 +59,7 @@ func (p *Portal) issueAdminLink(w http.ResponseWriter, r *http.Request, account 
 		http.NotFound(w, r)
 		return
 	case errors.Is(err, store.ErrServerAdmin):
-		http.Error(w, "Server administrator access required.", http.StatusForbidden)
+		localizedError(w, r, "Server administrator access required.", http.StatusForbidden)
 		return
 	case err != nil:
 		fail(w, err)
@@ -96,7 +96,7 @@ func (p *Portal) renderAdminUser(w http.ResponseWriter, r *http.Request, account
 	if user.SuspendedAt != nil && p.settings.defaults.AllowImmediateAccountDeletion {
 		user.DeletionCooldownMet = true
 	}
-	data := page{Title: user.Username, View: "admin-user", Session: account.Username, ManagedUser: &user, Error: issue}
+	data := page{TitleName: user.Username, View: "admin-user", Session: account.Username, ManagedUser: &user, Error: issue}
 	switch r.URL.Query().Get("access") {
 	case "suspend":
 		data.Message = "Account suspended."
@@ -119,7 +119,7 @@ func (p *Portal) changeUserAccess(w http.ResponseWriter, r *http.Request, accoun
 	}
 	action := r.PostForm.Get("action")
 	if (action == "suspend" || action == "revoke") && r.PostForm.Get("confirmed") != "yes" {
-		http.Error(w, "Confirm that this action ends the user's sessions and device access.", http.StatusBadRequest)
+		localizedError(w, r, "Confirm that this action ends the user's sessions and device access.", http.StatusBadRequest)
 		return
 	}
 	switch err := p.store.ChangeAccountAccess(r.Context(), account.ID, p.cookie(r, "session"), username, action); {
@@ -128,9 +128,9 @@ func (p *Portal) changeUserAccess(w http.ResponseWriter, r *http.Request, accoun
 	case errors.Is(err, store.ErrAccount):
 		http.NotFound(w, r)
 	case errors.Is(err, store.ErrServerAdmin), errors.Is(err, store.ErrProtectedAdmin):
-		http.Error(w, "This account cannot be managed by this administrator.", http.StatusForbidden)
+		localizedError(w, r, "This account cannot be managed by this administrator.", http.StatusForbidden)
 	case errors.Is(err, store.ErrAccessAction):
-		http.Error(w, "Choose an account access action.", http.StatusBadRequest)
+		localizedError(w, r, "Choose an account access action.", http.StatusBadRequest)
 	case err != nil:
 		fail(w, err)
 	default:
@@ -162,7 +162,7 @@ func (p *Portal) deleteAdminUser(w http.ResponseWriter, r *http.Request, account
 	case errors.Is(err, store.ErrAccount):
 		http.NotFound(w, r)
 	case errors.Is(err, store.ErrServerAdmin), errors.Is(err, store.ErrProtectedAdmin):
-		http.Error(w, "This account cannot be deleted by this administrator.", http.StatusForbidden)
+		localizedError(w, r, "This account cannot be deleted by this administrator.", http.StatusForbidden)
 	case errors.Is(err, store.ErrAccountDeletionRequiresSuspension):
 		p.renderAdminUser(w, r, account, http.StatusConflict, "Suspend this account before deleting it.")
 	case errors.Is(err, store.ErrAccountDeletionTooSoon):

@@ -17,7 +17,7 @@ func (p *Portal) beginPairing(w http.ResponseWriter, r *http.Request, account st
 		return
 	}
 	if !p.allowAttempt(r, "pair:"+account.Username) {
-		http.Error(w, "Too many pairing attempts. Try again shortly.", http.StatusTooManyRequests)
+		localizedError(w, r, "Too many pairing attempts. Try again shortly.", http.StatusTooManyRequests)
 		return
 	}
 	id, secret, err := p.store.BeginDevicePairing(r.Context(), account.ID, p.cookie(r, "session"))
@@ -62,13 +62,13 @@ func (p *Portal) decidePairing(w http.ResponseWriter, r *http.Request, account s
 	}
 	decision := r.PostForm.Get("decision")
 	if decision != "approve" && decision != "cancel" {
-		http.Error(w, "Invalid pairing decision.", http.StatusBadRequest)
+		localizedError(w, r, "Invalid pairing decision.", http.StatusBadRequest)
 		return
 	}
 	id := r.PathValue("id")
 	err := p.store.DecideDevicePairing(r.Context(), account.ID, id, r.PostForm.Get("code"), decision == "approve")
 	if errors.Is(err, store.ErrGrant) {
-		http.Error(w, "This pairing is no longer available.", http.StatusGone)
+		localizedError(w, r, "This pairing is no longer available.", http.StatusGone)
 		return
 	}
 	if err != nil {

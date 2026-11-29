@@ -4,11 +4,11 @@
 {{end}}
 
 {{define "settings-nav"}}
-  <nav class="links" aria-label="Settings sections">
-    <a href="/admin/settings/registration"{{if eq .SettingsSection "registration"}} aria-current="page"{{end}}>{{template "nav-icon" "registration"}}Registration</a>
-    <a href="/admin/settings/oidc"{{if eq .SettingsSection "oidc"}} aria-current="page"{{end}}>{{template "nav-icon" "oidc"}}OpenID Connect</a>
-    <a href="/admin/settings/smtp"{{if eq .SettingsSection "smtp"}} aria-current="page"{{end}}>{{template "nav-icon" "email"}}Email (SMTP)</a>
-    <a href="/admin/settings/backups"{{if eq .SettingsSection "backups"}} aria-current="page"{{end}}>{{template "nav-icon" "backups"}}Backups</a>
+  <nav class="links" aria-label="{{$.T "Settings sections"}}">
+    <a href="/admin/settings/registration"{{if eq .SettingsSection "registration"}} aria-current="page"{{end}}>{{template "nav-icon" "registration"}}{{$.T "Registration"}}</a>
+    <a href="/admin/settings/oidc"{{if eq .SettingsSection "oidc"}} aria-current="page"{{end}}>{{template "nav-icon" "oidc"}}{{$.T "OpenID Connect"}}</a>
+    <a href="/admin/settings/smtp"{{if eq .SettingsSection "smtp"}} aria-current="page"{{end}}>{{template "nav-icon" "email"}}{{$.T "Email (SMTP)"}}</a>
+    <a href="/admin/settings/backups"{{if eq .SettingsSection "backups"}} aria-current="page"{{end}}>{{template "nav-icon" "backups"}}{{$.T "Backups"}}</a>
   </nav>
 {{end}}
 
@@ -22,23 +22,23 @@
 
 {{define "settings-registration"}}
   <section id="registration" class="settings-section" aria-labelledby="registration-title">
-    <h2 id="registration-title">Registration</h2>
+    <h2 id="registration-title">{{$.T "Registration"}}</h2>
     <form class="fields account-form" action="/admin/settings/registration" method="post">
       {{template "settings-common" .}}
       <div>
-        <label for="registration-mode">Who can create an account?</label>
+        <label for="registration-mode">{{$.T "Who can create an account?"}}</label>
         <select name="registration" id="registration-mode">
-          <option value="invite"{{if eq .Settings.Registration "invite"}} selected{{end}}>People with an invitation</option>
-          <option value="open"{{if eq .Settings.Registration "open"}} selected{{end}}>Anyone who can reach this server</option>
+          <option value="invite"{{if eq .Settings.Registration "invite"}} selected{{end}}>{{$.T "People with an invitation"}}</option>
+          <option value="open"{{if eq .Settings.Registration "open"}} selected{{end}}>{{$.T "Anyone who can reach this server"}}</option>
         </select>
       </div>
       <div>
-        <label for="registration-current-password">Your current password</label>
+        <label for="registration-current-password">{{$.T "Your current password"}}</label>
         <input type="password" id="registration-current-password" name="current_password" autocomplete="current-password" required maxlength="1024">
       </div>
       <div class="actions">
-        <button class="button primary" type="submit">Save registration</button>
-        <button class="button secondary" type="submit" name="action" value="restore" formnovalidate>Use deployment defaults</button>
+        <button class="button primary" type="submit">{{$.T "Save registration"}}</button>
+        <button class="button secondary" type="submit" name="action" value="restore" formnovalidate>{{$.T "Use deployment defaults"}}</button>
       </div>
     </form>
   </section>
@@ -46,30 +46,30 @@
 
 {{define "settings-oidc"}}
   <section id="oidc" class="settings-section" aria-labelledby="oidc-title">
-    <h2 id="oidc-title">OpenID Connect</h2>
-    <p class="muted">Let users sign in with a linked identity provider. Register this redirect URL with the provider: <code>{{.PublicURL}}/oidc/callback</code>.</p>
+    <h2 id="oidc-title">{{$.T "OpenID Connect"}}</h2>
+    <p class="muted">{{$.T "Let users sign in with a linked identity provider. Register this redirect URL with the provider:"}} <code>{{.PublicURL}}/oidc/callback</code>.</p>
     {{if and .Settings.OIDCEnabled (not .Settings.OIDCActive)}}
-      <p class="notice error" role="status">OpenID Connect is enabled but unavailable. Check the settings and save again to retry provider discovery.</p>
+      <p class="notice error" role="status">{{$.T "OpenID Connect is enabled but unavailable. Check the settings and save again to retry provider discovery."}}</p>
     {{end}}
     <form class="fields account-form" action="/admin/settings/oidc" method="post" autocomplete="off">
       {{template "settings-common" .}}
-      <label class="settings-toggle"><input type="checkbox" name="enabled"{{if .Settings.OIDCEnabled}} checked{{end}}> Enable OpenID Connect sign-in</label>
-      <div><label for="oidc-name">Provider name</label><input id="oidc-name" name="name" value="{{.Settings.OIDCName}}" maxlength="80"></div>
-      <div><label for="oidc-issuer">Issuer URL</label><input type="url" id="oidc-issuer" name="issuer" value="{{.Settings.OIDCIssuer}}" maxlength="512" placeholder="https://identity.example.com"></div>
-      <div><label for="oidc-client-id">Client ID</label><input id="oidc-client-id" name="client_id" value="{{.Settings.OIDCClientID}}" maxlength="254"></div>
+      <label class="settings-toggle"><input type="checkbox" name="enabled"{{if .Settings.OIDCEnabled}} checked{{end}}> {{$.T "Enable OpenID Connect sign-in"}}</label>
+      <div><label for="oidc-name">{{$.T "Provider name"}}</label><input id="oidc-name" name="name" value="{{.Settings.OIDCName}}" maxlength="80"></div>
+      <div><label for="oidc-issuer">{{$.T "Issuer URL"}}</label><input type="url" id="oidc-issuer" name="issuer" value="{{.Settings.OIDCIssuer}}" maxlength="512" placeholder="https://identity.example.com"></div>
+      <div><label for="oidc-client-id">{{$.T "Client ID"}}</label><input id="oidc-client-id" name="client_id" value="{{.Settings.OIDCClientID}}" maxlength="254"></div>
       <div>
-        {{if .Settings.CanSaveSecret}}<label for="oidc-secret">Client secret</label>{{else}}<p>Client secret</p>{{end}}
+        {{if .Settings.CanSaveSecret}}<label for="oidc-secret">{{$.T "Client secret"}}</label>{{else}}<p>{{$.T "Client secret"}}</p>{{end}}
         {{if .Settings.CanSaveSecret}}<input type="password" id="oidc-secret" name="secret" autocomplete="new-password" maxlength="2048" aria-describedby="oidc-secret-hint">{{end}}
-        <p id="oidc-secret-hint" class="hint">{{if .Settings.OIDCHasSecret}}A secret is configured.{{else}}No secret is configured.{{end}} {{if .Settings.CanSaveSecret}}Leave blank to keep the current value for the same endpoint and account.{{else}}Set the secret in the deployment or configure SETTINGS_KEY_FILE to save it here.{{end}}</p>
+        <p id="oidc-secret-hint" class="hint">{{if .Settings.OIDCHasSecret}}{{$.T "A secret is configured."}}{{else}}{{$.T "No secret is configured."}}{{end}} {{if .Settings.CanSaveSecret}}{{$.T "Leave blank to keep the current value for the same endpoint and account."}}{{else}}{{$.T "Set the secret in the deployment or configure SETTINGS_KEY_FILE to save it here."}}{{end}}</p>
       </div>
-      {{if .Settings.OIDCHasSecret}}<label class="settings-toggle"><input type="checkbox" name="clear_secret"> Clear client secret</label>{{end}}
+      {{if .Settings.OIDCHasSecret}}<label class="settings-toggle"><input type="checkbox" name="clear_secret"> {{$.T "Clear client secret"}}</label>{{end}}
       <div>
-        <label for="oidc-current-password">Your current password</label>
+        <label for="oidc-current-password">{{$.T "Your current password"}}</label>
         <input type="password" id="oidc-current-password" name="current_password" autocomplete="current-password" required maxlength="1024">
       </div>
       <div class="actions">
-        <button class="button primary" type="submit">Save OpenID Connect</button>
-        <button class="button secondary" type="submit" name="action" value="restore" formnovalidate>Use deployment defaults</button>
+        <button class="button primary" type="submit">{{$.T "Save OpenID Connect"}}</button>
+        <button class="button secondary" type="submit" name="action" value="restore" formnovalidate>{{$.T "Use deployment defaults"}}</button>
       </div>
     </form>
   </section>
@@ -77,52 +77,52 @@
 
 {{define "settings-smtp"}}
   <section id="smtp" class="settings-section" aria-labelledby="smtp-title">
-    <h2 id="smtp-title">Email (SMTP)</h2>
+    <h2 id="smtp-title">{{$.T "Email (SMTP)"}}</h2>
     <form class="fields account-form" action="/admin/settings/smtp" method="post" autocomplete="off">
       {{template "settings-common" .}}
-      <label class="settings-toggle"><input type="checkbox" name="enabled"{{if .Settings.SMTPEnabled}} checked{{end}}> Enable SMTP</label>
+      <label class="settings-toggle"><input type="checkbox" name="enabled"{{if .Settings.SMTPEnabled}} checked{{end}}> {{$.T "Enable SMTP"}}</label>
       <div class="settings-grid">
-        <div><label for="smtp-host">Server host</label><input id="smtp-host" name="host" value="{{.Settings.SMTPHost}}" maxlength="253" placeholder="smtp.example.com"></div>
-        <div><label for="smtp-port">Port</label><input type="number" id="smtp-port" name="port" value="{{.Settings.SMTPPort}}" min="1" max="65535" required></div>
+        <div><label for="smtp-host">{{$.T "Server host"}}</label><input id="smtp-host" name="host" value="{{.Settings.SMTPHost}}" maxlength="253" placeholder="smtp.example.com"></div>
+        <div><label for="smtp-port">{{$.T "Port"}}</label><input type="number" id="smtp-port" name="port" value="{{.Settings.SMTPPort}}" min="1" max="65535" required></div>
       </div>
       <div>
-        <label for="smtp-tls">Connection security</label>
+        <label for="smtp-tls">{{$.T "Connection security"}}</label>
         <select name="tls" id="smtp-tls">
-          <option value="starttls"{{if eq .Settings.SMTPTLS "starttls"}} selected{{end}}>STARTTLS (typically 587)</option>
-          <option value="implicit"{{if eq .Settings.SMTPTLS "implicit"}} selected{{end}}>Implicit TLS (typically 465)</option>
+          <option value="starttls"{{if eq .Settings.SMTPTLS "starttls"}} selected{{end}}>{{$.T "STARTTLS (typically 587)"}}</option>
+          <option value="implicit"{{if eq .Settings.SMTPTLS "implicit"}} selected{{end}}>{{$.T "Implicit TLS (typically 465)"}}</option>
         </select>
       </div>
-      <div><label for="smtp-from">Sender email address</label><input type="email" id="smtp-from" name="from" value="{{.Settings.SMTPFrom}}" maxlength="254"></div>
-      <div><label for="smtp-username">Username (optional)</label><input id="smtp-username" name="username" value="{{.Settings.SMTPUsername}}" maxlength="254"></div>
+      <div><label for="smtp-from">{{$.T "Sender email address"}}</label><input type="email" id="smtp-from" name="from" value="{{.Settings.SMTPFrom}}" maxlength="254"></div>
+      <div><label for="smtp-username">{{$.T "Username (optional)"}}</label><input id="smtp-username" name="username" value="{{.Settings.SMTPUsername}}" maxlength="254"></div>
       <div>
-        {{if .Settings.CanSaveSecret}}<label for="smtp-secret">SMTP password</label>{{else}}<p>SMTP password</p>{{end}}
+        {{if .Settings.CanSaveSecret}}<label for="smtp-secret">{{$.T "SMTP password"}}</label>{{else}}<p>{{$.T "SMTP password"}}</p>{{end}}
         {{if .Settings.CanSaveSecret}}<input type="password" id="smtp-secret" name="secret" autocomplete="new-password" maxlength="2048" aria-describedby="smtp-secret-hint">{{end}}
-        <p id="smtp-secret-hint" class="hint">{{if .Settings.SMTPHasSecret}}A password is configured.{{if .Settings.CanSaveSecret}} Leave this field blank to keep it when the host, port, and username stay the same.{{end}}{{else}}No password is configured.{{if .Settings.CanSaveSecret}} Enter a password if the relay requires a username.{{end}}{{end}}{{if not .Settings.CanSaveSecret}} Set the password in the deployment or configure SETTINGS_KEY_FILE to save it here.{{end}}</p>
+        <p id="smtp-secret-hint" class="hint">{{if .Settings.SMTPHasSecret}}{{$.T "A password is configured."}}{{if .Settings.CanSaveSecret}} {{$.T "Leave this field blank to keep it when the host, port, and username stay the same."}}{{end}}{{else}}{{$.T "No password is configured."}}{{if .Settings.CanSaveSecret}} {{$.T "Enter a password if the relay requires a username."}}{{end}}{{end}}{{if not .Settings.CanSaveSecret}} {{$.T "Set the password in the deployment or configure SETTINGS_KEY_FILE to save it here."}}{{end}}</p>
       </div>
-      {{if .Settings.SMTPHasSecret}}<label class="settings-toggle"><input type="checkbox" name="clear_secret"> Clear SMTP password</label>{{end}}
+      {{if .Settings.SMTPHasSecret}}<label class="settings-toggle"><input type="checkbox" name="clear_secret"> {{$.T "Clear SMTP password"}}</label>{{end}}
       <div>
-        <label for="smtp-current-password">Your current password</label>
+        <label for="smtp-current-password">{{$.T "Your current password"}}</label>
         <input type="password" id="smtp-current-password" name="current_password" autocomplete="current-password" required maxlength="1024">
       </div>
       <div class="actions">
-        <button class="button primary" type="submit">Save SMTP</button>
-        <button class="button secondary" type="submit" name="action" value="restore" formnovalidate>Use deployment defaults</button>
+        <button class="button primary" type="submit">{{$.T "Save SMTP"}}</button>
+        <button class="button secondary" type="submit" name="action" value="restore" formnovalidate>{{$.T "Use deployment defaults"}}</button>
       </div>
     </form>
-    <h3>Send a test email</h3>
+    <h3>{{$.T "Send a test email"}}</h3>
     {{if not .Settings.SMTPEnabled}}
-      <p class="muted">Enable SMTP and save to send a test email.</p>
+      <p class="muted">{{$.T "Enable SMTP and save to send a test email."}}</p>
     {{else if not .Settings.TestRecipient}}
-      <p class="muted">Verify your email address in <a href="/account">Account</a> to receive a test message.</p>
+      <p class="muted">{{$.Rich "Verify your email address in {0} to receive a test message." (portalLink "/account" ($.T "Account"))}}</p>
     {{else}}
-      <p class="muted">Send using the saved SMTP settings to <strong>{{.Settings.TestRecipient}}</strong>.</p>
+      <p class="muted">{{$.Rich "Send using the saved SMTP settings to {0}." (emphasis .Settings.TestRecipient)}}</p>
       <form class="fields account-form" action="/admin/settings/test" method="post">
         {{template "csrf" .}}
         <div>
-          <label for="test-current-password">Your current password</label>
+          <label for="test-current-password">{{$.T "Your current password"}}</label>
           <input type="password" id="test-current-password" name="current_password" autocomplete="current-password" required maxlength="1024">
         </div>
-        <button class="button secondary" type="submit">Send test email</button>
+        <button class="button secondary" type="submit">{{$.T "Send test email"}}</button>
       </form>
     {{end}}
   </section>

@@ -75,7 +75,7 @@ func (p *Portal) beginPasskeySignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !p.allowAttempt(r, "") {
-		http.Error(w, "Too many requests. Try again shortly.", http.StatusTooManyRequests)
+		localizedError(w, r, "Too many requests. Try again shortly.", http.StatusTooManyRequests)
 		return
 	}
 	options, session, err := p.passkeys.BeginDiscoverableLogin(webauthn.WithUserVerification(protocol.VerificationRequired))
@@ -90,13 +90,13 @@ func (p *Portal) beginPasskeySignIn(w http.ResponseWriter, r *http.Request) {
 
 func (p *Portal) beginPasskeyRegistration(w http.ResponseWriter, r *http.Request, account store.Account) {
 	if _, ok := p.confirmCurrentPassword(w, r, account, func() {
-		http.Error(w, "Enter your current password to add a passkey.", http.StatusForbidden)
+		localizedError(w, r, "Enter your current password to add a passkey.", http.StatusForbidden)
 	}); !ok {
 		return
 	}
 	label := strings.TrimSpace(r.PostForm.Get("label"))
 	if !validLabel(label) {
-		http.Error(w, "Enter a passkey name from 1 to 64 characters.", http.StatusBadRequest)
+		localizedError(w, r, "Enter a passkey name from 1 to 64 characters.", http.StatusBadRequest)
 		return
 	}
 	keys, err := p.store.Passkeys(r.Context(), account.ID, p.passkeys.Config.RPID)
@@ -105,7 +105,7 @@ func (p *Portal) beginPasskeyRegistration(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if len(keys) >= store.MaxPasskeys {
-		http.Error(w, "Remove a passkey before adding another.", http.StatusConflict)
+		localizedError(w, r, "Remove a passkey before adding another.", http.StatusConflict)
 		return
 	}
 	user, err := p.passkeyRegistrationUser(r.Context(), account)
@@ -157,18 +157,18 @@ func (p *Portal) savePasskeyFlow(w http.ResponseWriter, r *http.Request, purpose
 func (p *Portal) readPasskeyResponse(w http.ResponseWriter, r *http.Request, purpose string) (passkeyFlow, []byte, bool) {
 	var flow passkeyFlow
 	if !p.validCSRF(r, r.Header.Get("X-CSRF-Token")) {
-		http.Error(w, "Form expired. Reload the page and try again.", http.StatusForbidden)
+		localizedError(w, r, "Form expired. Reload the page and try again.", http.StatusForbidden)
 		return flow, nil, false
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
 	if err != nil {
-		http.Error(w, "Invalid passkey response.", http.StatusBadRequest)
+		localizedError(w, r, "Invalid passkey response.", http.StatusBadRequest)
 		return flow, nil, false
 	}
 	state, err := p.store.TakePasskeyFlow(r.Context(), r.Header.Get("X-Passkey-Flow"), p.cookie(r, "csrf"), p.cookie(r, "session"), purpose)
 	switch {
 	case errors.Is(err, store.ErrGrant):
-		http.Error(w, "Passkey request expired. Start again.", http.StatusBadRequest)
+		localizedError(w, r, "Passkey request expired. Start again.", http.StatusBadRequest)
 		return flow, nil, false
 	case err != nil:
 		fail(w, err)
@@ -179,7 +179,7 @@ func (p *Portal) readPasskeyResponse(w http.ResponseWriter, r *http.Request, pur
 		return flow, nil, false
 	}
 	if flow.Session.RelyingPartyID != p.passkeys.Config.RPID {
-		http.Error(w, "Passkey request expired. Start again.", http.StatusBadRequest)
+		localizedError(w, r, "Passkey request expired. Start again.", http.StatusBadRequest)
 		return flow, nil, false
 	}
 	return flow, body, true
@@ -192,7 +192,7 @@ func (p *Portal) finishPasskeyRegistration(w http.ResponseWriter, r *http.Reques
 	}
 	response, err := protocol.ParseCredentialCreationResponseBytes(body)
 	if err != nil {
-		http.Error(w, "The browser returned an invalid passkey.", http.StatusBadRequest)
+		localizedError(w, r, "The browser returned an invalid passkey.", http.StatusBadRequest)
 		return
 	}
 	user, err := p.passkeyRegistrationUser(r.Context(), account)
@@ -202,7 +202,7 @@ func (p *Portal) finishPasskeyRegistration(w http.ResponseWriter, r *http.Reques
 	}
 	credential, err := p.passkeys.CreateCredential(user, flow.Session, response)
 	if err != nil {
-		http.Error(w, "Could not verify the new passkey. Try again.", http.StatusBadRequest)
+		localizedError(w, r, "Could not verify the new passkey. Try again.", http.StatusBadRequest)
 		return
 	}
 	data, err := json.Marshal(credential)
@@ -213,11 +213,11 @@ func (p *Portal) finishPasskeyRegistration(w http.ResponseWriter, r *http.Reques
 	err = p.store.AddPasskey(r.Context(), account.ID, p.cookie(r, "session"), p.passkeys.Config.RPID, flow.Label, credential.ID, data)
 	switch {
 	case errors.Is(err, store.ErrPasskeyLimit):
-		http.Error(w, "Remove a passkey before adding another.", http.StatusConflict)
+		localizedError(w, r, "Remove a passkey before adding another.", http.StatusConflict)
 	case errors.Is(err, store.ErrPasskeyDuplicate):
-		http.Error(w, "This passkey is already registered.", http.StatusConflict)
+		localizedError(w, r, "This passkey is already registered.", http.StatusConflict)
 	case errors.Is(err, store.ErrAccount):
-		http.Error(w, "Your session changed. Sign in and try again.", http.StatusUnauthorized)
+		localizedError(w, r, "Your session changed. Sign in and try again.", http.StatusUnauthorized)
 	case err != nil:
 		fail(w, err)
 	default:
@@ -232,7 +232,7 @@ func (p *Portal) finishPasskeySignIn(w http.ResponseWriter, r *http.Request) {
 	}
 	response, err := protocol.ParseCredentialRequestResponseBytes(body)
 	if err != nil {
-		rejectPasskeySignIn(w)
+		rejectPasskeySignIn(w, r)
 		return
 	}
 	var owner store.PasskeyOwner
@@ -256,7 +256,7 @@ func (p *Portal) finishPasskeySignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil || credential.Authenticator.CloneWarning {
-		rejectPasskeySignIn(w)
+		rejectPasskeySignIn(w, r)
 		return
 	}
 	data, err := json.Marshal(credential)
@@ -266,7 +266,7 @@ func (p *Portal) finishPasskeySignIn(w http.ResponseWriter, r *http.Request) {
 	}
 	session, err := p.store.StartPasskeySession(r.Context(), owner, credential.ID, data, p.cookie(r, "session"), time.Now().Add(sessionLifetime))
 	if errors.Is(err, store.ErrAccount) {
-		rejectPasskeySignIn(w)
+		rejectPasskeySignIn(w, r)
 		return
 	}
 	if err != nil {
@@ -282,8 +282,8 @@ func (p *Portal) finishPasskeySignIn(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, http.StatusOK, map[string]string{"next": next})
 }
 
-func rejectPasskeySignIn(w http.ResponseWriter) {
-	http.Error(w, "Could not sign in with this passkey. Try again or use your password.", http.StatusUnauthorized)
+func rejectPasskeySignIn(w http.ResponseWriter, r *http.Request) {
+	localizedError(w, r, "Could not sign in with this passkey. Try again or use your password.", http.StatusUnauthorized)
 }
 
 func (p *Portal) removePasskey(w http.ResponseWriter, r *http.Request, account store.Account) {

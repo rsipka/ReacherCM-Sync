@@ -73,7 +73,7 @@ func (p *Portal) saveBackupSchedule(w http.ResponseWriter, r *http.Request, acco
 		p.renderBackups(w, r, account, http.StatusConflict, "", "The backup schedule changed. Review the current values and try again.")
 		return
 	}
-	if backupActionSucceeded(w, err) {
+	if backupActionSucceeded(w, r, err) {
 		redirect(w, r, backupsPath+"?saved=schedule")
 	}
 }
@@ -82,17 +82,17 @@ func (p *Portal) runBackupNow(w http.ResponseWriter, r *http.Request, account st
 	hash, ok := p.confirmCurrentPassword(w, r, account, func() {
 		p.renderBackups(w, r, account, http.StatusForbidden, "", "Enter your current password to request a backup.")
 	})
-	if ok && backupActionSucceeded(w, p.store.RequestBackup(r.Context(), account.ID, hash)) {
+	if ok && backupActionSucceeded(w, r, p.store.RequestBackup(r.Context(), account.ID, hash)) {
 		redirect(w, r, backupsPath+"?saved=queued")
 	}
 }
 
-func backupActionSucceeded(w http.ResponseWriter, err error) bool {
+func backupActionSucceeded(w http.ResponseWriter, r *http.Request, err error) bool {
 	switch {
 	case err == nil:
 		return true
 	case errors.Is(err, store.ErrServerAdmin):
-		http.Error(w, "Server administrator access and current password required.", http.StatusForbidden)
+		localizedError(w, r, "Server administrator access and current password required.", http.StatusForbidden)
 	default:
 		fail(w, err)
 	}

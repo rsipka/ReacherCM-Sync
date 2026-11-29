@@ -28,7 +28,7 @@ if (window.isSecureContext && passkeyAPI?.parseCreationOptionsFromJSON &&
         const credential = registering
           ? await navigator.credentials.create({publicKey})
           : await navigator.credentials.get({publicKey});
-        if (!credential) throw new Error("No passkey was selected.");
+        if (!credential) throw new Error(document.body.dataset.passkeyMissing);
 
         const result = await passkeyJSON(form.dataset.verify, {
           method: "POST",
@@ -38,7 +38,7 @@ if (window.isSecureContext && passkeyAPI?.parseCreationOptionsFromJSON &&
         window.location.assign(result.next);
       } catch (failure) {
         error.textContent = failure instanceof DOMException
-          ? "The passkey request was cancelled or no compatible passkey was available."
+          ? document.body.dataset.passkeyCancelled
           : failure.message;
         error.hidden = false;
         button.disabled = false;
@@ -50,11 +50,11 @@ if (window.isSecureContext && passkeyAPI?.parseCreationOptionsFromJSON &&
 async function passkeyJSON(path, options) {
   const response = await fetch(path, {...options, credentials: "same-origin", redirect: "manual"});
   if (response.type === "opaqueredirect") {
-    throw new Error("Your session expired. Reload this page and sign in again.");
+    throw new Error(document.body.dataset.passkeyExpired);
   }
   if (!response.ok) {
     const message = await response.text();
-    throw new Error(message.trim() || "Could not complete the passkey request.");
+    throw new Error(message.trim() || document.body.dataset.passkeyFailed);
   }
   return response.json();
 }

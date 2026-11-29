@@ -65,11 +65,11 @@ func (p *Portal) authorization(w http.ResponseWriter, r *http.Request) {
 	if (!desktop && !mobile) || query.Get("response_type") != "code" ||
 		query.Get("code_challenge_method") != "S256" || !store.ValidToken(a.Challenge) || !oauthState.MatchString(a.State) ||
 		!validLabel(a.Label) {
-		http.Error(w, "Invalid Reacher CM authorization request.", http.StatusBadRequest)
+		localizedError(w, r, "Invalid Reacher CM authorization request.", http.StatusBadRequest)
 		return
 	}
 	if !p.allowAttempt(r, "") {
-		http.Error(w, "Too many requests. Try again shortly.", http.StatusTooManyRequests)
+		localizedError(w, r, "Too many requests. Try again shortly.", http.StatusTooManyRequests)
 		return
 	}
 	browser := p.cookie(r, flowCookie)
@@ -133,7 +133,7 @@ func (p *Portal) decideApproval(w http.ResponseWriter, r *http.Request, account 
 	}
 	action := r.PostForm.Get("decision")
 	if action != "approve" && action != "deny" {
-		http.Error(w, "Choose whether to approve this installation.", http.StatusBadRequest)
+		localizedError(w, r, "Choose whether to approve this installation.", http.StatusBadRequest)
 		return
 	}
 	a, code, err := p.store.DecideAuthorization(r.Context(), r.PostForm.Get("request"), p.cookie(r, flowCookie), p.cookie(r, "session"), account.ID, action == "approve")
@@ -159,7 +159,7 @@ func (p *Portal) decideApproval(w http.ResponseWriter, r *http.Request, account 
 	}
 	callback, err := url.Parse(a.RedirectURI)
 	if err != nil || !loopbackRedirect(a.RedirectURI) {
-		http.Error(w, "Invalid Reacher CM callback.", http.StatusBadRequest)
+		localizedError(w, r, "Invalid Reacher CM callback.", http.StatusBadRequest)
 		return
 	}
 	query := url.Values{"state": {a.State}}

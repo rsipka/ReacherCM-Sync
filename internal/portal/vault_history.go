@@ -87,7 +87,7 @@ func (p *Portal) requestVaultRestore(w http.ResponseWriter, r *http.Request, acc
 	}
 	expected := r.PostForm.Get("revision")
 	if !vaultETag.MatchString(expected) {
-		http.Error(w, "The displayed revision is invalid.", http.StatusBadRequest)
+		localizedError(w, r, "The displayed revision is invalid.", http.StatusBadRequest)
 		return
 	}
 	if org == "" {
@@ -95,7 +95,7 @@ func (p *Portal) requestVaultRestore(w http.ResponseWriter, r *http.Request, acc
 	} else {
 		acl, parseErr := strconv.ParseInt(r.PostForm.Get("acl_version"), 10, 64)
 		if parseErr != nil || acl < 0 {
-			http.Error(w, "The displayed access revision is invalid.", http.StatusBadRequest)
+			localizedError(w, r, "The displayed access revision is invalid.", http.StatusBadRequest)
 			return
 		}
 		err = p.store.RequestSharedVaultRestore(r.Context(), account.ID, org, id, snapshot, expected, acl)
@@ -114,7 +114,7 @@ func (p *Portal) cancelVaultRestore(w http.ResponseWriter, r *http.Request, acco
 	}
 	request := r.PostForm.Get("restore_request")
 	if !store.ValidToken(request) {
-		http.Error(w, "The restore request is invalid.", http.StatusBadRequest)
+		localizedError(w, r, "The restore request is invalid.", http.StatusBadRequest)
 		return
 	}
 	var err error

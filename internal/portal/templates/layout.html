@@ -1,10 +1,10 @@
 {{define "layout"}}
 <!doctype html>
-<html lang="en">
+<html lang="{{.Locale}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{.Title}} · Reacher CM Sync</title>
+  <title>{{.DisplayTitle}} · Reacher CM Sync</title>
   <meta name="color-scheme" content="{{if eq .Theme "system"}}light dark{{else}}{{.Theme}}{{end}}">
   <link rel="icon" type="image/png" href="/static/reachercm-icon.png">
   <link rel="stylesheet" href="/static/portal.css">
@@ -13,30 +13,34 @@
   {{if .PasskeysEnabled}}<script src="/static/passkeys.js" defer></script>{{end}}
   {{if .Session}}<script src="/static/account-menu.js" defer></script>{{end}}
 </head>
-<body{{if .Session}} class="signed-in"{{end}}>
-  <a class="skip-link" href="#main">Skip to content</a>
+<body{{if .Session}} class="signed-in"{{end}}{{if .PasskeysEnabled}}
+  data-passkey-missing="{{.T "No passkey was selected."}}"
+  data-passkey-cancelled="{{.T "The passkey request was cancelled or no compatible passkey was available."}}"
+  data-passkey-expired="{{.T "Your session expired. Reload this page and sign in again."}}"
+  data-passkey-failed="{{.T "Could not complete the passkey request."}}"{{end}}>
+  <a class="skip-link" href="#main">{{$.T "Skip to content"}}</a>
   <header class="topbar">
     <div class="bar-content">
       <a href="/" class="wordmark">{{template "sync-mark"}}Reacher CM Sync</a>
       {{if .Session}}
-        <nav aria-label="Main">
-          <a href="/devices" {{if eq .View "devices"}}aria-current="page"{{end}}>{{template "nav-icon" "devices"}}Devices</a>
-          <a href="/vaults" {{if or (eq .View "vault-status") (eq .View "vault-devices") (eq .View "vault-history")}}aria-current="page"{{end}}>{{template "nav-icon" "vaults"}}Vaults</a>
-          <a href="/organizations" {{if or (eq .View "organizations") (eq .View "organization") (eq .View "organization-audit")}}aria-current="page"{{end}}>{{template "nav-icon" "organizations"}}Organizations</a>
+        <nav aria-label="{{$.T "Main"}}">
+          <a href="/devices" {{if eq .View "devices"}}aria-current="page"{{end}}>{{template "nav-icon" "devices"}}{{$.T "Devices"}}</a>
+          <a href="/vaults" {{if or (eq .View "vault-status") (eq .View "vault-devices") (eq .View "vault-history")}}aria-current="page"{{end}}>{{template "nav-icon" "vaults"}}{{$.T "Vaults"}}</a>
+          <a href="/organizations" {{if or (eq .View "organizations") (eq .View "organization") (eq .View "organization-audit")}}aria-current="page"{{end}}>{{template "nav-icon" "organizations"}}{{$.T "Organizations"}}</a>
           {{if .ServerAdmin}}
-            <a href="/admin/users" {{if or (eq .View "admin-users") (eq .View "admin-user")}}aria-current="page"{{end}}>{{template "nav-icon" "users"}}Users</a>
-            <a href="/admin/settings" {{if eq .View "admin-settings"}}aria-current="page"{{end}}>{{template "nav-icon" "settings"}}Settings</a>
+            <a href="/admin/users" {{if or (eq .View "admin-users") (eq .View "admin-user")}}aria-current="page"{{end}}>{{template "nav-icon" "users"}}{{$.T "Users"}}</a>
+            <a href="/admin/settings" {{if eq .View "admin-settings"}}aria-current="page"{{end}}>{{template "nav-icon" "settings"}}{{$.T "Settings"}}</a>
           {{end}}
-          <a href="/account/preferences" {{if eq .View "preferences"}}aria-current="page"{{end}}>{{template "nav-icon" "settings"}}Preferences</a>
+          <a href="/account/preferences" {{if eq .View "preferences"}}aria-current="page"{{end}}>{{template "nav-icon" "settings"}}{{$.T "Preferences"}}</a>
           <details class="account-menu">
             <summary{{if eq .View "account"}} class="account-menu-current"{{end}}>
               {{template "nav-icon" "account"}}<span class="account-menu-name">{{.Session}}</span>
             </summary>
             <div class="account-menu-items">
-              <a href="/account" {{if eq .View "account"}}aria-current="page"{{end}}>{{template "nav-icon" "account"}}Account Settings</a>
+              <a href="/account" {{if eq .View "account"}}aria-current="page"{{end}}>{{template "nav-icon" "account"}}{{$.T "Account Settings"}}</a>
               <form action="/sign-out" method="post">
                 {{template "csrf" .}}
-                <button type="submit">{{template "nav-icon" "sign-out"}}Log Out</button>
+                <button type="submit">{{template "nav-icon" "sign-out"}}{{$.T "Log Out"}}</button>
               </form>
             </div>
           </details>
@@ -46,17 +50,17 @@
   </header>
   <main id="main" class="{{if .Session}}workspace{{else}}auth-page{{end}}">
     <section class="panel">
-      <h1>{{.Title}}</h1>
+      <h1>{{.DisplayTitle}}</h1>
       {{if eq .View "admin-settings"}}{{template "settings-nav" .}}{{end}}
       {{if not .Session}}<p class="muted instance">{{.Host}}</p>{{end}}
-      {{if .Error}}<p id="form-error" class="notice error" role="alert">{{.Error}}</p>{{end}}
-      {{if .Message}}<p class="notice success" role="status">{{.Message}}</p>{{end}}
+      {{if .Error}}<p id="form-error" class="notice error" role="alert">{{.DisplayError}}</p>{{end}}
+      {{if .Message}}<p class="notice success" role="status">{{.T .Message}}</p>{{end}}
       {{if eq .View "sign-in"}}
         {{template "sign-in" .}}
       {{else if or (eq .View "setup") (eq .View "register") (eq .View "reset")}}
         {{template "credentials" .}}
       {{else if eq .View "devices"}}
-        {{if .SuggestMFA}}<p class="notice">Protect your account with <a href="/account/security">two-factor authentication</a>.</p>{{end}}
+        {{if .SuggestMFA}}<p class="notice">{{$.Rich "Protect your account with {0}." (portalLink "/account/security" ($.T "two-factor authentication"))}}</p>{{end}}
         {{template "devices" .}}
       {{else if eq .View "preferences"}}
         {{template "preferences" .}}
@@ -70,18 +74,18 @@
         {{template "approve" .}}
       {{else if eq .View "add-device"}}
         <ol>
-          <li>Open <strong>Settings → Account</strong> in Reacher CM on the device.</li>
-          <li>Enter <code>{{.PublicURL}}</code> as the sync server and choose <strong>Sign in</strong>.</li>
-          <li>Review and approve the installation in the browser.</li>
+          <li>{{$.Rich "Open {0} in Reacher CM on the device." (emphasis ($.T "Settings → Account"))}}</li>
+          <li>{{$.Rich "Enter {0} as the sync server and choose {1}." (codeText .PublicURL) (emphasis ($.T "Sign in"))}}</li>
+          <li>{{$.T "Review and approve the installation in the browser."}}</li>
         </ol>
         <form action="/devices/add/pair" method="post" class="actions">
-          {{template "csrf" .}}<button class="button primary" type="submit">Pair a phone or tablet</button>
+          {{template "csrf" .}}<button class="button primary" type="submit">{{$.T "Pair a phone or tablet"}}</button>
         </form>
-        <p><a href="/devices">Back to devices</a></p>
+        <p><a href="/devices">{{$.T "Back to devices"}}</a></p>
       {{else if eq .View "device-pair"}}
         {{template "device-pair" .}}
       {{else if eq .View "mobile-authorized"}}
-        <p>Return to Reacher CM to continue.</p>
+        <p>{{$.T "Return to Reacher CM to continue."}}</p>
       {{else if eq .View "remove-device"}}
         {{template "remove-device" .}}
       {{else if eq .View "organizations"}}
@@ -109,7 +113,7 @@
   </main>
   {{if .Session}}
     <footer class="portal-footer">
-      Reacher CM Sync {{.Build.Version}} · Commit <code title="{{.Build.Commit}}">{{.Build.ShortCommit}}</code>
+      Reacher CM Sync {{.Build.Version}} · {{$.T "Commit"}} <code title="{{.Build.Commit}}">{{.Build.ShortCommit}}</code>
     </footer>
   {{end}}
 </body>
@@ -119,13 +123,13 @@
 {{define "csrf"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}
 
 {{define "username"}}
-  <label for="username">Username</label>
+  <label for="username">{{$.T "Username"}}</label>
   <input id="username" name="username" value="{{.Username}}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required{{if .Error}} aria-describedby="form-error"{{end}}>
 {{end}}
 
 {{define "email"}}
-  <label for="email">Email address (optional)</label>
-  <p class="hint">Verify this address in Account after signing in.</p>
+  <label for="email">{{$.T "Email address (optional)"}}</label>
+  <p class="hint">{{$.T "Verify this address in Account after signing in."}}</p>
   <input id="email" name="email" type="email" value="{{.Email}}" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254"{{if .Error}} aria-describedby="form-error"{{end}}>
 {{end}}
 
@@ -135,38 +139,38 @@
     {{template "request" .}}
     <div>{{template "username" .}}</div>
     <div>
-      <label for="password">Password</label>
+      <label for="password">{{$.T "Password"}}</label>
       <input id="password" name="password" type="password" autocomplete="current-password" required{{if .Error}} aria-describedby="form-error"{{end}}>
     </div>
-    <button class="button primary" type="submit">Sign in</button>
+    <button class="button primary" type="submit">{{$.T "Sign in"}}</button>
   </form>
   {{if .PasskeysEnabled}}{{template "passkey-sign-in" .}}{{end}}
   {{if .OIDCName}}
     <form class="fields" action="/oidc/sign-in" method="post">
       {{template "csrf" .}}
       {{template "request" .}}
-      <button class="button secondary" type="submit">Continue with {{.OIDCName}}</button>
+      <button class="button secondary" type="submit">{{$.T "Continue with {0}" .OIDCName}}</button>
     </form>
   {{end}}
   <div class="links">
-    {{if .AllowSetup}}<a href="/setup{{if .Request}}?request={{.Request}}{{end}}">Set up this instance</a>{{end}}
-    {{if .AllowRegistration}}<a href="/register{{if .Request}}?request={{.Request}}{{end}}">Create account</a>{{end}}
-    <a href="/reset-password{{if .Request}}?request={{.Request}}{{end}}">Reset password</a>
+    {{if .AllowSetup}}<a href="/setup{{if .Request}}?request={{.Request}}{{end}}">{{$.T "Set up this instance"}}</a>{{end}}
+    {{if .AllowRegistration}}<a href="/register{{if .Request}}?request={{.Request}}{{end}}">{{$.T "Create account"}}</a>{{end}}
+    <a href="/reset-password{{if .Request}}?request={{.Request}}{{end}}">{{$.T "Reset password"}}</a>
   </div>
 {{end}}
 
 {{define "credentials"}}
-  {{if eq .View "setup"}}<p>Generate a setup link on the Compose host with <code>docker compose exec app /reachersync setup</code>.</p>{{end}}
-  {{if and (eq .View "register") .TokenRequired}}<p>Ask your server operator for an invitation link.</p>{{end}}
-  {{if eq .View "reset"}}<p>Ask your server operator for a password reset link.</p>{{end}}
+  {{if eq .View "setup"}}<p>{{$.Rich "Generate a setup link on the Compose host with {0}." (codeText "docker compose exec app /reachersync setup")}}</p>{{end}}
+  {{if and (eq .View "register") .TokenRequired}}<p>{{$.T "Ask your server operator for an invitation link."}}</p>{{end}}
+  {{if eq .View "reset"}}<p>{{$.T "Ask your server operator for a password reset link."}}</p>{{end}}
   <form class="fields" action="{{if eq .View "reset"}}/reset-password{{else if eq .View "setup"}}/setup{{else}}/register{{end}}" method="post">
     {{template "csrf" .}}
     {{template "request" .}}
     {{if .TokenRequired}}
       <div>
-        <label for="token">{{if eq .View "setup"}}Setup{{else if eq .View "reset"}}Reset{{else}}Invitation{{end}} token</label>
+        <label for="token">{{if eq .View "setup"}}{{$.T "Setup token"}}{{else if eq .View "reset"}}{{$.T "Reset token"}}{{else}}{{$.T "Invitation token"}}{{end}}</label>
         <input id="token" name="token" type="password" autocomplete="off" required maxlength="43"{{if .Error}} aria-describedby="form-error"{{end}}>
-        <p class="hint" id="token-ready" hidden>Token loaded from your link.</p>
+        <p class="hint" id="token-ready" hidden>{{$.T "Token loaded from your link."}}</p>
       </div>
     {{end}}
     {{if ne .View "reset"}}
@@ -174,92 +178,105 @@
       <div>{{template "email" .}}</div>
     {{end}}
     <div>{{template "new-password" .}}</div>
-    <button class="button primary" type="submit">{{if eq .View "reset"}}Reset password{{else}}Create account{{end}}</button>
+    <button class="button primary" type="submit">{{if eq .View "reset"}}{{$.T "Reset password"}}{{else}}{{$.T "Create account"}}{{end}}</button>
   </form>
-  <div class="links"><a href="/sign-in{{if .Request}}?request={{.Request}}{{end}}">Back to sign in</a></div>
+  <div class="links"><a href="/sign-in{{if .Request}}?request={{.Request}}{{end}}">{{$.T "Back to sign in"}}</a></div>
 {{end}}
 
 {{define "new-password"}}
-  <label for="password">New password</label>
+  <label for="password">{{$.T "New password"}}</label>
   <input id="password" name="password" type="password" autocomplete="new-password" minlength="15" maxlength="1024" required aria-describedby="password-hint{{if .Error}} form-error{{end}}">
-  <p class="hint" id="password-hint">Use at least 15 characters.</p>
+  <p class="hint" id="password-hint">{{$.T "Use at least 15 characters."}}</p>
 {{end}}
 
 {{define "account"}}
-  <dl class="profile"><dt>Username</dt><dd>{{.Session}}</dd></dl>
-  <p><a href="/account/preferences">App preferences</a></p>
-  <h2>Appearance</h2>
+  <dl class="profile"><dt>{{$.T "Username"}}</dt><dd>{{.Session}}</dd></dl>
+  <p><a href="/account/preferences">{{$.T "App preferences"}}</a></p>
+  <h2>{{$.T "Appearance"}}</h2>
   <form class="fields account-form" action="/account/theme" method="post">
     {{template "csrf" .}}
     <div>
-      <label for="portal-theme">Portal theme</label>
+      <label for="portal-theme">{{$.T "Portal theme"}}</label>
       <select id="portal-theme" name="theme">
-        <option value="system"{{if eq .Theme "system"}} selected{{end}}>System</option>
-        <option value="dark"{{if eq .Theme "dark"}} selected{{end}}>Dark</option>
-        <option value="light"{{if eq .Theme "light"}} selected{{end}}>Light</option>
+        <option value="system"{{if eq .Theme "system"}} selected{{end}}>{{$.T "System"}}</option>
+        <option value="dark"{{if eq .Theme "dark"}} selected{{end}}>{{$.T "Dark"}}</option>
+        <option value="light"{{if eq .Theme "light"}} selected{{end}}>{{$.T "Light"}}</option>
       </select>
     </div>
-    <button class="button primary" type="submit">Save theme</button>
+    <button class="button primary" type="submit">{{$.T "Save theme"}}</button>
   </form>
-  <h2>Email address</h2>
-  {{if .VerifiedEmail}}<p>Verified address: <strong>{{.VerifiedEmail}}</strong></p>{{end}}
+  <form class="fields account-form" action="/account/language" method="post">
+    {{template "csrf" .}}
+    <div>
+      <label for="portal-language">{{$.T "Portal language"}}</label>
+      <select id="portal-language" name="language">
+        <option value="auto"{{if or (eq .PortalLanguage "auto") (not .PortalLanguage)}} selected{{end}}>{{$.T "Automatic (browser language)"}}</option>
+        {{range .Languages}}
+          <option value="{{.Code}}" lang="{{.Code}}"{{if eq .Code $.PortalLanguage}} selected{{end}}>{{.Name}}</option>
+        {{end}}
+      </select>
+    </div>
+    <button class="button primary" type="submit">{{$.T "Save language"}}</button>
+  </form>
+  <h2>{{$.T "Email address"}}</h2>
+  {{if .VerifiedEmail}}<p>{{$.Rich "Verified address: {0}" (emphasis .VerifiedEmail)}}</p>{{end}}
   {{if .EmailMFAEnabled}}
-    <p class="muted">Disable email two-factor authentication before changing your email address.</p>
+    <p class="muted">{{$.T "Disable email two-factor authentication before changing your email address."}}</p>
   {{else}}
-    {{if .PendingEmail}}<p>Awaiting verification: <strong>{{.PendingEmail}}</strong></p>{{end}}
+    {{if .PendingEmail}}<p>{{$.Rich "Awaiting verification: {0}" (emphasis .PendingEmail)}}</p>{{end}}
     {{if .EmailCodeActive}}
       <form class="fields account-form" action="/account/email/verify" method="post">
         {{template "csrf" .}}
         <div>
-          <label for="email-code">Verification code</label>
+          <label for="email-code">{{$.T "Verification code"}}</label>
           <input id="email-code" name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="43" required>
         </div>
-        <button class="button primary" type="submit">Verify email address</button>
+        <button class="button primary" type="submit">{{$.T "Verify email address"}}</button>
       </form>
     {{end}}
     {{if .EmailCanSend}}
       <form class="fields account-form" action="/account/email" method="post">
         {{template "csrf" .}}
         <div>
-          <label for="email">Email address to verify</label>
+          <label for="email">{{$.T "Email address to verify"}}</label>
           <input id="email" name="email" type="email" value="{{.Email}}" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required>
         </div>
-        <button class="button {{if .EmailCodeActive}}secondary{{else}}primary{{end}}" type="submit">Send verification code</button>
+        <button class="button {{if .EmailCodeActive}}secondary{{else}}primary{{end}}" type="submit">{{$.T "Send verification code"}}</button>
       </form>
     {{else}}
-      <p class="muted">Email verification is unavailable until an administrator configures SMTP.</p>
+      <p class="muted">{{$.T "Email verification is unavailable until an administrator configures SMTP."}}</p>
     {{end}}
     {{if or .VerifiedEmail .PendingEmail}}
       <form class="fields account-form" action="/account/email" method="post">
         {{template "csrf" .}}
-        <button class="button secondary" name="remove" value="1" type="submit">{{if .VerifiedEmail}}Remove email address{{else}}Clear pending email{{end}}</button>
+        <button class="button secondary" name="remove" value="1" type="submit">{{if .VerifiedEmail}}{{$.T "Remove email address"}}{{else}}{{$.T "Clear pending email"}}{{end}}</button>
       </form>
     {{end}}
   {{end}}
   {{if .OIDCName}}
-    <h2>Sign-in provider</h2>
-    {{if .OIDCLinked}}<p class="muted">Linked to {{.OIDCName}}.</p>{{else}}<p class="muted">Link {{.OIDCName}} to sign in to this account with that provider.</p>{{end}}
+    <h2>{{$.T "Sign-in provider"}}</h2>
+    {{if .OIDCLinked}}<p class="muted">{{$.T "Linked to {0}." .OIDCName}}</p>{{else}}<p class="muted">{{$.T "Link {0} to sign in to this account with that provider." .OIDCName}}</p>{{end}}
     <form class="fields account-form" action="/account/oidc/{{if .OIDCLinked}}unlink{{else}}link{{end}}" method="post">
       {{template "csrf" .}}
       <div>
-        <label for="oidc-password">Current password for provider changes</label>
+        <label for="oidc-password">{{$.T "Current password for provider changes"}}</label>
         <input id="oidc-password" name="oidc_password" type="password" autocomplete="current-password" required maxlength="1024">
       </div>
-      <button class="button secondary" type="submit">{{if .OIDCLinked}}Unlink{{else}}Link{{end}} {{.OIDCName}}</button>
+      <button class="button secondary" type="submit">{{if .OIDCLinked}}{{$.T "Unlink"}}{{else}}{{$.T "Link"}}{{end}} {{.OIDCName}}</button>
     </form>
   {{end}}
   {{if .PasskeysEnabled}}{{template "account-passkeys" .}}{{end}}
-  <h2>Two-factor authentication</h2>
-  <p><a href="/account/security">Manage two-factor authentication</a></p>
-  <h2>Change password</h2>
-  <p class="muted">Changing your password signs you out of all browser sessions.</p>
+  <h2>{{$.T "Two-factor authentication"}}</h2>
+  <p><a href="/account/security">{{$.T "Manage two-factor authentication"}}</a></p>
+  <h2>{{$.T "Change password"}}</h2>
+  <p class="muted">{{$.T "Changing your password signs you out of all browser sessions."}}</p>
   <form class="fields account-form" action="/account/password" method="post">
     {{template "csrf" .}}
     <div>
-      <label for="current-password">Current password</label>
+      <label for="current-password">{{$.T "Current password"}}</label>
       <input id="current-password" name="current_password" type="password" autocomplete="current-password" required{{if .Error}} aria-describedby="form-error"{{end}}>
     </div>
     <div>{{template "new-password" .}}</div>
-    <button class="button primary" type="submit">Change password</button>
+    <button class="button primary" type="submit">{{$.T "Change password"}}</button>
   </form>
 {{end}}

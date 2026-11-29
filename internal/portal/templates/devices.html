@@ -2,88 +2,88 @@
 
 {{define "approve"}}
   <dl class="device-meta">
-    <div><dt>Sync server</dt><dd>{{.Host}}</dd></div>
-    <div><dt>Signed-in account</dt><dd>{{.Session}}</dd></div>
-    <div><dt>Installation</dt><dd>{{.DeviceLabel}} · {{.DevicePlatform}}</dd></div>
+    <div><dt>{{$.T "Sync server"}}</dt><dd>{{.Host}}</dd></div>
+    <div><dt>{{$.T "Signed-in account"}}</dt><dd>{{.Session}}</dd></div>
+    <div><dt>{{$.T "Installation"}}</dt><dd>{{.DeviceLabel}} · {{.DevicePlatform}}</dd></div>
   </dl>
-  <p>Approving gives this installation access to sync with your account.</p>
+  <p>{{$.T "Approving gives this installation access to sync with your account."}}</p>
   <form class="actions" action="/oauth/authorize" method="post">
     {{template "csrf" .}}
     {{template "request" .}}
-    <button class="button primary" name="decision" value="approve" type="submit">Approve installation</button>
-    <button class="button secondary" name="decision" value="deny" type="submit">Deny</button>
+    <button class="button primary" name="decision" value="approve" type="submit">{{$.T "Approve installation"}}</button>
+    <button class="button secondary" name="decision" value="deny" type="submit">{{$.T "Deny"}}</button>
   </form>
-  <p><a href="/sign-in?request={{.Request}}">Use another account</a></p>
+  <p><a href="/sign-in?request={{.Request}}">{{$.T "Use another account"}}</a></p>
 {{end}}
 
 {{define "devices"}}
-  <p><a class="button primary button-link" href="/devices/add">Add device</a></p>
+  <p><a class="button primary button-link" href="/devices/add">{{$.T "Add device"}}</a></p>
   {{if .Devices}}
     <ul class="device-list">
       {{range .Devices}}
         <li>
           <h2>{{.Label}}</h2>
           <dl class="device-meta">
-            <div><dt>Platform</dt><dd>{{.Platform}}</dd></div>
-            <div><dt>Enrolled</dt><dd>{{deviceTime .Enrolled}}</dd></div>
-            <div><dt>Last sync contact</dt><dd>{{if .LastContact}}{{deviceTime .LastContact}}{{else}}No sync contact yet{{end}}</dd></div>
+            <div><dt>{{$.T "Platform"}}</dt><dd>{{.Platform}}</dd></div>
+            <div><dt>{{$.T "Enrolled"}}</dt><dd>{{deviceTime .Enrolled}}</dd></div>
+            <div><dt>{{$.T "Last sync contact"}}</dt><dd>{{if .LastContact}}{{deviceTime .LastContact}}{{else}}{{$.T "No sync contact yet"}}{{end}}</dd></div>
           </dl>
           <details>
-            <summary>Rename</summary>
+            <summary>{{$.T "Rename"}}</summary>
             <form class="rename-form" action="/devices/{{.ID}}/rename" method="post">
               {{template "csrf" $}}
-              <label for="name-{{.ID}}">Device name</label>
+              <label for="name-{{.ID}}">{{$.T "Device name"}}</label>
               <input id="name-{{.ID}}" name="label" value="{{.Label}}" maxlength="64" required>
-              <button class="button secondary" type="submit">Save name</button>
+              <button class="button secondary" type="submit">{{$.T "Save name"}}</button>
             </form>
           </details>
           <p class="actions">
-            <a href="/account/preferences?device={{.ID}}">View preferences</a>
-            <a href="/devices/{{.ID}}/remove">Remove device</a>
+            <a href="/account/preferences?device={{.ID}}">{{$.T "View preferences"}}</a>
+            <a href="/devices/{{.ID}}/remove">{{$.T "Remove device"}}</a>
           </p>
         </li>
       {{end}}
     </ul>
   {{else}}
-    <p class="muted">No installations enrolled.</p>
+    <p class="muted">{{$.T "No installations enrolled."}}</p>
   {{end}}
 {{end}}
 
 {{define "remove-device"}}
-  <p><strong>{{.DeviceLabel}}</strong> will lose access to this sync server. Data already downloaded stays on the installation.</p>
+  <p>{{$.Rich "{0} will lose access to this sync server. Data already downloaded stays on the installation." (emphasis .DeviceLabel)}}</p>
   <form class="actions" action="/devices/{{.DeviceID}}/remove" method="post">
     {{template "csrf" .}}
-    <button class="button danger" type="submit">Remove device</button>
-    <a href="/devices">Cancel</a>
+    <button class="button danger" type="submit">{{$.T "Remove device"}}</button>
+    <a href="/devices">{{$.T "Cancel"}}</a>
   </form>
 {{end}}
 
 {{define "device-pair"}}
   {{if .PairQR}}
-    <p>In Reacher CM on your phone, open <strong>Settings → Account → Scan pairing QR</strong>. The QR expires in five minutes.</p>
-    <img class="pair-qr" src="{{.PairQR}}" alt="Mobile pairing QR code" width="300" height="300">
+    <p>{{$.Rich "In Reacher CM on your phone, open {0}. The QR expires in five minutes." (emphasis ($.T "Settings → Account → Scan pairing QR"))}}</p>
+    <img class="pair-qr" src="{{.PairQR}}" alt="{{$.T "Mobile pairing QR code"}}" width="300" height="300">
     <details class="fields">
-      <summary>Enter a pairing code instead</summary>
-      <label for="pair-code">Pairing code</label>
+      <summary>{{$.T "Enter a pairing code instead"}}</summary>
+      <label for="pair-code">{{$.T "Pairing code"}}</label>
       <input id="pair-code" value="{{.PairCode}}" readonly>
     </details>
   {{end}}
   {{if .Pair.Approved}}
-    <p class="notice success" role="status">Device approved. Return to Reacher CM on your phone to finish.</p>
+    <p class="notice success" role="status">{{$.T "Device approved. Return to Reacher CM on your phone to finish."}}</p>
   {{else if .Pair.ID}}
     {{if .Pair.Code}}
-      <p>Approve <strong>{{.Pair.Label}}</strong> ({{.Pair.Platform}}) only if its code matches <strong><code>{{.Pair.Code}}</code></strong>.</p>
+      <p>{{$.Rich "Approve {0} ({1}) only if its code matches {2}." (emphasis .Pair.Label) .Pair.Platform (codeText .Pair.Code)}}</p>
     {{else}}
-      <p><a class="button secondary" href="/devices/add/pair/{{.Pair.ID}}">Check for phone</a></p>
+      <p><a class="button secondary" href="/devices/add/pair/{{.Pair.ID}}">{{$.T "Check for phone"}}</a></p>
     {{end}}
     <form action="/devices/add/pair/{{.Pair.ID}}" method="post" class="actions">
       {{template "csrf" .}}
       {{if .Pair.Code}}
         <input type="hidden" name="code" value="{{.Pair.Code}}">
-        <button class="button primary" type="submit" name="decision" value="approve">Approve device</button>
+        <button class="button primary" type="submit" name="decision" value="approve">{{$.T "Approve device"}}</button>
       {{end}}
-      <button class="button secondary" type="submit" name="decision" value="cancel">Cancel pairing</button>
+      <button class="button secondary" type="submit" name="decision" value="cancel">{{$.T "Cancel pairing"}}</button>
     </form>
   {{end}}
-  <p><a href="/devices">Back to devices</a> · <a href="/devices/add">Start a new pairing</a></p>
+  <p><a href="/devices">{{$.T "Back to devices"}}</a> · <a href="/devices/add">{{$.T "Start a new pairing"}}</a></p>
 {{end}}

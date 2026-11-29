@@ -67,7 +67,7 @@ func (p *Portal) changeAdminOrganization(w http.ResponseWriter, r *http.Request,
 	case errors.Is(err, store.ErrSession):
 		redirect(w, r, "/sign-in")
 	case errors.Is(err, store.ErrServerAdmin):
-		http.Error(w, "Server administrator access required.", http.StatusForbidden)
+		localizedError(w, r, "Server administrator access required.", http.StatusForbidden)
 	case errors.Is(err, store.ErrOrganizationName):
 		p.renderOrganization(w, r, account, http.StatusConflict, page{Error: "An organization already uses that name."})
 	case errors.Is(err, store.ErrOrganizationChanged):

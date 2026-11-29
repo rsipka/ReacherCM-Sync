@@ -19,7 +19,7 @@ func (p *Portal) updateVaultLabel(w http.ResponseWriter, r *http.Request, accoun
 	}
 	label := strings.TrimSpace(r.PostForm.Get("label"))
 	if label != "" && !validLabel(label) {
-		http.Error(w, "Enter a vault label of up to 64 characters.", http.StatusBadRequest)
+		localizedError(w, r, "Enter a vault label of up to 64 characters.", http.StatusBadRequest)
 		return
 	}
 	err := p.store.UpdateVaultLabel(r.Context(), account.ID, org, id, label)
@@ -37,7 +37,7 @@ func (p *Portal) revokeVaultMember(w http.ResponseWriter, r *http.Request, accou
 	}
 	username := Username(r.PostForm.Get("username"))
 	if !usernamePattern.MatchString(username) {
-		http.Error(w, "Enter a valid username.", http.StatusBadRequest)
+		localizedError(w, r, "Enter a valid username.", http.StatusBadRequest)
 		return
 	}
 	err := p.store.RevokeVaultMember(r.Context(), account.ID, p.cookie(r, "session"), org, id, username, r.PostForm.Get("remove_copy") == "yes")

@@ -1,40 +1,40 @@
 {{define "organizations"}}
-  <p class="muted">{{if .ServerAdmin}}All organizations on this server{{else}}Organizations you belong to{{end}}</p>
+  <p class="muted">{{if .ServerAdmin}}{{$.T "All organizations on this server"}}{{else}}{{$.T "Organizations you belong to"}}{{end}}</p>
   <div class="management-toolbar">
     <form class="search-form" action="/organizations">
-      <label for="organization-search">Search by organization name</label>
+      <label for="organization-search">{{$.T "Search by organization name"}}</label>
       <div class="inline-form">
         <input type="search" id="organization-search" name="q" value="{{.OrganizationQuery}}" maxlength="64">
-        <button class="button secondary" type="submit">Search</button>
-        {{if .OrganizationQuery}}<a href="/organizations">Clear</a>{{end}}
+        <button class="button secondary" type="submit">{{$.T "Search"}}</button>
+        {{if .OrganizationQuery}}<a href="/organizations">{{$.T "Clear"}}</a>{{end}}
       </div>
     </form>
   </div>
   <details class="organization-create" {{if .Error}}open{{end}}>
-    <summary>Create organization</summary>
+    <summary>{{$.T "Create organization"}}</summary>
     <form class="fields account-form" action="/organizations" method="post">
       {{template "csrf" .}}
-      <div><label for="organization-name">Organization name</label><input id="organization-name" name="name" maxlength="64" required></div>
-      <button class="button primary" type="submit">Create organization</button>
+      <div><label for="organization-name">{{$.T "Organization name"}}</label><input id="organization-name" name="name" maxlength="64" required></div>
+      <button class="button primary" type="submit">{{$.T "Create organization"}}</button>
     </form>
   </details>
   {{if .OrganizationDirectory}}
-    <div class="table-scroll" role="region" aria-label="Organization directory" tabindex="0">
+    <div class="table-scroll" role="region" aria-label="{{$.T "Organization directory"}}" tabindex="0">
       <table class="management-table">
         <thead><tr>
-          <th scope="col">Organization</th>
-          <th scope="col">Your role</th>
+          <th scope="col">{{$.T "Organization"}}</th>
+          <th scope="col">{{$.T "Your role"}}</th>
           {{if .ServerAdmin}}
-            <th scope="col">Owner</th>
-            <th scope="col">Members</th>
-            <th scope="col">Synced vaults</th>
+            <th scope="col">{{$.T "Owner"}}</th>
+            <th scope="col">{{$.T "Members"}}</th>
+            <th scope="col">{{$.T "Synced vaults"}}</th>
           {{end}}
         </tr></thead>
         <tbody>
           {{range .OrganizationDirectory}}
             <tr>
               <th scope="row"><a href="/organizations/{{.ID}}">{{.Name}}</a></th>
-              <td>{{if .Role}}{{.Role}}{{else}}<span class="muted">No membership</span>{{end}}</td>
+              <td>{{if .Role}}{{$.T .Role}}{{else}}<span class="muted">{{$.T "No membership"}}</span>{{end}}</td>
               {{if $.ServerAdmin}}
                 <td>{{if .Owner}}<a href="/admin/users/{{.Owner}}">{{.Owner}}</a>{{else}}<span class="muted">—</span>{{end}}</td>
                 <td>{{.Members}}</td>
@@ -45,52 +45,52 @@
         </tbody>
       </table>
     </div>
-    {{if .OrganizationNext}}<p><a href="?q={{.OrganizationQuery}}&amp;offset={{.OrganizationNext}}">Next page</a></p>{{end}}
+    {{if .OrganizationNext}}<p><a href="?q={{.OrganizationQuery}}&amp;offset={{.OrganizationNext}}">{{$.T "Next page"}}</a></p>{{end}}
   {{else if .OrganizationQuery}}
-    <p class="empty-state">No organizations match this search.</p>
+    <p class="empty-state">{{$.T "No organizations match this search."}}</p>
   {{else}}
-    <p class="empty-state">{{if .ServerAdmin}}No organizations to display.{{else}}You have no organizations yet.{{end}}</p>
+    <p class="empty-state">{{if .ServerAdmin}}{{$.T "No organizations to display."}}{{else}}{{$.T "You have no organizations yet."}}{{end}}</p>
   {{end}}
 {{end}}
 
 {{define "organization"}}
-  <p><a href="/organizations">Back to organizations</a></p>
+  <p><a href="/organizations">{{$.T "Back to organizations"}}</a></p>
   {{if .Organization.Role}}
-    <p class="muted">Your role · {{.Organization.Role}}</p>
-    {{if ne .Organization.Role "member"}}<p><a href="/organizations/{{.Organization.ID}}/audit">Audit log</a></p>{{end}}
-    <h2>Members</h2>
+    <p class="muted">{{$.T "Your role · {0}" ($.T .Organization.Role)}}</p>
+    {{if ne .Organization.Role "member"}}<p><a href="/organizations/{{.Organization.ID}}/audit">{{$.T "Audit log"}}</a></p>{{end}}
+    <h2>{{$.T "Members"}}</h2>
     <ul class="device-list">
       {{range .OrgMembers}}
         <li>
-          <strong>{{.Username}}</strong> <span class="muted">· {{.Role}}</span>
+          <strong>{{.Username}}</strong> <span class="muted">· {{$.T .Role}}</span>
           {{if and (ne .Role "owner") (or (eq $.Organization.Role "owner") (and (eq $.Organization.Role "admin") (eq .Role "member")))}}
             <form class="actions" action="/organizations/{{$.Organization.ID}}/members" method="post">
               {{template "csrf" $}}
               <input type="hidden" name="username" value="{{.Username}}">
               {{if eq $.Organization.Role "owner"}}
                 {{if eq .Role "admin"}}
-                  <button class="button secondary" name="role" value="member" type="submit">Make member</button>
+                  <button class="button secondary" name="role" value="member" type="submit">{{$.T "Make member"}}</button>
                 {{else}}
-                  <button class="button secondary" name="role" value="admin" type="submit">Make admin</button>
+                  <button class="button secondary" name="role" value="admin" type="submit">{{$.T "Make admin"}}</button>
                 {{end}}
               {{end}}
-              <button class="button secondary" name="role" value="remove" type="submit">Remove access</button>
+              <button class="button secondary" name="role" value="remove" type="submit">{{$.T "Remove access"}}</button>
             </form>
           {{end}}
         </li>
       {{end}}
     </ul>
     {{if ne .Organization.Role "member"}}
-      <h2>Invite a member</h2>
-      <p class="muted">Generate a one-time link for the username you want to invite.</p>
+      <h2>{{$.T "Invite a member"}}</h2>
+      <p class="muted">{{$.T "Generate a one-time link for the username you want to invite."}}</p>
       <form class="fields account-form" action="/organizations/{{.Organization.ID}}/invites" method="post">
         {{template "csrf" .}}
-        <div><label for="invite-username">Recipient username</label><input id="invite-username" name="username" maxlength="32" required></div>
-        <button class="button primary" type="submit">Generate invitation</button>
+        <div><label for="invite-username">{{$.T "Recipient username"}}</label><input id="invite-username" name="username" maxlength="32" required></div>
+        <button class="button primary" type="submit">{{$.T "Generate invitation"}}</button>
       </form>
       {{if .InviteURL}}
-        <p class="notice success" role="status">Invitation created. Share it privately. It expires in 24 hours.</p>
-        <p><label for="invitation-link">Invitation link</label><input id="invitation-link" type="url" value="{{.InviteURL}}" readonly></p>
+        <p class="notice success" role="status">{{$.T "Invitation created. Share it privately. It expires in 24 hours."}}</p>
+        <p><label for="invitation-link">{{$.T "Invitation link"}}</label><input id="invitation-link" type="url" value="{{.InviteURL}}" readonly></p>
       {{end}}
     {{end}}
   {{end}}
@@ -99,41 +99,41 @@
 
 {{define "join-organization"}}
   {{if .Session}}
-    <p>Accept the invitation as <strong>{{.Session}}</strong>.</p>
+    <p>{{$.Rich "Accept the invitation as {0}." (emphasis .Session)}}</p>
   {{else}}
-    <p>Create an account with the invited username. If you already have that account, <a href="/sign-in">sign in</a> and reopen the invitation.</p>
+    <p>{{$.Rich "Create an account with the invited username. If you already have that account, {0} and reopen the invitation." (portalLink "/sign-in" ($.T "sign in"))}}</p>
   {{end}}
   <form class="fields account-form" action="/organizations/join" method="post">
     {{template "csrf" .}}
     <div>
-      <label for="token">Invitation token</label>
+      <label for="token">{{$.T "Invitation token"}}</label>
       <input id="token" name="token" type="password" autocomplete="off" required maxlength="43">
-      <p class="hint" id="token-ready" hidden>Token loaded from your link.</p>
+      <p class="hint" id="token-ready" hidden>{{$.T "Token loaded from your link."}}</p>
     </div>
     {{if not .Session}}
       <div>{{template "username" .}}</div>
       <div>{{template "email" .}}</div>
       <div>{{template "new-password" .}}</div>
     {{end}}
-    <button class="button primary" type="submit">Join organization</button>
+    <button class="button primary" type="submit">{{$.T "Join organization"}}</button>
   </form>
 {{end}}
 
 {{define "organization-audit"}}
-  <p><a href="/organizations/{{.Organization.ID}}">Back to organization</a></p>
+  <p><a href="/organizations/{{.Organization.ID}}">{{$.T "Back to organization"}}</a></p>
   {{if .AuditEvents}}
     <ol class="device-list">
       {{range .AuditEvents}}
         <li>
-          <strong>{{.Action}}</strong> · {{.Actor}}
+          <strong>{{$.T .Action}}</strong> · {{.Actor}}
           {{if .Subject}}<span class="muted">· {{.Subject}}</span>{{end}}
-          {{if .Role}}<span class="muted">· {{.Role}}</span>{{end}}
-          <div class="muted">{{deviceTime .OccurredAt}}{{if .VaultID}} · Vault <code>{{.VaultID}}</code>{{end}}</div>
+          {{if .Role}}<span class="muted">· {{$.T .Role}}</span>{{end}}
+          <div class="muted">{{deviceTime .OccurredAt}}{{if .VaultID}} · {{$.T "Vault"}} <code>{{.VaultID}}</code>{{end}}</div>
         </li>
       {{end}}
     </ol>
-    {{if .AuditNext}}<p><a href="?before={{.AuditNext}}">Older events</a></p>{{end}}
+    {{if .AuditNext}}<p><a href="?before={{.AuditNext}}">{{$.T "Older events"}}</a></p>{{end}}
   {{else}}
-    <p class="muted">No audit events on this page.</p>
+    <p class="muted">{{$.T "No audit events on this page."}}</p>
   {{end}}
 {{end}}
