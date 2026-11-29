@@ -1,5 +1,7 @@
 # Reacher CM web sync backend plan
 
+> Historical design plan. For current setup and features, see the [documentation index](../README.md#documentation).
+
 Start with a Docker Compose stack that serves a built-in account portal and a versioned sync API. The first usable slice lets someone create a local account, sign in from two Reacher CM installations, sync a few preferences, and revoke one installation from the portal. Then plug encrypted personal vault sync into the same service. Google, Apple, and other OIDC providers use the same account and device model.
 
 ## Stack and deployment

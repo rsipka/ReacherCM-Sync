@@ -1,5 +1,7 @@
 # Terminal history relay
 
+The relay is separate from personal and shared vault snapshots. A vault snapshot restore publishes a vault bundle revision and leaves the terminal history stream at its current state. A PostgreSQL restore can rewind that stream. See [server and client compatibility](compatibility.md) and [recovery options](data-and-recovery.md#choose-the-recovery-procedure).
+
 The device API exposes `GET` and `POST` at `/api/v1/vaults/{id}/terminal-history`. A device bearer token grants access only to the personal vault under its enrolled account. See the [OpenAPI contract](openapi.yaml) for the request shapes.
 
 The relay stores ciphertext and the opaque IDs needed to route records and group them by run. It can see the grouping, order, size, and deletion status of records. The client must authenticate those routing fields with the encrypted record before merging it. A run deletion removes its children's live ciphertext and retains a deletion marker to stop older clients from uploading the children again.

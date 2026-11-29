@@ -1,14 +1,17 @@
 # Reacher CM Sync
 
-A self-hosted account portal and sync service for Reacher CM. The initial build supports local accounts, first-run setup, invitations, password recovery, browser sessions, and a device management portal.
+Reacher CM Sync is the self-hosted account portal and sync server for [Reacher CM](https://github.com/rsipka/ReacherCM). It enrolls installations, syncs app preferences, and stores encrypted personal and organization vaults. The portal manages accounts, device access, vault grants, and restore requests. Reacher CM opens and edits the encrypted vaults.
 
-See the [Compose quickstart](docs/self-hosting.md#install-from-ghcr) to install published images and [serve the portal over HTTPS](docs/self-hosting.md#serve-over-https). The server exposes [desktop and mobile device enrollment and revocation endpoints](docs/device-enrollment.md). Approved devices can use the [portable preferences API](docs/preferences-api.md). The [encrypted personal vault bundle API](docs/vault-bundles.md) supports conditional upload and download. The [organizations and shared vaults guide](docs/organizations.md) covers invitations, encrypted vault sharing, audit history, and the portal vault inventory. The account portal supports [passkey sign-in](docs/self-hosting.md#sign-in-with-a-passkey) and [two-factor authentication](docs/self-hosting.md#portal-two-factor-authentication). Server administrators can configure registration, OpenID Connect sign-in, and SMTP in [Settings](docs/self-hosting.md#server-settings). The Compose backup worker supports [scheduled and on-demand PostgreSQL backups](docs/self-hosting.md#back-up-and-restore).
+## Documentation
 
-Import the [OpenAPI 3.1 contract](docs/openapi.yaml) for device enrollment and the Sync API. The [web sync backend plan](docs/web-sync-plan.md) covers the architecture and milestones.
+| Who | Start here |
+| --- | --- |
+| Server operators | [Self-hosting](docs/self-hosting.md) covers setup, HTTPS, sign-in, upgrades, and backups. Start with [building from source](docs/self-hosting.md#build-from-source) if you do not have access to the published images. |
+| Reacher CM users | [Device enrollment](docs/device-enrollment.md), [personal vault sync and restore](docs/vault-bundles.md), and [organization vaults](docs/organizations.md). |
+| Operators and users planning an upgrade | [Server and client compatibility](docs/compatibility.md) and [data visibility and recovery](docs/data-and-recovery.md). |
+| Contributors and client developers | [OpenAPI 3.1 contract](docs/openapi.yaml), [preferences API](docs/preferences-api.md), [terminal history relay](docs/terminal-history.md), and [synthetic integration tests](docs/synthetic-sync-tests.md). |
 
-Users can verify an email address under **Account Settings → Profile** using the emailed link or backup code. With SMTP configured, administrators can email account invitations and send one-time password reset links to verified addresses.
-
-Read the [web UI plan](docs/web-ui-plan.md) for the account portal, device enrollment, and browser session roadmap.
+Use [the security policy](SECURITY.md) to report security issues privately. The original [backend plan](docs/web-sync-plan.md) and [portal plan](docs/web-ui-plan.md) are historical design notes.
 
 ## Build and release
 
@@ -19,16 +22,16 @@ Push a version tag such as `v1.2.3` to publish a GitHub release with the Linux x
 - App image `ghcr.io/rsipka/reachercm-sync:v1.2.3`
 - Backup worker image `ghcr.io/rsipka/reachercm-sync-backup:v1.2.3`
 
+GitHub repository visibility and GHCR package visibility are configured separately. The [installation guide](docs/self-hosting.md#install-from-ghcr) covers authenticated pulls when the packages are private.
+
 ### Use your own GitHub Actions runner
 
-Register a Linux x86-64 runner for this repository with the custom label `reachercm-sync`. The runner needs Docker and GitHub CLI (`gh`) on its PATH, access to the Docker daemon, and outbound access to GitHub, Go modules, Docker Hub, and GHCR.
+GitHub-hosted runners are the default. For a trusted private repository that needs a dedicated runner, register a Linux x86-64 runner with the custom label `reachercm-sync`. It needs Docker and GitHub CLI (`gh`) on its PATH, access to the Docker daemon, and outbound access to GitHub, Go modules, Docker Hub, and GHCR.
 
-Set the repository variable `SELF_HOSTED_RUNNER` to `true` under **Settings → Secrets and variables → Actions → Variables** to use that runner for pushes to `main` and release tags. GitHub-hosted runners handle pull requests and feature branches. When the variable is unset or `false`, all jobs use GitHub-hosted runners.
+Set the repository variable `SELF_HOSTED_RUNNER` to `true` under **Settings → Secrets and variables → Actions → Variables** to use that runner for pushes to `main` and release tags. Pull requests and feature branches use GitHub-hosted runners. Keep the variable unset or `false` for a public repository.
 
 ## License
 
 Copyright (c) 2026 Radek Sipka.
 
-Reacher CM Sync is licensed under the [GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`).
-
-Use the [synthetic sync tests](docs/synthetic-sync-tests.md) to exercise organization permissions and three desktop clients against PostgreSQL.
+Reacher CM Sync is licensed under the [GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`). The [portal icon notice](internal/portal/static/reachercm-icon.LICENSE.txt) records the icon's MIT license and attribution. Use the Git tag or commit recorded in a release or image to find its corresponding source.

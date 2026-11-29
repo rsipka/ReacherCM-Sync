@@ -1,5 +1,7 @@
 # Reacher CM Sync web UI plan
 
+> Historical design plan. For current setup and features, see the [documentation index](../README.md#documentation).
+
 The first web UI is the account portal for a self-hosted Reacher CM Sync instance. A user can create or recover an account, approve a new Reacher CM installation, and see or revoke the installations that can sync. The first signed-in page is **Devices**. A later browser workspace adds access to saved remote hosts.
 
 [Backend architecture and API](web-sync-plan.md)

@@ -60,7 +60,7 @@
 
 {{define "device-pair"}}
   {{if .PairQR}}
-    <p>{{$.Rich "In Reacher CM on your phone, open {0}. The QR expires in five minutes." (emphasis ($.T "Settings → Account → Scan pairing QR"))}}</p>
+    <p>{{$.Rich "In Reacher CM on your phone, open {0}. The QR expires in five minutes." (emphasis ($.T "Settings → Sync → Set up sync → Use pairing QR instead"))}}</p>
     <img class="pair-qr" src="{{.PairQR}}" alt="{{$.T "Mobile pairing QR code"}}" width="300" height="300">
     <details class="fields">
       <summary>{{$.T "Enter a pairing code instead"}}</summary>

@@ -1,14 +1,15 @@
 # Run Reacher CM Sync with Docker Compose
 
-The stack includes the [web account portal](web-ui-plan.md), PostgreSQL, and a backup worker. The published app and backup images support Linux x86-64.
+The stack includes the Sync server and web account portal, PostgreSQL, and a backup worker. The published app and backup images support Linux x86-64.
 
 ## Install from GHCR
 
-On the Docker host, use Docker Compose 2.24.4 or later and check out the repository for its Compose files.
+On the Docker host, use Docker Compose 2.24.4 or later. Choose a published tag from [GitHub Releases](https://github.com/rsipka/ReacherCM-Sync/releases) and check out that tag for its Compose files. The example uses `v0.1.0-dev.7`. Use the same tag for the app and backup worker.
 
 ```sh
 git clone https://github.com/rsipka/ReacherCM-Sync.git
 cd ReacherCM-Sync
+git switch --detach v0.1.0-dev.7
 cp .env.example .env
 openssl rand -hex 32
 ```
@@ -17,12 +18,12 @@ Set `POSTGRES_PASSWORD` in `.env` to the generated value. Uncomment these two li
 
 ```dotenv
 COMPOSE_FILE=compose.yaml:compose.registry.yaml
-REACHERSYNC_IMAGE_TAG=edge
+REACHERSYNC_IMAGE_TAG=v0.1.0-dev.7
 ```
 
-`edge` tracks development releases for both images. To pin the app and backup worker to a specific build, set `REACHERSYNC_IMAGE_TAG` to a published tag from [GitHub Releases](https://github.com/rsipka/ReacherCM-Sync/releases), for example `v1.2.3`.
+Pin a version for deployments you need to reproduce. Use `edge` when you want to track development releases and accept that a later pull can change the build.
 
-For private packages, sign in to GHCR with an account that can read the packages and a classic GitHub personal access token with `read:packages`. Run this in Bash as the same user who runs Docker Compose.
+If the GHCR packages are private, sign in with an account that can read both packages and a classic GitHub personal access token with `read:packages`. GitHub repository visibility does not control container package visibility. Run this in Bash as the same user who runs Docker Compose. You can also [build from source](#build-from-source).
 
 ```sh
 read -r -s -p 'GHCR token: ' GHCR_TOKEN
@@ -41,11 +42,11 @@ docker compose exec app /reachersync setup
 
 Open the URL printed by the setup command, create an account, and sign in. The link expires after 30 minutes and works once. Running the setup command again before setup completes replaces the old link.
 
-To update, change the tag if you pinned a version, then run `docker compose pull` followed by `docker compose up -d --no-build --wait`. Keep the same Compose project and `.env` to retain the database, settings key, and backup volumes.
+Follow [Upgrade and roll back](#upgrade-and-roll-back) before changing the installed version.
 
 ### Build from source
 
-For local development, leave the GHCR lines in `.env` commented out. Run `docker compose up -d --build --wait`, then use the same setup command.
+Clone the repository, select the source revision you want to run, and copy `.env.example` to `.env`. Set a generated `POSTGRES_PASSWORD` and leave the registry override disabled. Run `docker compose up -d --build --wait`, then run `docker compose exec app /reachersync setup` for a fresh database.
 
 Signed-in pages show the running server version and Git commit in the footer. Published builds include both automatically. To include the current checkout's metadata in a source build, pass it to Compose when you build from that checkout.
 
@@ -55,9 +56,18 @@ BUILD_COMMIT="$(git rev-parse HEAD)" \
 docker compose up -d --build --wait
 ```
 
+## Upgrade and roll back
+
+1. Review the [release notes](https://github.com/rsipka/ReacherCM-Sync/releases) and [client compatibility](compatibility.md). Record the existing app and worker tag or commit, the Compose project name, and the PostgreSQL major version.
+2. Before the upgrade, take a fresh [PostgreSQL dump](#restore-an-archive) and preserve the deployment configuration, settings key, and any retained archive files you need. Keep a copy outside the Compose host.
+3. Review the new tag's Compose files and environment settings. Keep the existing Compose project, `.env`, and persistent mounts. Set `REACHERSYNC_IMAGE_TAG` to the chosen release and run `docker compose pull` followed by `docker compose up -d --no-build --wait`. Build from the chosen source revision if you run your own images. The server applies database migrations when it starts.
+4. Check `docker compose ps`, the public `/healthz` endpoint, and the portal footer's version. Sign in, verify that an enrolled app can check its connection and sync a vault, and check the backup worker and a retained download if backups are enabled. Use `docker compose logs app db backup` to diagnose startup or backup problems.
+
+For a rollback after the database was migrated, use the previous server and worker build with the pre-upgrade dump and settings key. Restore into a fresh project first and verify it before routing users to it. Switching the image tag alone leaves the migrated schema in place. If PostgreSQL itself needs a major upgrade, plan and test that migration separately.
+
 ## Change the portal theme
 
-In **Account Settings → Appearance**, choose **System**, **Light**, or **Dark**, then select **Save theme**. The portal saves this choice to your account for signed-in pages. System follows the browser’s system appearance and is the default for new and existing accounts. Set the Reacher CM app theme separately under **App preferences**. The sign-in and setup pages follow the browser’s system appearance.
+In **Account Settings → Appearance**, choose **System**, **Light**, or **Dark**, then select **Save theme**. The portal saves this choice to your account for signed-in pages. System follows the browser’s system appearance and is the default for new and existing accounts. Set the Reacher CM app theme separately under **Preferences**. The sign-in and setup pages follow the browser’s system appearance.
 
 ## Invite or recover an account
 
@@ -393,9 +403,9 @@ For a standalone installation, run `reachersync backup-worker` alongside the app
 
 ### Restore an archive
 
-Keep the dump, deployment `.env`, and the 32-byte `key` from the Compose `settings-key` volume. Store the key separately from the archive. Export the key with `docker compose cp app:/settings/key ./settings.key` on the original installation and set the exported file to mode 0600. The key is required to read server settings saved with encryption.
+Keep the dump, deployment `.env` and overrides, and the 32-byte `key` from the Compose `settings-key` volume. If you need to retain older downloadable archives, copy the files from the `backups` volume or `BACKUP_DIR` separately. A PostgreSQL dump contains the backup records and synced data, but not the archive files themselves. Store the key separately from the archive. Export the key with `docker compose cp app:/settings/key ./settings.key` on the original installation and set the exported file to mode 0600. The key is required to read server settings saved with encryption.
 
-In a fresh Compose project, pull the configured images and start the database. Create the app container without starting it. Copy the settings key into its volume with ownership for the app user (UID 65532), then restore the database.
+Keep the recovery project off the public route while you restore and verify it. Use the compatible app, worker, and PostgreSQL versions for the dump you are restoring. In a fresh Compose project, pull the configured images and start the database. Create the app container without starting it. Copy the settings key into its volume with ownership for the app user (UID 65532), then restore the database.
 
 ```sh
 docker compose pull
@@ -410,10 +420,18 @@ docker run --rm --user 0 --entrypoint install \
   docker.io/library/postgres:18-trixie -o 65532 -g 65532 -m 0600 /restore.key /settings/key
 docker compose exec -T db pg_restore -U reachersync -d reachersync \
   --no-owner --no-privileges --single-transaction --exit-on-error < reachersync.dump
-docker compose up -d --no-build --wait
 ```
 
-For a source build, run `docker compose build app backup` in place of `docker compose pull`.
+Before starting the app and worker, copy any retained archive files into the destination `backups` volume or `BACKUP_DIR`. Preserve each file's original name. The worker must be able to write to the directory and the portal must be able to read the files. Use the [archive permissions above](#schedule-backups). Copying an archive file alone does not add a backup run to the database.
+
+Start and verify the restored stack:
+
+```sh
+docker compose up -d --no-build --wait
+docker compose ps
+```
+
+For a source build, run `docker compose build app backup` in place of `docker compose pull`. Before reconnecting clients, sign in and verify the expected vaults, a retained archive download, and the backup worker. Review account suspensions, device removals, and shared-vault revocations made after the dump and reapply them as needed. Check for a pending portal restore that existed at the dump's point in time. A database restore can also rewind the [terminal history relay](terminal-history.md).
 
 You can also create an on-demand archive directly from PostgreSQL, for example before an upgrade.
 
