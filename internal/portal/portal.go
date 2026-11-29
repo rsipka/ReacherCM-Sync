@@ -8,12 +8,10 @@ import (
 	"errors"
 	"html/template"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -35,17 +33,16 @@ const sessionLifetime = 12 * time.Hour
 const pagePolicy = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 type Portal struct {
-	passkeys      *webauthn.WebAuthn
-	settings      *serverSettings
-	bundleSlots   chan struct{}
-	vaultMaxBytes int64
-	store         *store.Store
-	publicURL     *url.URL
-	dummyHash     string
-	passwordSlots chan struct{}
-	limitMu       sync.Mutex
-	attempts      map[string]int
-	limitUntil    time.Time
+	passkeys        *webauthn.WebAuthn
+	settings        *serverSettings
+	bundleSlots     chan struct{}
+	vaultMaxBytes   int64
+	store           *store.Store
+	publicURL       *url.URL
+	dummyHash       string
+	passwordSlots   chan struct{}
+	signInAttempts  attemptLimiter
+	refreshAttempts attemptLimiter
 }
 
 type signedInAccountContextKey struct{}
@@ -139,7 +136,6 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 		store: s, publicURL: publicURL, settings: settings, passkeys: passkeyProvider(publicURL),
 		bundleSlots: make(chan struct{}, 4), vaultMaxBytes: vaultMaxBytes,
 		dummyHash: hashPassword(store.NewToken()), passwordSlots: make(chan struct{}, 4),
-		attempts: make(map[string]int),
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", p.home)
@@ -480,34 +476,6 @@ func (p *Portal) allowPasswordWork(w http.ResponseWriter, r *http.Request, usern
 		localizedError(w, r, "The server is busy. Try again shortly.", http.StatusServiceUnavailable)
 		return false
 	}
-}
-
-func (p *Portal) allowAttempt(r *http.Request, username string) bool {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	now := time.Now()
-	p.limitMu.Lock()
-	defer p.limitMu.Unlock()
-	if !now.Before(p.limitUntil) {
-		clear(p.attempts)
-		p.limitUntil = now.Add(time.Minute)
-	}
-	sourceKey := "source:" + host
-	if p.attempts[sourceKey] >= 60 || len(p.attempts) >= 8192 {
-		return false
-	}
-	p.attempts[sourceKey]++
-	if username == "" {
-		return true
-	}
-	accountKey := "username:" + username
-	if p.attempts[accountKey] >= 10 {
-		return false
-	}
-	p.attempts[accountKey]++
-	return true
 }
 
 func passwordError(password string) string {

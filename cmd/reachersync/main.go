@@ -7,10 +7,12 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -119,8 +121,13 @@ func run(args []string) error {
 	if smtpTLS != "starttls" && smtpTLS != "implicit" {
 		return errors.New("SMTP_TLS must be starttls or implicit")
 	}
+	proxies, err := trustedProxyPrefixes(os.Getenv("TRUSTED_PROXIES"))
+	if err != nil {
+		return err
+	}
 	defaults := portal.SettingsDefaults{
-		Registration: registration, OIDCEnabled: oidcEnabled,
+		TrustedProxies: proxies,
+		Registration:   registration, OIDCEnabled: oidcEnabled,
 		AllowImmediateAccountDeletion: allowImmediateAccountDeletion,
 		BackupRoot:                    os.Getenv("BACKUP_ROOT"),
 		OIDC: portal.OIDCConfig{
@@ -170,6 +177,27 @@ func run(args []string) error {
 		defer cancel()
 		return server.Shutdown(stop)
 	}
+}
+
+func trustedProxyPrefixes(raw string) ([]netip.Prefix, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var proxies []netip.Prefix
+	for entry := range strings.SplitSeq(raw, ",") {
+		entry = strings.TrimSpace(entry)
+		if ip, err := netip.ParseAddr(entry); err == nil && ip.Zone() == "" {
+			ip = ip.Unmap()
+			proxies = append(proxies, netip.PrefixFrom(ip, ip.BitLen()))
+			continue
+		}
+		prefix, err := netip.ParsePrefix(entry)
+		if err != nil || prefix.Bits() == 0 || prefix.Addr().Is4In6() {
+			return nil, fmt.Errorf("invalid TRUSTED_PROXIES entry %q: use an IP address or a non-default IPv4 or IPv6 CIDR", entry)
+		}
+		proxies = append(proxies, prefix.Masked())
+	}
+	return proxies, nil
 }
 
 func publicOrigin(raw string) (*url.URL, error) {
