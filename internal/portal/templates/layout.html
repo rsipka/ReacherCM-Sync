@@ -77,8 +77,8 @@
         {{template "approve" .}}
       {{else if eq .View "add-device"}}
         <ol>
-          <li>{{$.Rich "Open {0} in Reacher CM on the device." (emphasis ($.T "Settings → Account"))}}</li>
-          <li>{{$.Rich "Enter {0} as the sync server and choose {1}." (codeText .PublicURL) (emphasis ($.T "Sign in"))}}</li>
+          <li>{{$.Rich "Open {0} in Reacher CM on the device." (emphasis ($.T "Settings → Sync"))}}</li>
+          <li>{{$.Rich "Enter {0} as the sync server. Choose {1} on desktop or {2} on mobile." (codeText .PublicURL) (emphasis ($.T "Sign in")) (emphasis ($.T "Set up sync"))}}</li>
           <li>{{$.T "Review and approve the installation in the browser."}}</li>
         </ol>
         <form action="/devices/add/pair" method="post" class="actions">

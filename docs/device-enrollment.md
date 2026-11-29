@@ -1,5 +1,7 @@
 # Device enrollment
 
+Open **Settings → Sync** in the Reacher CM app. On a computer, choose **Sign in**. On iOS or Android, choose **Set up sync**. Signing in enrolls the installation. Access to an existing encrypted vault also requires [vault approval or a vault link](data-and-recovery.md#choose-the-recovery-procedure).
+
 ## Desktop browser approval
 
 Integrate a desktop client using
@@ -40,14 +42,13 @@ Portal sessions can also call `GET /api/v1/devices`, `PATCH /api/v1/devices/{id}
 
 ## Sign in from a phone or tablet
 
-Start in Reacher CM on iOS or Android and select **Continue in browser**. Sign in to the
+Start in Reacher CM on iOS or Android and select **Settings → Sync → Set up sync → Continue in browser**. Sign in to the
 portal, approve account access, and return to the app to finish. The browser approval
 uses a mobile-specific authorization target and an app-generated PKCE challenge.
 Only the requesting app can exchange the approval for installation tokens.
 
 To grant vault access, open Reacher CM on an unlocked device that already has synced
-vault access for that account. Select the pending request, compare the six digits, and
-approve it. The requesting device can also show a QR for another mobile app to find
+vault access for that account. Open **Settings → Sync → Device approvals**, select the pending request, and compare the six digits on both devices before approving. The requesting device can also show a QR for another mobile app to find
 the same request. Organization vaults can be linked independently of the personal vault.
 
 The request expires after five minutes and is visible to devices in the same account.
@@ -60,7 +61,7 @@ the request after it saves the new vault identity.
 
 Use a publicly trusted HTTPS origin reachable from the phone. In the web portal, sign in to the account and open **Devices → Add device → Pair a phone or tablet**. The portal renders the QR locally and provides a copyable pairing code if the phone cannot use its camera.
 
-1. In Reacher CM on Android or iOS, open **Settings → Account** and select **Scan pairing QR** or paste the pairing code. Check the displayed server, enter a device name, and select **Pair this device**.
+1. In Reacher CM on Android or iOS, open **Settings → Sync → Set up sync → Use pairing QR instead** and select **Scan pairing QR** or paste the pairing code. Check the displayed server, enter a device name, and select **Pair this device**.
 2. In the portal, select **Check for phone**. Compare the six-digit verification code with the one shown on the phone and select **Approve device**.
 3. The phone appears in **Devices** and can opt in to account preference sync. The QR enrolls the device in the account. Vault key transfer remains a separate workflow.
 

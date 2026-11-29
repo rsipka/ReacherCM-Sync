@@ -6,7 +6,7 @@
   {{if .VaultHistory.Pending}}
     <section class="settings-section">
       <h2>{{$.T "Restore awaiting confirmation"}}</h2>
-      <p>{{$.Rich "Open {0} in Reacher CM and choose {1}. Vault uploads are paused until you confirm there or cancel here." (emphasis ($.T "Settings → Sync & Backup → Sync")) (emphasis ($.T "Review portal restore"))}}</p>
+      <p>{{$.Rich "Open {0} in Reacher CM and choose {1}. Vault uploads are paused until you confirm there or cancel here." (emphasis ($.T "Settings → Sync → Vaults")) (emphasis ($.T "Review portal restore"))}}</p>
       <form method="post" action="{{template "vault-path" .VaultStatus}}/history/cancel" class="actions">
         {{template "csrf" .}}
         <input type="hidden" name="restore_request" value="{{.VaultHistory.Pending}}">

@@ -66,7 +66,7 @@ func (p *Portal) vaultHistoryPage(w http.ResponseWriter, r *http.Request, accoun
 	}
 	switch r.URL.Query().Get("saved") {
 	case "requested":
-		data.Message = "Restore requested. In Reacher CM, open Sync & Backup and choose Review portal restore."
+		data.Message = "Restore requested."
 	case "cancelled":
 		data.Message = "Restore request cancelled."
 	case "changed":
