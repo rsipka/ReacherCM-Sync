@@ -184,6 +184,7 @@
   "Enable two-factor authentication": "Активиране на двуфакторно удостоверяване",
   "End": "Край",
   "Enrolled": "Записан",
+  "Enrolled devices stay connected after a password reset. To disconnect them, open {0} after the reset and select {1}.": "Вече добавените устройства остават свързани след нулиране на паролата. За да ги прекъснете, след нулирането отворете {0} и изберете {1}.",
   "Enrolled devices will appear here when you {0}.": "Записани устройства ще се появят тук, когато сте {0}.",
   "Enter a JSON list of quoted keys in the order you want. Available keys: {0}.": "Въведете списък с цитирани ключове на JSON в желания от вас ред. Налични ключове: {0}.",
   "Enter a JSON list of quoted keys in the order you want. Available keys: {0}. Enter null for the built-in selection.": "Въведете списък с цитирани ключове на JSON в желания от вас ред. Налични ключове: {0}. Въведете null за вградената селекция.",

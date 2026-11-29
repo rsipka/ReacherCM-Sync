@@ -184,6 +184,7 @@
   "Enable two-factor authentication": "Habilitar la autenticación de dos factores",
   "End": "Fin",
   "Enrolled": "Inscrito",
+  "Enrolled devices stay connected after a password reset. To disconnect them, open {0} after the reset and select {1}.": "Los dispositivos registrados siguen conectados después de restablecer la contraseña. Para desconectarlos, abra {0} después del restablecimiento y seleccione {1}.",
   "Enrolled devices will appear here when you {0}.": "Los dispositivos inscritos aparecerán aquí cuando usted {0}.",
   "Enter a JSON list of quoted keys in the order you want. Available keys: {0}.": "Ingrese una lista JSON de claves cotizadas en el orden que desee. Teclas disponibles: {0}.",
   "Enter a JSON list of quoted keys in the order you want. Available keys: {0}. Enter null for the built-in selection.": "Ingrese una lista JSON de claves cotizadas en el orden que desee. Teclas disponibles: {0}. Ingrese null para la selección incorporada.",

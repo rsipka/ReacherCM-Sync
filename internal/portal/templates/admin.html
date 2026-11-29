@@ -24,6 +24,9 @@
       <label for="admin-link">{{$.T "One-time link"}}</label>
       <input id="admin-link" type="url" value="{{.AdminLink}}" readonly>
       <p class="hint">{{$.T "Share this link privately with the intended user."}}</p>
+      {{if .AdminResetUser}}
+        <p class="hint">{{$.Rich "Enrolled devices stay connected after a password reset. To disconnect them, open {0} after the reset and select {1}." (portalLink (printf "/admin/users/%s" .AdminResetUser) ($.T "Account access")) (emphasis ($.T "Revoke all sessions and devices"))}}</p>
+      {{end}}
     </div>
   {{end}}
   {{if .Users}}

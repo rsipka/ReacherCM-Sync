@@ -171,11 +171,14 @@ func TestAccountPortal(t *testing.T) {
 	}
 	adminCSRF := url.Values{"csrf": {csrf(admin)}}
 	submit("/admin/users/invite", url.Values{}, http.StatusForbidden)
-	if body := submit("/admin/users/invite", adminCSRF, http.StatusOK); !strings.Contains(body, "/register#") {
-		t.Fatal("administrator could not generate an invitation")
+	const deviceResetHint = "Enrolled devices stay connected after a password reset."
+	if body := submit("/admin/users/invite", adminCSRF, http.StatusOK); !strings.Contains(body, "/register#") || strings.Contains(body, deviceResetHint) {
+		t.Fatal("invitation response did not match the invitation flow")
 	}
-	if body := submit("/admin/users/member/reset", adminCSRF, http.StatusOK); !strings.Contains(body, "/reset-password#") {
-		t.Fatal("administrator could not generate a member reset link")
+	if body := submit("/admin/users/member/reset", adminCSRF, http.StatusOK); !strings.Contains(body, "/reset-password#") ||
+		!strings.Contains(body, deviceResetHint) || !strings.Contains(body, `href="/admin/users/member">Account access</a>`) ||
+		!strings.Contains(body, "Revoke all sessions and devices") {
+		t.Fatal("password reset response omitted the reset link or device revocation guidance")
 	}
 	submit("/admin/users/owner/reset", adminCSRF, http.StatusNotFound)
 	if body := get("/admin/users?q=does-not-exist", http.StatusOK); !strings.Contains(body, "No users match") {
@@ -310,9 +313,48 @@ func TestAccountPortal(t *testing.T) {
 	if body := get("/account", http.StatusOK); !strings.Contains(body, `<meta name="color-scheme" content="light dark">`) {
 		t.Fatal("the member's theme was applied to the owner's account")
 	}
+	const desktopCallback = "http://127.0.0.1:35671/oauth/callback"
+	approveDesktop := func(username string) (code, challenge string) {
+		t.Helper()
+		account, _, err := db.Credentials(ctx, username)
+		if err != nil {
+			t.Fatal(err)
+		}
+		session := testBrowserSession(t, db, account)
+		browser, challenge := store.NewToken(), store.NewToken()
+		id, err := db.BeginAuthorization(ctx, store.Authorization{
+			RedirectURI: desktopCallback, Challenge: challenge, Label: "Desktop", Platform: "Linux",
+		}, browser)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, code, err = db.DecideAuthorization(ctx, id, browser, session, account.ID, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return code, challenge
+	}
+	deviceCode, deviceChallenge := approveDesktop("owner")
+	device, err := db.ExchangeAuthorization(ctx, deviceCode, desktopCallback, deviceChallenge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pendingCode, pendingChallenge := approveDesktop("owner")
+	memberCode, memberChallenge := approveDesktop("member")
+
 	reset := token("reset", "owner", time.Minute)
 	submit("/reset-password", credentials(get("/reset-password", http.StatusOK), "", newPassword, reset), http.StatusSeeOther)
 	get("/api/v1/me", http.StatusUnauthorized)
+	if _, err := db.ExchangeAuthorization(ctx, pendingCode, desktopCallback, pendingChallenge); !errors.Is(err, store.ErrGrant) {
+		t.Fatalf("password reset left a desktop approval usable: %v", err)
+	}
+	if _, err := db.ExchangeAuthorization(ctx, memberCode, desktopCallback, memberChallenge); err != nil {
+		t.Fatalf("password reset affected another account's approval: %v", err)
+	}
+	device, err = db.RefreshDevice(ctx, device.Refresh)
+	if err != nil {
+		t.Fatalf("password reset interrupted an already enrolled device: %v", err)
+	}
 	submit("/reset-password", credentials(get("/reset-password", http.StatusOK), "", testPassword, reset), http.StatusBadRequest)
 	signIn = get("/sign-in", http.StatusOK)
 	submit("/sign-in", credentials(signIn, "owner", testPassword, ""), http.StatusUnauthorized)
@@ -322,10 +364,17 @@ func TestAccountPortal(t *testing.T) {
 	submit("/account/password", url.Values{
 		"csrf": {csrf(account)}, "current_password": {testPassword}, "password": {testPassword},
 	}, http.StatusForbidden)
+	pendingCode, pendingChallenge = approveDesktop("owner")
 	submit("/account/password", url.Values{
 		"csrf": {csrf(account)}, "current_password": {newPassword}, "password": {testPassword},
 	}, http.StatusSeeOther)
 	get("/api/v1/me", http.StatusUnauthorized)
+	if _, err := db.ExchangeAuthorization(ctx, pendingCode, desktopCallback, pendingChallenge); !errors.Is(err, store.ErrGrant) {
+		t.Fatalf("password change left a desktop approval usable: %v", err)
+	}
+	if _, err := db.RefreshDevice(ctx, device.Refresh); err != nil {
+		t.Fatalf("password change interrupted an already enrolled device: %v", err)
+	}
 	signIn = get("/sign-in", http.StatusOK)
 	submit("/sign-in", credentials(signIn, "owner", testPassword, ""), http.StatusSeeOther)
 	completeTestBrowserMFA(t, db, client, server.URL)

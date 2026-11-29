@@ -184,6 +184,7 @@
   "Enable two-factor authentication": "Povolit dvoufaktorové ověřování",
   "End": "Konec",
   "Enrolled": "Zapsáno",
+  "Enrolled devices stay connected after a password reset. To disconnect them, open {0} after the reset and select {1}.": "Připojená zařízení zůstanou po obnovení hesla připojená. Pokud je chcete odpojit, po obnovení hesla otevřete {0} a vyberte {1}.",
   "Enrolled devices will appear here when you {0}.": "Zaregistrovaná zařízení se zde objeví, když budete {0}.",
   "Enter a JSON list of quoted keys in the order you want. Available keys: {0}.": "Do požadovaného pořadí zadejte seznam citovaných klíčů JSON. Dostupné klíče: {0}.",
   "Enter a JSON list of quoted keys in the order you want. Available keys: {0}. Enter null for the built-in selection.": "Do požadovaného pořadí zadejte seznam citovaných klíčů JSON. Dostupné klíče: {0}. Zadejte null pro vestavěný výběr.",
