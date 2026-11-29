@@ -33,16 +33,18 @@ const sessionLifetime = 12 * time.Hour
 const pagePolicy = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 type Portal struct {
-	passkeys        *webauthn.WebAuthn
-	settings        *serverSettings
-	bundleSlots     chan struct{}
-	vaultMaxBytes   int64
-	store           *store.Store
-	publicURL       *url.URL
-	dummyHash       string
-	passwordSlots   chan struct{}
-	signInAttempts  attemptLimiter
-	refreshAttempts attemptLimiter
+	passkeys             *webauthn.WebAuthn
+	settings             *serverSettings
+	bundleSlots          chan struct{}
+	vaultMaxBytes        int64
+	store                *store.Store
+	publicURL            *url.URL
+	dummyHash            string
+	passwordSlots        chan struct{}
+	signInAttempts       attemptLimiter
+	refreshAttempts      attemptLimiter
+	mobileRedeemAttempts attemptLimiter
+	mobileRedeemSlots    chan struct{}
 }
 
 type signedInAccountContextKey struct{}
@@ -137,6 +139,7 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 		store: s, publicURL: publicURL, settings: settings, passkeys: passkeyProvider(publicURL),
 		bundleSlots: make(chan struct{}, 4), vaultMaxBytes: vaultMaxBytes,
 		dummyHash: hashPassword(store.NewToken()), passwordSlots: make(chan struct{}, 4),
+		mobileRedeemAttempts: attemptLimiter{perSource: 180}, mobileRedeemSlots: make(chan struct{}, 2),
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", p.home)

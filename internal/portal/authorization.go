@@ -257,6 +257,10 @@ func (p *Portal) redeemMobileAuthorization(w http.ResponseWriter, r *http.Reques
 		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
 		return
 	}
+	if !p.allowMobileRedemption(w, r) {
+		return
+	}
+	defer func() { <-p.mobileRedeemSlots }()
 	sum := sha256.Sum256([]byte(verifier))
 	value, err := p.store.RedeemMobileAuthorization(r.Context(), state, base64.RawURLEncoding.EncodeToString(sum[:]))
 	if errors.Is(err, store.ErrMobileAuthorizationDenied) {
