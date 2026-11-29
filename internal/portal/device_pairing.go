@@ -115,12 +115,32 @@ func (p *Portal) mobilePairing(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if !p.allowMobileRedemption(w, r) {
+		return
+	}
+	defer func() { <-p.mobileRedeemSlots }()
 	tokens, err := p.store.RedeemDevicePairing(r.Context(), secret, proof)
 	if err != nil {
 		pairingError(w, err)
 		return
 	}
 	jsonResponse(w, http.StatusOK, tokens)
+}
+
+func (p *Portal) allowMobileRedemption(w http.ResponseWriter, r *http.Request) bool {
+	if !p.mobileRedeemAttempts.allow(p.clientAddress(r), "") {
+		w.Header().Set("Retry-After", "60")
+		jsonResponse(w, http.StatusTooManyRequests, map[string]string{"error": "too_many_requests"})
+		return false
+	}
+	select {
+	case p.mobileRedeemSlots <- struct{}{}:
+		return true
+	default:
+		// Mobile clients already retry pending polls after a short delay.
+		pairingError(w, store.ErrPairingPending)
+		return false
+	}
 }
 
 func pairingError(w http.ResponseWriter, err error) {

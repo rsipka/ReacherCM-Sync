@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"cmp"
 	"net/http"
 	"net/netip"
 	"slices"
@@ -10,9 +11,10 @@ import (
 )
 
 type attemptLimiter struct {
-	mu       sync.Mutex
-	attempts map[string]int
-	until    time.Time
+	mu        sync.Mutex
+	attempts  map[string]int
+	until     time.Time
+	perSource int
 }
 
 func (l *attemptLimiter) allow(source, username string) bool {
@@ -27,7 +29,7 @@ func (l *attemptLimiter) allow(source, username string) bool {
 		l.until = now.Add(time.Minute)
 	}
 	sourceKey := "source:" + source
-	if l.attempts[sourceKey] >= 60 || len(l.attempts) >= 8192 {
+	if l.attempts[sourceKey] >= cmp.Or(l.perSource, 60) || len(l.attempts) >= 8192 {
 		return false
 	}
 	l.attempts[sourceKey]++

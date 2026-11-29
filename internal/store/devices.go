@@ -146,31 +146,41 @@ func (s *Store) ExchangeAuthorization(ctx context.Context, code, redirect, chall
 
 // Redeem only the browser-approved request bound to this app's verifier.
 func (s *Store) RedeemMobileAuthorization(ctx context.Context, state, challenge string) (DeviceTokens, error) {
+	const lookup = `SELECT account_id, label, platform, mobile_denied FROM device_authorizations
+		WHERE redirect_uri=$1 AND client_state=$2 AND challenge=$3 AND expires_at>statement_timestamp()
+			AND (mobile_denied OR account_id IS NOT NULL)
+		ORDER BY mobile_denied DESC, id LIMIT 1`
+	var label, platform string
+	var accountID *int64
+	read := func(row pgx.Row) error {
+		var denied bool
+		err := row.Scan(&accountID, &label, &platform, &denied)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			// The browser may still be opening the approval page.
+			return ErrPairingPending
+		case err != nil:
+			return err
+		case denied:
+			return ErrMobileAuthorizationDenied
+		default:
+			return nil
+		}
+	}
+	if err := read(s.pool.QueryRow(ctx, lookup, MobileAuthorizationTarget, state, challenge)); err != nil {
+		return DeviceTokens{}, err
+	}
+
 	var tokens DeviceTokens
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockAccounts(ctx, tx); err != nil {
 			return err
 		}
-		// The lookup runs after the authorization page creates the request.
-		// No row may also mean the browser has not yet loaded that page.
-		var label, platform string
-		var accountID *int64
-		var denied bool
-		err := tx.QueryRow(ctx, `SELECT account_id, label, platform, mobile_denied FROM device_authorizations
-			WHERE redirect_uri=$1 AND client_state=$2 AND challenge=$3 AND expires_at>now()
-			ORDER BY mobile_denied DESC, account_id IS NULL, id LIMIT 1 FOR UPDATE`,
-			MobileAuthorizationTarget, state, challenge).Scan(&accountID, &label, &platform, &denied)
-		if err == nil && denied {
-			return ErrMobileAuthorizationDenied
-		}
-		if errors.Is(err, pgx.ErrNoRows) || (err == nil && accountID == nil) {
-			return ErrPairingPending
-		}
-		if err != nil {
+		if err := read(tx.QueryRow(ctx, lookup+" FOR UPDATE", MobileAuthorizationTarget, state, challenge)); err != nil {
 			return err
 		}
 		// Remove duplicate browser opens for this proof as well as the approved row.
-		_, err = tx.Exec(ctx, `DELETE FROM device_authorizations
+		_, err := tx.Exec(ctx, `DELETE FROM device_authorizations
 			WHERE redirect_uri=$1 AND client_state=$2 AND challenge=$3`, MobileAuthorizationTarget, state, challenge)
 		if err != nil {
 			return err

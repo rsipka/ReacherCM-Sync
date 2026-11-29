@@ -81,28 +81,29 @@ func (s *Store) DecideDevicePairing(ctx context.Context, accountID int64, id, co
 }
 
 func (s *Store) RedeemDevicePairing(ctx context.Context, secret, proof string) (DeviceTokens, error) {
+	secretDigest, proofDigest := digest(secret), digest(proof)
+	var approved bool
+	err := s.pool.QueryRow(ctx, `SELECT approved FROM device_pairings
+		WHERE secret_digest=$1 AND proof_digest=$2 AND expires_at>now()`, secretDigest, proofDigest).Scan(&approved)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return DeviceTokens{}, ErrGrant
+	case err != nil:
+		return DeviceTokens{}, err
+	case !approved:
+		return DeviceTokens{}, ErrPairingPending
+	}
+
 	var tokens DeviceTokens
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockAccounts(ctx, tx); err != nil {
 			return err
 		}
-		var approved bool
-		secretDigest, proofDigest := digest(secret), digest(proof)
-		err := tx.QueryRow(ctx, `SELECT approved FROM device_pairings
-			WHERE secret_digest=$1 AND proof_digest=$2 AND expires_at>now()`, secretDigest, proofDigest).Scan(&approved)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrGrant
-		}
-		if err != nil {
-			return err
-		}
-		if !approved {
-			return ErrPairingPending
-		}
+		// Recheck approval and expiry while consuming the grant.
 		var accountID int64
 		var label, platform string
-		err = tx.QueryRow(ctx, `DELETE FROM device_pairings WHERE secret_digest=$1 AND proof_digest=$2
-			AND expires_at>now() AND approved RETURNING account_id,label,platform`, secretDigest, proofDigest).
+		err := tx.QueryRow(ctx, `DELETE FROM device_pairings WHERE secret_digest=$1 AND proof_digest=$2
+			AND expires_at>statement_timestamp() AND approved RETURNING account_id,label,platform`, secretDigest, proofDigest).
 			Scan(&accountID, &label, &platform)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrGrant
