@@ -375,13 +375,13 @@ Deployment defaults are available through `SMTP_ENABLED`, `SMTP_HOST`, `SMTP_POR
 
 ### Schedule backups
 
-Open **Settings → Backups** as a server administrator. Choose a daily time in UTC and how many archives to keep, then enable and save the schedule. **Back up now** works with the schedule disabled. The page shows the next scheduled time, worker status, and the last 20 runs. If the worker is down when a backup is due, it runs one overdue backup when it returns.
+Open **Settings → Backups** as a server administrator. Choose a daily time in UTC and how many archives to keep, then enable and save the schedule. **Back up now** works with the schedule disabled. The page shows the next scheduled time, worker status, and the last 20 runs plus any older retained archives. If the worker is down when a backup is due, it runs one overdue backup when it returns.
 
 The Compose `backup` service creates PostgreSQL custom-format archives. The schedule starts disabled. The worker receives backup requests through PostgreSQL and stores archives in the `backups` volume. It checks the archive catalog before publishing a file and prunes older tracked archives after a successful backup.
 
 To store archives in a dedicated host directory, set `BACKUP_DIR` in `.env` and recreate the app and backup services. Give the worker user (UID 999 in the Compose image) write access and the backup group (GID 999) read and traverse access to the directory. A directory owned by 999:999 with mode 0750 provides that access. The portal mounts the directory read-only. When the updated worker starts, it grants its archive files group read access, including archives created by older versions.
 
-Server administrators can download retained archives from **Settings → Backups → Recent runs**. The PostgreSQL archive has no archive-level encryption. Account and sync metadata are readable by anyone with the file. Vault data and saved server secrets retain their existing encryption within the archive. Keep downloaded copies private and store an off-server copy for recovery.
+Server administrators can download retained archives from **Settings → Backups → Backup run history**. The PostgreSQL archive has no archive-level encryption. Account and sync metadata are readable by anyone with the file. Vault data and saved server secrets retain their existing encryption within the archive. Keep downloaded copies private and store an off-server copy for recovery.
 
 You can also export a completed archive from the Docker host using the filename shown in the portal.
 

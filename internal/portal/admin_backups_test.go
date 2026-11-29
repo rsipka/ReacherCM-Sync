@@ -12,10 +12,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func TestAdminBackups(t *testing.T) {
-	db, _ := testStore(t)
+	db, databaseURL := testStore(t)
 	ctx := t.Context()
 	hash := hashPassword(testPassword)
 	token, err := db.IssueGrant(ctx, "setup", "", time.Minute)
@@ -105,6 +107,19 @@ func TestAdminBackups(t *testing.T) {
 	if !strings.Contains(body, "Succeeded") || !strings.Contains(body, filename) || !strings.Contains(body, downloadPath) {
 		t.Fatal("backup results are missing from the portal")
 	}
+	conn, err := pgx.Connect(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close(ctx) })
+	if _, err := conn.Exec(ctx, `INSERT INTO backup_runs (trigger,status)
+        SELECT 'manual','failed' FROM generate_series(1,20)`); err != nil {
+		t.Fatal(err)
+	}
+	if body := get(admin, backupsPath, http.StatusOK); !strings.Contains(body, downloadPath) {
+		t.Fatal("newer failures hid the retained backup's download link")
+	}
+
 	get(browser(), downloadPath, http.StatusSeeOther)
 	get(member, downloadPath, http.StatusForbidden)
 	get(admin, backupsPath+"/invalid/download", http.StatusNotFound)

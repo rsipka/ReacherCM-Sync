@@ -43,7 +43,9 @@ func (s *Store) BackupSchedule(ctx context.Context) (BackupSchedule, error) {
 func (s *Store) BackupRuns(ctx context.Context) ([]BackupRun, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id, trigger, status, started_at, finished_at, COALESCE(filename, ''),
 		COALESCE(size_bytes, 0), retained, COALESCE(detail, '')
-		FROM backup_runs ORDER BY id DESC LIMIT 20`)
+		FROM backup_runs
+        WHERE retained OR id IN (SELECT id FROM backup_runs ORDER BY id DESC LIMIT 20)
+        ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -134,6 +136,33 @@ func (s *Store) ClaimBackup(ctx context.Context) (int64, error) {
 	return id, err
 }
 
+// StageBackupArchive records which validated file the worker is about to publish.
+func (s *Store) StageBackupArchive(ctx context.Context, id int64, filename string, size int64) error {
+	result, err := s.pool.Exec(ctx, `UPDATE backup_runs SET filename=$2,size_bytes=$3
+        WHERE id=$1 AND status='running'`, id, filename, size)
+	if err == nil && result.RowsAffected() != 1 {
+		return pgx.ErrNoRows
+	}
+	return err
+}
+
+type PendingBackupArchive struct {
+	ID       int64
+	Filename string
+	Size     int64
+}
+
+func (s *Store) PendingBackupArchive(ctx context.Context) (*PendingBackupArchive, error) {
+	var archive PendingBackupArchive
+	err := s.pool.QueryRow(ctx, `SELECT id,filename,size_bytes FROM backup_runs
+        WHERE status='running' AND filename IS NOT NULL AND size_bytes IS NOT NULL`).
+		Scan(&archive.ID, &archive.Filename, &archive.Size)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return &archive, err
+}
+
 func (s *Store) FinishBackup(ctx context.Context, id int64, filename string, size int64, detail string) error {
 	_, err := s.pool.Exec(ctx, `UPDATE backup_runs SET
 		status=CASE WHEN $2='' THEN 'failed' ELSE 'succeeded' END, finished_at=now(),
@@ -143,7 +172,8 @@ func (s *Store) FinishBackup(ctx context.Context, id int64, filename string, siz
 }
 
 func (s *Store) ForfeitInterruptedBackups(ctx context.Context) error {
-	_, err := s.pool.Exec(ctx, `UPDATE backup_runs SET status='failed', finished_at=now(), detail='The worker stopped before finishing.'
+	_, err := s.pool.Exec(ctx, `UPDATE backup_runs SET status='failed', finished_at=now(), filename=NULL, size_bytes=NULL,
+        detail='The worker stopped before finishing.'
 		WHERE status='running'`)
 	return err
 }

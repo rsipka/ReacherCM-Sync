@@ -40,7 +40,7 @@
     {{end}}
   </section>
   <section class="settings-section" aria-labelledby="backup-history-title">
-    <h2 id="backup-history-title">{{$.T "Recent runs"}}</h2>
+    <h2 id="backup-history-title">{{$.T "Backup run history"}}</h2>
     {{if .Backups.Runs}}
       {{if .Backups.DownloadEnabled}}<p class="hint">{{$.T "Backup archives have no archive-level encryption. Store downloaded copies securely."}}</p>{{end}}
       <div class="table-scroll" role="region" aria-label="{{$.T "Backup run history"}}" tabindex="0">
@@ -55,7 +55,7 @@
                   {{if .Detail}}<p class="hint">{{.Detail}}</p>{{end}}</td>
                 <td>{{if .Retained}}<code>{{.Filename}}</code><p class="hint">{{$.T "{0} bytes" .SizeBytes}}</p>
                     {{if and $.Backups.DownloadEnabled (eq .Status "succeeded")}}<a href="/admin/settings/backups/{{.ID}}/download" aria-label="{{$.T "Download {0}" .Filename}}">{{$.T "Download"}}</a>{{end}}
-                  {{else if .Filename}}<span class="muted">{{$.T "Pruned"}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+                  {{else if and .Filename (eq .Status "succeeded")}}<span class="muted">{{$.T "Pruned"}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
               </tr>
             {{end}}
           </tbody>
