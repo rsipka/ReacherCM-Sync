@@ -50,6 +50,12 @@ func (s *Store) BackupRuns(ctx context.Context) ([]BackupRun, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[BackupRun])
 }
 
+func (s *Store) RetainedBackup(ctx context.Context, id int64) (filename string, size int64, err error) {
+	err = s.pool.QueryRow(ctx, `SELECT filename, size_bytes FROM backup_runs
+		WHERE id=$1 AND status='succeeded' AND retained`, id).Scan(&filename, &size)
+	return filename, size, err
+}
+
 func (s *Store) SaveBackupSchedule(ctx context.Context, actorID int64, hash string, schedule BackupSchedule) error {
 	return s.changeBackups(ctx, actorID, hash, func(tx pgx.Tx) error {
 		var next *time.Time

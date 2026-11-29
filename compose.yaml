@@ -29,8 +29,12 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      BACKUP_ROOT: /backups
+    group_add:
+      - "999"
     volumes:
       - settings-key:/settings
+      - ${BACKUP_DIR:-backups}:/backups:ro
     ports:
       - "127.0.0.1:${HTTP_PORT:-8080}:8080"
     depends_on:

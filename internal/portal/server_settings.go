@@ -23,6 +23,8 @@ type SettingsDefaults struct {
 	OIDC         OIDCConfig
 	SMTP         SMTPConfig
 
+	BackupRoot string
+
 	// Deployment-only policy. Web settings cannot override it.
 	AllowImmediateAccountDeletion bool
 }
