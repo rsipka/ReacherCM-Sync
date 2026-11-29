@@ -33,7 +33,7 @@ Repository visibility and package visibility are separate. Start with the reposi
 
 1. In the repository's **Settings → General → Danger Zone**, make ReacherCM-Sync public.
 2. Open **Package settings → Danger Zone → Change visibility** separately for `reachercm-sync` and `reachercm-sync-backup`. Set both to **Public**. GitHub does not let you return a public package to private.
-3. Pull both images using a new empty Docker config to verify anonymous access. Use the public release's exact tag. Check `edge` too if the launch release is a prerelease.
+3. Pull both images using a new empty Docker config to verify anonymous access. Use the public release's exact tag. Check `latest` for the latest stable release, or `edge` for a prerelease.
 
 ```sh
 tag=REPLACE_WITH_PUBLIC_RELEASE_TAG
@@ -41,6 +41,8 @@ anonymous_config=$(mktemp -d)
 docker --config "$anonymous_config" pull --platform linux/amd64 "ghcr.io/rsipka/reachercm-sync:$tag"
 docker --config "$anonymous_config" pull --platform linux/amd64 "ghcr.io/rsipka/reachercm-sync-backup:$tag"
 ```
+
+To repair or initialize `latest` for both images, run **Actions → Build and release → Run workflow**. The manual run copies the two images from the latest stable GitHub release.
 
 [GitHub repository visibility](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility) · [GHCR package visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
 

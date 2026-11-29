@@ -4,12 +4,12 @@ The stack includes the Sync server and web account portal, PostgreSQL, and a bac
 
 ## Install from GHCR
 
-On the Docker host, use Docker Compose 2.24.4 or later. Choose a published tag from [GitHub Releases](https://github.com/rsipka/ReacherCM-Sync/releases) and check out that tag for its Compose files. The example uses `v0.1.0-dev.7`. Use the same tag for the app and backup worker.
+On the Docker host, use Docker Compose 2.24.4 or later. Choose a published tag from [GitHub Releases](https://github.com/rsipka/ReacherCM-Sync/releases) and check out that tag for its Compose files. The example uses `v0.1.0`. Use the same tag for the app and backup worker.
 
 ```sh
 git clone https://github.com/rsipka/ReacherCM-Sync.git
 cd ReacherCM-Sync
-git switch --detach v0.1.0-dev.7
+git switch --detach v0.1.0
 cp .env.example .env
 openssl rand -hex 32
 ```
@@ -18,10 +18,10 @@ Set `POSTGRES_PASSWORD` in `.env` to the generated value. Uncomment these two li
 
 ```dotenv
 COMPOSE_FILE=compose.yaml:compose.registry.yaml
-REACHERSYNC_IMAGE_TAG=v0.1.0-dev.7
+REACHERSYNC_IMAGE_TAG=v0.1.0
 ```
 
-Pin a version for deployments you need to reproduce. Use `edge` when you want to track development releases and accept that a later pull can change the build.
+Pin a version for deployments you need to reproduce. Use `latest` to follow published stable releases or `edge` to follow prereleases. With either moving tag, the running containers change when you pull and recreate them.
 
 If the GHCR packages are private, sign in with an account that can read both packages and a classic GitHub personal access token with `read:packages`. GitHub repository visibility does not control container package visibility. Run this in Bash as the same user who runs Docker Compose. You can also [build from source](#build-from-source).
 

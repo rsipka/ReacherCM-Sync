@@ -5,6 +5,7 @@ on:
     branches: ['**']
     tags: ['v*']
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,6 +20,7 @@ env:
 jobs:
   build:
     name: Compile, test, and build images
+    if: github.event_name != 'workflow_dispatch'
     # Public repositories and all PRs and feature branches use hosted workers.
     runs-on: ${{ github.event.repository.private && vars.SELF_HOSTED_RUNNER == 'true' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && fromJSON('["self-hosted","linux","x64","reachercm-sync"]') || 'ubuntu-24.04' }}
     timeout-minutes: 30
@@ -80,7 +82,7 @@ jobs:
     runs-on: ${{ github.event.repository.private && vars.SELF_HOSTED_RUNNER == 'true' && fromJSON('["self-hosted","linux","x64","reachercm-sync"]') || 'ubuntu-24.04' }}
     timeout-minutes: 30
     concurrency:
-      group: release-${{ contains(github.ref_name, '-') && 'edge' || github.ref_name }}
+      group: release-${{ contains(github.ref_name, '-') && 'edge' || 'stable' }}
       queue: max
     permissions:
       contents: write
@@ -174,3 +176,43 @@ jobs:
           fi
 
           gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+
+
+  promote-latest:
+    name: Promote the published stable images to latest
+    needs: release
+    if: >-
+      always() && !cancelled() &&
+      (github.event_name == 'workflow_dispatch' ||
+       (needs.release.result == 'success' && !contains(github.ref_name, '-')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: sync-latest
+      queue: max
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Copy the latest stable release's manifests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest_tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [[ ! "$latest_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The latest GitHub release does not have a stable version tag."
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch && "$latest_tag" != "$GITHUB_REF_NAME" ]]; then
+            printf 'Keeping :latest on %s.\n' "$latest_tag"
+            exit 0
+          fi
+
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/ghcr-latest.XXXXXX")
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for name in "$image" "$image-backup"; do
+            docker buildx imagetools create --prefer-index=false --tag "$name:latest" "$name:$latest_tag"
+          done
