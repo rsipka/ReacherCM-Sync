@@ -183,14 +183,19 @@ func (p *Portal) token(w http.ResponseWriter, r *http.Request) {
 		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_client"})
 		return
 	}
-	if !p.allowAttempt(r, "") {
+	grantType := form.Get("grant_type")
+	limiter := &p.signInAttempts
+	if grantType == "refresh_token" {
+		limiter = &p.refreshAttempts
+	}
+	if !limiter.allow(p.clientAddress(r), "") {
 		w.Header().Set("Retry-After", "60")
 		jsonResponse(w, http.StatusTooManyRequests, map[string]string{"error": "temporarily_unavailable"})
 		return
 	}
 	var value store.DeviceTokens
 	var err error
-	switch form.Get("grant_type") {
+	switch grantType {
 	case "authorization_code":
 		verifier, callback := form.Get("code_verifier"), form.Get("redirect_uri")
 		if !pkceValue.MatchString(verifier) || !loopbackRedirect(callback) {

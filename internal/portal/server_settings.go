@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -25,8 +26,9 @@ type SettingsDefaults struct {
 
 	BackupRoot string
 
-	// Deployment-only policy. Web settings cannot override it.
+	// Deployment-only policies. Web settings cannot override them.
 	AllowImmediateAccountDeletion bool
+	TrustedProxies                []netip.Prefix
 }
 
 type oidcSettings struct {

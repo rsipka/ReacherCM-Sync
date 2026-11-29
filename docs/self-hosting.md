@@ -109,9 +109,21 @@ Use a dedicated hostname. Point its DNS at your reverse proxy and set the exact 
 PUBLIC_URL=https://sync.example.com
 ```
 
-Replace `sync.example.com` in the examples with your hostname. Forward requests at `/` and preserve the original HTTP `Host` header. Apply your chosen configuration, then run `docker compose up -d --no-build --wait` from the Sync directory. Check the route with `curl -fsS https://sync.example.com/healthz`.
+Replace `sync.example.com` in the examples with your hostname. Forward requests at `/` and preserve the original HTTP `Host` header. Set the trusted proxy addresses below and apply your chosen configuration. Then run `docker compose up -d --no-build --wait` from the Sync directory. Check the route with `curl -fsS https://sync.example.com/healthz`.
 
 For Caddy and Traefik, save the examples beside `compose.yaml` and add the chosen override to the end of `COMPOSE_FILE` in `.env`. The proxy and app share a Docker network. The app's host port is removed and the database remains on the default network.
+
+### Preserve per-client login limits
+
+Set `TRUSTED_PROXIES` in `.env` to the comma-separated IP addresses or CIDRs of your reverse proxies as seen by the Sync app. This example trusts a proxy connecting from `172.30.40.2`.
+
+```dotenv
+TRUSTED_PROXIES=172.30.40.2
+```
+
+Configure the internet-facing proxy to replace incoming `X-Forwarded-For` with the actual client IP. If there are additional trusted proxies between it and Sync, list those addresses too and have each append its connection peer to the header. The app reads the chain from the right and uses the first address outside the trusted ranges. Leave the setting empty for direct connections.
+
+Prefer a fixed IP for each proxy container. Use a CIDR only when every address in that range is reserved for trusted proxies. For a host proxy, use the source address seen inside the app container, which may be a bridge gateway even when the proxy forwards to the host's loopback port. Keep the app port private so requests reach it through the configured proxy.
 
 ### Existing reverse proxy on a shared Docker network
 
