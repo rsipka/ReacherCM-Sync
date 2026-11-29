@@ -1,0 +1,127 @@
+{{define "account-settings-nav"}}
+  <nav class="links" aria-label="{{$.T "Account settings sections"}}">
+    <a href="/account"{{if eq .AccountSection "profile"}} aria-current="page"{{end}}>{{template "nav-icon" "account"}}{{$.T "Profile"}}</a>
+    <a href="/account/appearance"{{if eq .AccountSection "appearance"}} aria-current="page"{{end}}>{{template "nav-icon" "settings"}}{{$.T "Appearance"}}</a>
+    <a href="/account/sign-in"{{if eq .AccountSection "sign-in"}} aria-current="page"{{end}}>{{template "nav-icon" "oidc"}}{{$.T "Sign-in methods"}}</a>
+    <a href="/account/security"{{if eq .AccountSection "security"}} aria-current="page"{{end}}>{{template "nav-icon" "vaults"}}{{$.T "Two-factor authentication"}}</a>
+  </nav>
+{{end}}
+
+{{define "account"}}
+  {{if eq .AccountSection "profile"}}{{template "account-profile" .}}
+  {{else if eq .AccountSection "appearance"}}{{template "account-appearance" .}}
+  {{else if eq .AccountSection "sign-in"}}{{template "account-sign-in" .}}
+  {{else if eq .AccountSection "security"}}{{template "account-security" .}}
+  {{end}}
+{{end}}
+
+{{define "account-profile"}}
+  <section class="settings-section" aria-labelledby="account-profile-title">
+    <h2 id="account-profile-title">{{$.T "Profile"}}</h2>
+    <dl class="profile"><dt>{{$.T "Username"}}</dt><dd>{{.Session}}</dd></dl>
+    <p><a href="/account/preferences">{{$.T "App preferences"}}</a></p>
+    <h3>{{$.T "Email address"}}</h3>
+    {{if .VerifiedEmail}}<p>{{$.Rich "Verified address: {0}" (emphasis .VerifiedEmail)}}</p>{{end}}
+    {{if .EmailMFAEnabled}}
+      <p class="muted">{{$.T "Disable email two-factor authentication before changing your email address."}}</p>
+    {{else}}
+      {{if .PendingEmail}}<p>{{$.Rich "Awaiting verification: {0}" (emphasis .PendingEmail)}}</p>{{end}}
+      {{if .EmailCodeActive}}
+        <form class="fields account-form" action="/account/email/verify" method="post">
+          {{template "csrf" .}}
+          <div>
+            <label for="email-code">{{$.T "Verification code"}}</label>
+            <input id="email-code" name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="43" required>
+          </div>
+          <button class="button primary" type="submit">{{$.T "Verify email address"}}</button>
+        </form>
+      {{end}}
+      {{if .EmailCanSend}}
+        <form class="fields account-form" action="/account/email" method="post">
+          {{template "csrf" .}}
+          <div>
+            <label for="email">{{$.T "Email address to verify"}}</label>
+            <input id="email" name="email" type="email" value="{{.Email}}" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required>
+          </div>
+          <button class="button {{if .EmailCodeActive}}secondary{{else}}primary{{end}}" type="submit">{{$.T "Send verification code"}}</button>
+        </form>
+      {{else}}
+        <p class="muted">{{$.T "Email verification is unavailable until an administrator configures SMTP."}}</p>
+      {{end}}
+      {{if or .VerifiedEmail .PendingEmail}}
+        <form class="fields account-form" action="/account/email" method="post">
+          {{template "csrf" .}}
+          <button class="button secondary" name="remove" value="1" type="submit">{{if .VerifiedEmail}}{{$.T "Remove email address"}}{{else}}{{$.T "Clear pending email"}}{{end}}</button>
+        </form>
+      {{end}}
+    {{end}}
+  </section>
+{{end}}
+
+{{define "account-appearance"}}
+  <section class="settings-section" aria-labelledby="account-appearance-title">
+    <h2 id="account-appearance-title">{{$.T "Appearance"}}</h2>
+    <form class="fields account-form" action="/account/theme" method="post">
+      {{template "csrf" .}}
+      <div>
+        <label for="portal-theme">{{$.T "Portal theme"}}</label>
+        <select id="portal-theme" name="theme">
+          <option value="system"{{if eq .Theme "system"}} selected{{end}}>{{$.T "System"}}</option>
+          <option value="dark"{{if eq .Theme "dark"}} selected{{end}}>{{$.T "Dark"}}</option>
+          <option value="light"{{if eq .Theme "light"}} selected{{end}}>{{$.T "Light"}}</option>
+        </select>
+      </div>
+      <button class="button primary" type="submit">{{$.T "Save theme"}}</button>
+    </form>
+    <form class="fields account-form" action="/account/language" method="post">
+      {{template "csrf" .}}
+      <div>
+        <label for="portal-language">{{$.T "Portal language"}}</label>
+        <select id="portal-language" name="language">
+          <option value="auto"{{if or (eq .PortalLanguage "auto") (not .PortalLanguage)}} selected{{end}}>{{$.T "Automatic (browser language)"}}</option>
+          {{range .Languages}}
+            <option value="{{.Code}}" lang="{{.Code}}"{{if eq .Code $.PortalLanguage}} selected{{end}}>{{.Name}}</option>
+          {{end}}
+        </select>
+      </div>
+      <button class="button primary" type="submit">{{$.T "Save language"}}</button>
+    </form>
+  </section>
+{{end}}
+
+{{define "account-sign-in"}}
+  <section class="settings-section" aria-labelledby="account-sign-in-title">
+    <h2 id="account-sign-in-title">{{$.T "Sign-in methods"}}</h2>
+    <h3>{{$.T "Change password"}}</h3>
+    <p class="muted">{{$.T "Changing your password signs you out of all browser sessions."}}</p>
+    <form class="fields account-form" action="/account/password" method="post">
+      {{template "csrf" .}}
+      <div>
+        <label for="current-password">{{$.T "Current password"}}</label>
+        <input id="current-password" name="current_password" type="password" autocomplete="current-password" required{{if .Error}} aria-describedby="form-error"{{end}}>
+      </div>
+      <div>{{template "new-password" .}}</div>
+      <button class="button primary" type="submit">{{$.T "Change password"}}</button>
+    </form>
+    {{if .OIDCName}}
+      <h3>{{$.T "Sign-in provider"}}</h3>
+      {{if .OIDCLinked}}<p class="muted">{{$.T "Linked to {0}." .OIDCName}}</p>{{else}}<p class="muted">{{$.T "Link {0} to sign in to this account with that provider." .OIDCName}}</p>{{end}}
+      <form class="fields account-form" action="/account/oidc/{{if .OIDCLinked}}unlink{{else}}link{{end}}" method="post">
+        {{template "csrf" .}}
+        <div>
+          <label for="oidc-password">{{$.T "Current password for provider changes"}}</label>
+          <input id="oidc-password" name="oidc_password" type="password" autocomplete="current-password" required maxlength="1024">
+        </div>
+        <button class="button secondary" type="submit">{{if .OIDCLinked}}{{$.T "Unlink"}}{{else}}{{$.T "Link"}}{{end}} {{.OIDCName}}</button>
+      </form>
+    {{end}}
+    {{if .PasskeysEnabled}}{{template "account-passkeys" .}}{{end}}
+  </section>
+{{end}}
+
+{{define "account-security"}}
+  <section class="settings-section" aria-labelledby="account-security-title">
+    <h2 id="account-security-title">{{$.T "Two-factor authentication"}}</h2>
+    {{template "mfa" .}}
+  </section>
+{{end}}

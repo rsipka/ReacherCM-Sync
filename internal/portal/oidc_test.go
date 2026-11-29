@@ -214,7 +214,7 @@ func TestOptionalOIDC(t *testing.T) {
 	post(localOnly, disabled.URL, "/oidc/sign-in", url.Values{}, http.StatusNotFound)
 	get(localOnly, disabled.URL, "/oidc/callback", http.StatusNotFound)
 	localSignIn(localOnly, disabled.URL, "operator")
-	if strings.Contains(get(localOnly, disabled.URL, "/account", http.StatusOK), "/account/oidc/") {
+	if strings.Contains(get(localOnly, disabled.URL, accountSignInPath, http.StatusOK), "/account/oidc/") {
 		t.Fatal("disabled portal showed linking controls")
 	}
 
@@ -231,12 +231,12 @@ func TestOptionalOIDC(t *testing.T) {
 	member := browser()
 	localSignIn(member, server.URL, "member")
 	expectFormPolicy(member, server.URL, "/devices", "")
-	expectFormPolicy(member, server.URL, "/account", issuer)
+	expectFormPolicy(member, server.URL, accountSignInPath, issuer)
 	post(member, server.URL, "/account/oidc/link", url.Values{
-		"csrf": {csrf(member, server.URL, "/account")}, "oidc_password": {"wrong password"},
+		"csrf": {csrf(member, server.URL, accountSignInPath)}, "oidc_password": {"wrong password"},
 	}, http.StatusForbidden)
 	password := func() url.Values { return url.Values{"oidc_password": {testPassword}} }
-	query = authorization(member, "/account/oidc/link", "/account", password())
+	query = authorization(member, "/account/oidc/link", accountSignInPath, password())
 	linkCallback := issue(query, nil, trusted)
 	before := exchanges.Load()
 	callback(guest, linkCallback, http.StatusBadRequest)
@@ -257,14 +257,14 @@ func TestOptionalOIDC(t *testing.T) {
 	if exchanges.Load() != before {
 		t.Fatal("replaying a consumed callback reached the provider")
 	}
-	if !strings.Contains(get(member, server.URL, "/account", http.StatusOK), "Linked to Test identity provider") {
+	if !strings.Contains(get(member, server.URL, accountSignInPath, http.StatusOK), "Linked to Test identity provider") {
 		t.Fatal("account did not show its saved link")
 	}
-	expectFormPolicy(member, server.URL, "/account", "")
+	expectFormPolicy(member, server.URL, accountSignInPath, "")
 
 	operator := browser()
 	localSignIn(operator, server.URL, "operator")
-	query = authorization(operator, "/account/oidc/link", "/account", password())
+	query = authorization(operator, "/account/oidc/link", accountSignInPath, password())
 	callback(operator, issue(query, nil, trusted), http.StatusBadRequest)
 	approval := store.NewToken()
 	query = authorization(guest, "/oidc/sign-in", "/sign-in?request="+approval, url.Values{"request": {approval}})
@@ -313,7 +313,7 @@ func TestOptionalOIDC(t *testing.T) {
 	localSignIn(member, server.URL, "member")
 
 	unlink := password()
-	unlink.Set("csrf", csrf(member, server.URL, "/account"))
+	unlink.Set("csrf", csrf(member, server.URL, accountSignInPath))
 	post(member, server.URL, "/account/oidc/unlink", unlink, http.StatusSeeOther)
 	visitor := browser()
 	query = authorization(visitor, "/oidc/sign-in", "/sign-in", url.Values{})

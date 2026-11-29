@@ -9,12 +9,12 @@
 
 {{define "account-passkeys"}}
   <section class="settings-section" aria-labelledby="passkeys-title">
-    <h2 id="passkeys-title">{{$.T "Passkeys"}}</h2>
+    <h3 id="passkeys-title">{{$.T "Passkeys"}}</h3>
     {{if .Passkeys}}
       <ul class="device-list">
         {{range .Passkeys}}
           <li>
-            <h3>{{.Label}}</h3>
+            <h4>{{.Label}}</h4>
             <dl class="device-meta">
               <div><dt>{{$.T "Added"}}</dt><dd>{{deviceTime .CreatedAt}}</dd></div>
               <div><dt>{{$.T "Last used"}}</dt><dd>{{if .LastUsedAt}}{{deviceTime .LastUsedAt}}{{else}}{{$.T "Never"}}{{end}}</dd></div>

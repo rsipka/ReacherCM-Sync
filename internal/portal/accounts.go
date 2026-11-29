@@ -241,33 +241,60 @@ func (p *Portal) resetPassword(w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, withApproval("/sign-in?from=password", data.Request))
 }
 
-func (p *Portal) account(w http.ResponseWriter, r *http.Request, account store.Account) {
-	data := page{Title: "Account", View: "account", Session: account.Username}
-	switch r.URL.Query().Get("saved") {
-	case "email":
-		if account.Email != "" {
-			data.Message = "Email address verified."
+const (
+	accountAppearancePath = "/account/appearance"
+	accountSignInPath     = "/account/sign-in"
+)
+
+func accountSettingsPage(account store.Account, section string) page {
+	return page{Title: "Account Settings", View: "account", Session: account.Username, AccountSection: section}
+}
+
+func (p *Portal) accountSettings(section string) func(http.ResponseWriter, *http.Request, store.Account) {
+	return func(w http.ResponseWriter, r *http.Request, account store.Account) {
+		data := accountSettingsPage(account, section)
+		saved := r.URL.Query().Get("saved")
+		switch section {
+		case "profile":
+			switch saved {
+			case "email":
+				if account.Email != "" {
+					data.Message = "Email address verified."
+				}
+			case "email-sent":
+				if account.EmailCodeActive {
+					data.Message = "Verification code sent. Enter it below to verify your email address."
+				}
+			case "email-removed":
+				data.Message = "Email address removed."
+			case "theme", "language":
+				redirect(w, r, accountAppearancePath+"?saved="+saved)
+				return
+			case "oidc", "oidc-unlinked", "passkey", "passkey-removed":
+				redirect(w, r, accountSignInPath+"?saved="+saved)
+				return
+			}
+		case "appearance":
+			switch saved {
+			case "theme":
+				data.Message = "Portal theme saved."
+			case "language":
+				data.Message = "Portal language saved."
+			}
+		case "sign-in":
+			switch saved {
+			case "oidc":
+				data.Message = "Sign-in provider linked."
+			case "oidc-unlinked":
+				data.Message = "Sign-in provider unlinked."
+			case "passkey":
+				data.Message = "Passkey added."
+			case "passkey-removed":
+				data.Message = "Passkey removed."
+			}
 		}
-	case "email-sent":
-		if account.EmailCodeActive {
-			data.Message = "Verification code sent. Enter it below to verify your email address."
-		}
-	case "email-removed":
-		data.Message = "Email address removed."
-	case "theme":
-		data.Message = "Portal theme saved."
-	case "language":
-		data.Message = "Portal language saved."
-	case "oidc":
-		data.Message = "Sign-in provider linked."
-	case "oidc-unlinked":
-		data.Message = "Sign-in provider unlinked."
-	case "passkey":
-		data.Message = "Passkey added."
-	case "passkey-removed":
-		data.Message = "Passkey removed."
+		p.render(w, r, http.StatusOK, data)
 	}
-	p.render(w, r, http.StatusOK, data)
 }
 
 const invalidEmailMessage = "Enter a valid email address or leave it blank."
@@ -280,7 +307,7 @@ func (p *Portal) changePassword(w http.ResponseWriter, r *http.Request, account 
 	if !p.parseForm(w, r) {
 		return
 	}
-	data := page{Title: "Account", View: "account", Session: account.Username}
+	data := accountSettingsPage(account, "sign-in")
 	current := r.PostForm.Get("current_password")
 	password := r.PostForm.Get("password")
 	data.Error = passwordError(password)

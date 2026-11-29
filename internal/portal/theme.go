@@ -15,10 +15,9 @@ func (p *Portal) changeTheme(w http.ResponseWriter, r *http.Request, account sto
 	switch theme {
 	case "system", "dark", "light":
 	default:
-		p.render(w, r, http.StatusBadRequest, page{
-			Title: "Account", View: "account", Session: account.Username,
-			Error: "Choose System, Dark, or Light.",
-		})
+		data := accountSettingsPage(account, "appearance")
+		data.Error = "Choose System, Dark, or Light."
+		p.render(w, r, http.StatusBadRequest, data)
 		return
 	}
 	if err := p.store.UpdatePortalTheme(r.Context(), account.ID, theme); err != nil {
@@ -29,5 +28,5 @@ func (p *Portal) changeTheme(w http.ResponseWriter, r *http.Request, account sto
 		fail(w, err)
 		return
 	}
-	redirect(w, r, "/account?saved=theme")
+	redirect(w, r, accountAppearancePath+"?saved=theme")
 }

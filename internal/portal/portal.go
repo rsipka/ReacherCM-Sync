@@ -57,6 +57,7 @@ type page struct {
 	PasskeysEnabled   bool
 	Passkeys          []store.Passkey
 	SettingsSection   string
+	AccountSection    string
 	Settings          *settingsPage
 	Backups           *backupsPage
 	OIDCName          string
@@ -219,7 +220,9 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("POST /vaults/{id}/label", p.signedIn(p.updateVaultLabel))
 	mux.HandleFunc("POST /vaults/organizations/{org}/{id}/label", p.signedIn(p.updateVaultLabel))
 	mux.HandleFunc("POST /vaults/organizations/{org}/{id}/revoke", p.signedIn(p.revokeVaultMember))
-	mux.HandleFunc("GET /account", p.signedIn(p.account))
+	mux.HandleFunc("GET /account", p.signedIn(p.accountSettings("profile")))
+	mux.HandleFunc("GET "+accountAppearancePath, p.signedIn(p.accountSettings("appearance")))
+	mux.HandleFunc("GET "+accountSignInPath, p.signedIn(p.accountSettings("sign-in")))
 	mux.HandleFunc("GET /account/preferences", p.signedIn(p.accountPreferences))
 	mux.HandleFunc("POST /account/preferences/{key}", p.signedIn(p.saveAccountPreference))
 	mux.HandleFunc("GET /account/security", p.showMFA)
@@ -321,7 +324,7 @@ func (p *Portal) cookie(r *http.Request, name string) string {
 func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data page) {
 	account, _ := r.Context().Value(signedInAccountContextKey{}).(store.Account)
 	data.ServerAdmin = account.ServerAdmin
-	if data.View == "account" {
+	if data.AccountSection == "profile" {
 		data.VerifiedEmail = account.Email
 		data.PendingEmail = account.PendingEmail
 		data.EmailCodeActive = account.EmailCodeActive
@@ -346,7 +349,7 @@ func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data
 	switch {
 	case p.passkeys != nil && data.View == "sign-in" && !data.AllowSetup:
 		data.PasskeysEnabled = true
-	case p.passkeys != nil && data.View == "account" && account.ID != 0:
+	case p.passkeys != nil && data.AccountSection == "sign-in" && account.ID != 0:
 		data.PasskeysEnabled = true
 		keys, err := p.store.Passkeys(r.Context(), account.ID, p.passkeys.Config.RPID)
 		if err != nil {
@@ -359,7 +362,7 @@ func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data
 		switch {
 		case data.View == "sign-in" && !data.AllowSetup:
 			data.OIDCName = provider.name
-		case data.View == "account" && account.ID != 0:
+		case data.AccountSection == "sign-in" && account.ID != 0:
 			linked, err := p.store.OIDCLinked(r.Context(), account.ID, provider.issuer)
 			if err != nil {
 				fail(w, err)

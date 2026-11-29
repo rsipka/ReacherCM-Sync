@@ -57,7 +57,7 @@ docker compose up -d --build --wait
 
 ## Change the portal theme
 
-In **Account → Appearance**, choose **System**, **Light**, or **Dark**, then select **Save theme**. The portal saves this choice to your account for signed-in pages. System follows the browser’s system appearance and is the default for new and existing accounts. Set the Reacher CM app theme separately under **App preferences**. The sign-in and setup pages follow the browser’s system appearance.
+In **Account Settings → Appearance**, choose **System**, **Light**, or **Dark**, then select **Save theme**. The portal saves this choice to your account for signed-in pages. System follows the browser’s system appearance and is the default for new and existing accounts. Set the Reacher CM app theme separately under **App preferences**. The sign-in and setup pages follow the browser’s system appearance.
 
 ## Invite or recover an account
 
@@ -274,7 +274,7 @@ Run `sudo nginx -t` and, if it passes, reload Nginx with `sudo systemctl reload 
 
 ## Sign in with a passkey
 
-Sign in and open **Account → Passkeys**. Enter a name and your current password, then select **Add passkey**. Your browser opens its passkey picker so you can save the credential to a password manager, a device, or a compatible security key. The portal lists registered passkeys and their last use. To remove one, select **Remove passkey** and confirm with your password.
+Sign in and open **Account Settings → Sign-in methods**. Enter a name and your current password, then select **Add passkey**. Your browser opens its passkey picker so you can save the credential to a password manager, a device, or a compatible security key. The portal lists registered passkeys and their last use. To remove one, select **Remove passkey** and confirm with your password.
 
 On the sign-in page, choose **Sign in with a passkey**. You can use it for portal sign-in and when approving a Reacher CM desktop installation in the browser. Username and password sign-in remains available.
 
@@ -284,9 +284,9 @@ Passkeys require a browser with WebAuthn support and an HTTPS hostname in `PUBLI
 
 Server administrators must enroll an authenticator app at their next portal sign-in, including after a new setup or promotion. Existing administrator browser sessions must sign in again. The settings encryption key protects authenticator secrets in PostgreSQL. Compose supplies it automatically. Set a persistent `SETTINGS_KEY_FILE` before upgrading a standalone deployment and retain that key with your recovery materials.
 
-Administrators can choose **Remove or replace authenticator** in **Account → Manage two-factor authentication** and confirm with their current password. This signs them out of all browser sessions and invalidates their recovery codes. The next sign-in requires authenticator setup before they can use the portal.
+Administrators can choose **Remove or replace authenticator** in **Account Settings → Two-factor authentication** and confirm with their current password. This signs them out of all browser sessions and invalidates their recovery codes. The next sign-in requires authenticator setup before they can use the portal.
 
-Other users can enable two-factor authentication in **Account → Manage two-factor authentication**. They can choose an authenticator app or email codes when SMTP is enabled and their account has a verified email address. Users with email codes enabled must disable two-factor authentication before changing their email address.
+Other users can enable two-factor authentication in **Account Settings → Two-factor authentication**. They can choose an authenticator app or email codes when SMTP is enabled and their account has a verified email address. Users with email codes enabled must disable two-factor authentication before changing their email address.
 
 Two-factor authentication applies after password, linked OIDC, or passkey sign-in. It also applies before approving a new Reacher CM device in the browser. Existing enrolled devices continue to sync with their device tokens.
 
@@ -312,11 +312,11 @@ The portal supports one OpenID Connect provider. Register a confidential web cli
 
 Enable OpenID Connect in **Settings**, provide the issuer URL, display name, client ID and client secret, and save. The server checks provider discovery before applying the change. If discovery fails during startup, local sign-in and Settings remain available so an administrator can fix the provider configuration. To supply deployment defaults, set `OIDC_ENABLED`, `OIDC_ISSUER`, `OIDC_NAME`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`.
 
-Users first sign in with their local username and password and link the provider under **Account → Sign-in provider**. They can then use **Continue with** on the sign-in page, including when approving a Reacher CM device. Disable the option in **Settings** to turn off provider sign-in. Local sign-in, saved links, existing sessions, and enrolled devices remain available.
+Users first sign in with their local username and password and link the provider under **Account Settings → Sign-in methods**. They can then use **Continue with** on the sign-in page, including when approving a Reacher CM device. Disable the option in **Settings** to turn off provider sign-in. Local sign-in, saved links, existing sessions, and enrolled devices remain available.
 
 ### Email (SMTP)
 
-Set the relay host and port, connection security, sender address, and optional username and password. The server supports STARTTLS and implicit TLS with certificate verification. Save the settings, then verify your address in **Account** by entering the code sent to your inbox. The server uses only verified account addresses, including for test emails and email two-factor authentication. A verified address stays active until its replacement is verified or you remove it. Addresses entered before this requirement need verification unless they were already verified through active email two-factor authentication. Invitations and password resets use the existing one-time links.
+Set the relay host and port, connection security, sender address, and optional username and password. The server supports STARTTLS and implicit TLS with certificate verification. Save the settings, then verify your address in **Account Settings → Profile** by entering the code sent to your inbox. The server uses only verified account addresses, including for test emails and email two-factor authentication. A verified address stays active until its replacement is verified or you remove it. Addresses entered before this requirement need verification unless they were already verified through active email two-factor authentication. Invitations and password resets use the existing one-time links.
 
 Deployment defaults are available through `SMTP_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS` (`starttls` or `implicit`), `SMTP_FROM`, `SMTP_USERNAME`, and `SMTP_PASSWORD`.
 

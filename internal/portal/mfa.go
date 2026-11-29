@@ -91,7 +91,9 @@ func (p *Portal) renderMFA(w http.ResponseWriter, r *http.Request, m store.Brows
 	view := page{Title: "Two-factor authentication", View: "mfa", PortalLanguage: m.PortalLanguage, MFA: data, Request: request, Message: message, Error: problem}
 	if !m.NeedsVerification() && !m.NeedsEnrollment() {
 		r = r.WithContext(context.WithValue(r.Context(), signedInAccountContextKey{}, m.Account))
+		view.Title, view.View = "Account Settings", "account"
 		view.Session = m.Username
+		view.AccountSection = "security"
 	}
 	p.render(w, r, status, view)
 }

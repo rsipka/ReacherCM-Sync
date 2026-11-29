@@ -99,16 +99,22 @@ func TestPortalMFA(t *testing.T) {
 	accountSecurity := func(client *http.Client) string {
 		t.Helper()
 		account := get(client, "/account", http.StatusOK)
-		link := regexp.MustCompile(`href="([^"]+)">Manage two-factor authentication</a>`).FindStringSubmatch(account)
-		if len(link) != 2 || link[1] != mfaPath {
+		if !strings.Contains(account, `href="/account/security">`) {
 			t.Fatal("Account does not link to two-factor authentication settings")
 		}
-		return get(client, link[1], http.StatusOK)
+		body := get(client, mfaPath, http.StatusOK)
+		if !strings.Contains(body, `href="/account/security" aria-current="page"`) {
+			t.Fatal("two-factor authentication tab is not active")
+		}
+		return body
 	}
 
 	admin := deviceTestClient(t)
 	desktopRequest := store.NewToken()
 	signIn(admin, "operator", desktopRequest, withApproval(mfaPath, desktopRequest))
+	if body := get(admin, withApproval(mfaPath, desktopRequest), http.StatusOK); strings.Contains(body, "Account settings sections") {
+		t.Fatal("the sign-in challenge exposes the signed-in account settings")
+	}
 	partial := session(admin)
 	adminState, err := db.BrowserMFA(ctx, partial)
 	if err != nil || !adminState.NeedsEnrollment() {

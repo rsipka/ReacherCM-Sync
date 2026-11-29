@@ -210,7 +210,7 @@ func (p *Portal) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		case err != nil:
 			fail(w, err)
 		default:
-			redirect(w, r, "/account?saved=oidc")
+			redirect(w, r, accountSignInPath+"?saved=oidc")
 		}
 		return
 	}
@@ -237,9 +237,9 @@ func (p *Portal) oidcFailure(w http.ResponseWriter, r *http.Request, flow store.
 			fail(w, err)
 			return
 		}
-		p.render(w, r.WithContext(context.WithValue(r.Context(), signedInAccountContextKey{}, account)), http.StatusBadRequest, page{
-			Title: "Account", View: "account", Session: account.Username, Error: message,
-		})
+		data := accountSettingsPage(account, "sign-in")
+		data.Error = message
+		p.render(w, r.WithContext(context.WithValue(r.Context(), signedInAccountContextKey{}, account)), http.StatusBadRequest, data)
 		return
 	}
 	p.render(w, r, http.StatusUnauthorized, page{
@@ -259,10 +259,9 @@ func (p *Portal) verifyOIDCPassword(w http.ResponseWriter, r *http.Request, acco
 	}
 	password := r.PostForm.Get("oidc_password")
 	if password == "" || len(password) > 1024 || !verifyPassword(password, hash) {
-		p.render(w, r, http.StatusForbidden, page{
-			Title: "Account", View: "account", Session: account.Username,
-			Error: "Enter your current password to change the provider link.",
-		})
+		data := accountSettingsPage(account, "sign-in")
+		data.Error = "Enter your current password to change the provider link."
+		p.render(w, r, http.StatusForbidden, data)
 		return "", false
 	}
 	return hash, true
@@ -278,7 +277,7 @@ func (p *Portal) unlinkOIDC(w http.ResponseWriter, r *http.Request, account stor
 		fail(w, err)
 		return
 	}
-	redirect(w, r, "/account?saved=oidc-unlinked")
+	redirect(w, r, accountSignInPath+"?saved=oidc-unlinked")
 }
 
 func whenOIDC(handler http.HandlerFunc) http.HandlerFunc {
