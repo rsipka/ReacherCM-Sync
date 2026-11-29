@@ -1,0 +1,2260 @@
+openapi: 3.1.1
+info:
+  title: Reacher CM Sync API
+  version: 1.0.0
+  description: >-
+    Protocol contract for Reacher CM Sync API v1, device enrollment, and readiness. Use the HTTPS PUBLIC_URL
+    of your self-hosted Sync instance. Native requests use device bearer credentials. Browser cookie operations
+    require a signed-in portal session and same-origin writes. The enrollment browser handoff is documented
+    because it is part of native sign-in. Administrative pages and other portal UI routes are outside
+    this client contract.
+servers:
+  - url: https://sync.example.com
+    description: Replace this example origin with your Sync server's PUBLIC_URL.
+security:
+  - DeviceAccessToken: []
+tags:
+  - name: Service
+    description: Database readiness.
+  - name: Enrollment
+    description: Browser approval, mobile pairing, device tokens, and revocation.
+  - name: Devices
+    description: Current identity, enrolled devices, and managed-device policy.
+  - name: Preferences
+    description: Account preferences and per-device settings reports.
+  - name: Vaults
+    description: Opaque encrypted bundles, revision receipts, and snapshot restore.
+  - name: Organizations
+    description: Device-visible organizations, shared vaults, grants, and key rotation.
+  - name: Vault device links
+    description: Encrypted vault-identity transfer between devices.
+paths:
+  /healthz:
+    get:
+      tags: [Service]
+      summary: Check database readiness
+      operationId: checkReadiness
+      security: []
+      responses:
+        '204':
+          description: The server can reach PostgreSQL.
+        '503':
+          description: The database is unavailable.
+          content:
+            text/plain:
+              schema:
+                type: string
+  /oauth/authorize:
+    get:
+      tags: [Enrollment]
+      summary: Open the device approval flow in a browser
+      operationId: beginDeviceAuthorization
+      description: >-
+        Open in the system browser. To start approval, provide all parameters except request. The portal
+        subsequently supplies request for browser continuation. Desktop uses reachercm-desktop, a loopback
+        redirect URI, and a desktop platform. Mobile uses reachercm-mobile, urn:reachercm:mobile, iOS
+        or Android, and an opaque token for state.
+      security: []
+      parameters:
+        - name: client_id
+          in: query
+          required: false
+          description: Native application type.
+          schema:
+            type: string
+            enum: [reachercm-desktop, reachercm-mobile]
+        - name: response_type
+          in: query
+          required: false
+          description: Request one-time device authorization.
+          schema:
+            type: string
+            const: code
+        - name: redirect_uri
+          in: query
+          required: false
+          description: Desktop callback or mobile target.
+          schema:
+            oneOf:
+              - {$ref: '#/components/schemas/DesktopCallback'}
+              - type: string
+                const: urn:reachercm:mobile
+        - name: state
+          in: query
+          required: false
+          description: Desktop correlation value. Mobile requires a canonical opaque token.
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9._~-]{16,128}$
+        - name: code_challenge
+          in: query
+          required: false
+          description: Unpadded Base64url encoding of SHA-256 of the verifier.
+          schema: {$ref: '#/components/schemas/OpaqueToken'}
+        - name: code_challenge_method
+          in: query
+          required: false
+          description: PKCE challenge method.
+          schema:
+            type: string
+            const: S256
+        - name: device_name
+          in: query
+          required: false
+          description: Name displayed on the approval screen.
+          schema:
+            description: >-
+              After trimming, the device name must be nonempty and contain at most 64 characters with
+              no control characters.
+            type: string
+            minLength: 1
+            maxLength: 64
+        - name: platform
+          in: query
+          required: false
+          description: Native device platform.
+          schema:
+            type: string
+            enum: [Linux, macOS, Windows, iOS, Android]
+        - name: request
+          in: query
+          required: false
+          description: Existing browser-bound request ID, supplied by the portal.
+          schema: {$ref: '#/components/schemas/OpaqueToken'}
+      responses:
+        '200':
+          description: Portal approval page for an existing browser-bound request.
+          content:
+            text/html:
+              schema:
+                type: string
+        '303':
+          description: Continue to the browser approval page or portal sign-in.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+            Set-Cookie:
+              description: May establish the approval browser cookie.
+              schema:
+                type: string
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          description: The authorization parameters are invalid or the browser-bound approval expired.
+          content:
+            text/plain:
+              schema:
+                type: string
+            text/html:
+              schema:
+                type: string
+        '429':
+          description: Too many authorization attempts.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '503': {$ref: '#/components/responses/Unavailable'}
+    post:
+      tags: [Enrollment]
+      summary: Approve or deny device enrollment in the browser
+      operationId: decideDeviceAuthorization
+      description: >-
+        This is the same-origin portal form. The CSRF value must match the CSRF cookie. A desktop approval
+        code is valid for two minutes and can be redeemed once.
+      security:
+        - PortalSession: []
+          ApprovalBrowser: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [request, decision, csrf]
+              properties:
+                request: {$ref: '#/components/schemas/OpaqueToken'}
+                decision:
+                  type: string
+                  enum: [approve, deny]
+                csrf: {$ref: '#/components/schemas/OpaqueToken'}
+      responses:
+        '200':
+          description: Mobile result page. The app polls the mobile redemption endpoint.
+          content:
+            text/html:
+              schema:
+                type: string
+        '303':
+          description: Desktop callback with state and either code or error=access_denied, or a redirect
+            to sign-in.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+        '400':
+          description: Invalid form, decision, callback, or expired request.
+          content:
+            text/plain:
+              schema:
+                type: string
+            text/html:
+              schema:
+                type: string
+        '403':
+          description: Invalid form CSRF token or cross-origin submission.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /oauth/token:
+    post:
+      tags: [Enrollment]
+      summary: Exchange an authorization code or rotate a refresh token
+      operationId: issueDeviceTokens
+      description: >-
+        Send the credentials in the form body. The Authorization header is rejected. The desktop code
+        uses its original callback and PKCE verifier. Both desktop and mobile installations refresh using
+        client_id=reachercm-desktop. A refresh token is valid for 30 days and rotates on use. Reuse of
+        a spent token revokes its installation.
+      security: []
+      requestBody:
+        description: Form body limit is 8 KiB.
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              oneOf:
+                - {$ref: '#/components/schemas/CodeExchange'}
+                - {$ref: '#/components/schemas/TokenRefresh'}
+      responses:
+        '200': {$ref: '#/components/responses/Tokens'}
+        '400':
+          description: Malformed request, unsupported grant, incorrect client ID, or invalid code or refresh
+            token.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [invalid_request, invalid_client, invalid_grant, unsupported_grant_type]
+        '403':
+          description: The request was rejected by the same-origin check.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '429': {$ref: '#/components/responses/OAuthLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /oauth/revoke:
+    post:
+      tags: [Enrollment]
+      summary: Revoke the installation associated with a token
+      operationId: revokeDeviceToken
+      description: >-
+        Send an access token or current refresh token in the form body. The Authorization header is rejected.
+      security: []
+      requestBody:
+        description: Form body limit is 8 KiB.
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [client_id, token]
+              properties:
+                client_id:
+                  type: string
+                  const: reachercm-desktop
+                token: {$ref: '#/components/schemas/OpaqueToken'}
+      responses:
+        '200':
+          description: >-
+            The request was accepted. No response body. Unknown, expired, used, or revoked tokens are
+            treated as already revoked.
+        '400':
+          description: Invalid form or client ID.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [invalid_request, invalid_client]
+        '403':
+          description: The request was rejected by the same-origin check.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '429': {$ref: '#/components/responses/OAuthLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /oauth/mobile/redeem:
+    post:
+      tags: [Enrollment]
+      summary: Poll or redeem a mobile browser approval
+      operationId: redeemMobileAuthorization
+      description: >-
+        Poll with the original state and verifier. A pending response also covers a browser that has yet
+        to open the approval page. The Authorization header is rejected. The polling allowance is shared
+        with QR pairing redemption.
+      security: []
+      requestBody:
+        description: Form body limit is 2 KiB.
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [state, code_verifier]
+              properties:
+                state: {$ref: '#/components/schemas/OpaqueToken'}
+                code_verifier: {$ref: '#/components/schemas/OpaqueToken'}
+      responses:
+        '200': {$ref: '#/components/responses/Tokens'}
+        '202': {$ref: '#/components/responses/PairingPending'}
+        '400':
+          description: Invalid form, state, or verifier.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [invalid_request]
+        '403':
+          description: The browser denied approval, or a cross-origin request was rejected.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [access_denied]
+            text/plain:
+              schema:
+                type: string
+        '429': {$ref: '#/components/responses/PollingLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/device-pairing/claim:
+    post:
+      tags: [Enrollment]
+      summary: Claim a phone or tablet pairing
+      operationId: claimDevicePairing
+      description: >-
+        Use the secret from the browser QR and a separate client-generated proof. The Authorization header
+        is rejected.
+      security: []
+      requestBody:
+        description: Form body limit is 2 KiB.
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [secret, proof, device_name, platform]
+              properties:
+                secret: {$ref: '#/components/schemas/OpaqueToken'}
+                proof: {$ref: '#/components/schemas/OpaqueToken'}
+                device_name:
+                  description: >-
+                    After trimming, the device name must be nonempty and contain at most 64 characters
+                    with no control characters.
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                platform:
+                  type: string
+                  enum: [iOS, Android]
+      responses:
+        '200':
+          description: Six-digit code to compare with the portal.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    pattern: ^[0-9]{6}$
+        '400':
+          description: Invalid form, credentials, device name, or platform.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [invalid_pairing_request, invalid_device]
+        '403':
+          description: The request was rejected by the same-origin check.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '410': {$ref: '#/components/responses/PairingUnavailable'}
+        '429':
+          description: The claim limit was reached.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [too_many_requests]
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/device-pairing/redeem:
+    post:
+      tags: [Enrollment]
+      summary: Poll or redeem an approved QR pairing
+      operationId: redeemDevicePairing
+      description: >-
+        Poll with the same secret and proof used to claim the pairing. The Authorization header is rejected.
+        The polling allowance is shared with mobile browser approval.
+      security: []
+      requestBody:
+        description: Form body limit is 2 KiB.
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [secret, proof]
+              properties:
+                secret: {$ref: '#/components/schemas/OpaqueToken'}
+                proof: {$ref: '#/components/schemas/OpaqueToken'}
+      responses:
+        '200': {$ref: '#/components/responses/Tokens'}
+        '202': {$ref: '#/components/responses/PairingPending'}
+        '400':
+          description: Invalid form or credentials.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [invalid_pairing_request]
+        '403':
+          description: The request was rejected by the same-origin check.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '410': {$ref: '#/components/responses/PairingUnavailable'}
+        '429': {$ref: '#/components/responses/PollingLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/me:
+    get:
+      tags: [Devices]
+      summary: Get the current account and optional device ID
+      operationId: getIdentity
+      description: >-
+        If an Authorization header is present, the server uses bearer authentication. Otherwise it uses
+        the browser session.
+      security:
+        - DeviceAccessToken: []
+        - PortalSession: []
+      responses:
+        '200':
+          description: Current identity.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Identity'}
+        '401': {$ref: '#/components/responses/SignInRequired'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/devices:
+    get:
+      tags: [Devices]
+      summary: List the portal account's active devices
+      operationId: listPortalDevices
+      security:
+        - PortalSession: []
+      responses:
+        '200':
+          description: Active devices on the account.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Device'}
+        '401': {$ref: '#/components/responses/PortalSignInRequired'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/devices/{id}:
+    patch:
+      tags: [Devices]
+      summary: Rename an enrolled device
+      operationId: renamePortalDevice
+      security:
+        - PortalSession: []
+          PortalCSRF: []
+      parameters:
+        - {$ref: '#/components/parameters/DeviceID'}
+      requestBody:
+        description: JSON body limit is 2 KiB.
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label]
+              properties:
+                label:
+                  description: >-
+                    After trimming, the device name must be nonempty and contain at most 64 characters
+                    with no control characters.
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+              additionalProperties: false
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400':
+          description: Invalid JSON or device label.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [invalid_label]
+        '401': {$ref: '#/components/responses/PortalSignInRequired'}
+        '403': {$ref: '#/components/responses/InvalidCSRF'}
+        '404':
+          description: Device is missing or does not belong to this account.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [device_not_found]
+        '503': {$ref: '#/components/responses/Unavailable'}
+    delete:
+      tags: [Devices]
+      summary: Revoke an enrolled device
+      operationId: revokePortalDevice
+      description: A repeat revocation of a device belonging to the same account succeeds.
+      security:
+        - PortalSession: []
+          PortalCSRF: []
+      parameters:
+        - {$ref: '#/components/parameters/DeviceID'}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/PortalSignInRequired'}
+        '403': {$ref: '#/components/responses/InvalidCSRF'}
+        '404':
+          description: Device is missing or does not belong to this account.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [device_not_found]
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/device-vault-policy:
+    get:
+      tags: [Devices]
+      summary: Read managed-vault policy with a refresh token
+      operationId: getDeviceVaultPolicy
+      description: >-
+        Use the current unused, unexpired refresh token. This read-only check can report suspension or
+        revocation after ordinary device access has ended. Only active devices receive removal instructions.
+        No new session or vault data is returned.
+      security:
+        - DeviceRefreshToken: []
+      responses:
+        '200':
+          description: Device policy and any grant-specific removal instructions.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeviceVaultPolicy'}
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/preferences:
+    get:
+      tags: [Preferences]
+      summary: Read the account's preference snapshot
+      operationId: getPreferences
+      security:
+        - DeviceAccessToken: []
+        - PortalSession: []
+      responses:
+        '200':
+          description: Revision, values, and supported preference keys.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Preferences'}
+        '401': {$ref: '#/components/responses/SignInRequired'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    patch:
+      tags: [Preferences]
+      summary: Patch account preferences at an expected revision
+      operationId: updatePreferences
+      description: >-
+        Send only changed fields. Use supported keys from the current snapshot. A browser session must
+        provide the CSRF header.
+      security:
+        - DeviceAccessToken: []
+        - PortalSession: []
+          PortalCSRF: []
+      requestBody:
+        description: JSON body limit is 512 KiB.
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PreferencePatch'}
+      responses:
+        '200':
+          description: Resulting snapshot.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Preferences'}
+        '400':
+          description: Invalid revision, preference key, value, or JSON.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [invalid_preferences]
+        '401': {$ref: '#/components/responses/SignInRequired'}
+        '403': {$ref: '#/components/responses/InvalidCSRF'}
+        '409':
+          description: >-
+            Revision is stale. The body is the current snapshot, which the client can use to retry outstanding
+            edits.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Preferences'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/device/preferences:
+    put:
+      tags: [Preferences]
+      summary: Replace the authenticated device's preference report
+      operationId: reportDevicePreferences
+      requestBody:
+        description: JSON body limit is 24 KiB.
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DevicePreferenceReport'}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400':
+          description: Invalid settings modes or values, or malformed JSON.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum:
+                      - invalid_preference_report
+        '401': {$ref: '#/components/responses/SignInRequired'}
+        '403':
+          description: The request was rejected by the same-origin check.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/vaults:
+    get:
+      tags: [Vaults]
+      summary: List the account's personal vault IDs
+      operationId: listPersonalVaults
+      responses:
+        '200':
+          description: An empty list or one personal vault UUID.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PersonalVaults'}
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/organizations:
+    get:
+      tags: [Organizations]
+      summary: List the device account's organizations
+      operationId: listDeviceOrganizations
+      responses:
+        '200':
+          description: Organizations visible to this account.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Organization'}
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/organizations/{org}/vaults:
+    get:
+      tags: [Organizations]
+      summary: List the shared vaults accessible to the device account
+      operationId: listSharedVaults
+      parameters:
+        - {$ref: '#/components/parameters/OrganizationID'}
+      responses:
+        '200':
+          description: Shared vault roles, epochs, and any wrapped keys for this account.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/SharedVault'}
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '404': {$ref: '#/components/responses/OrganizationNotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/vaults/{id}/bundle:
+    get:
+      tags: [Vaults]
+      summary: Download the personal encrypted vault bundle
+      operationId: getPersonalVaultBundle
+      parameters:
+        - {$ref: '#/components/parameters/VaultID'}
+        - {$ref: '#/components/parameters/CachedRevision'}
+        - {$ref: '#/components/parameters/VaultHistory'}
+      responses:
+        '200': {$ref: '#/components/responses/VaultBundle'}
+        '304': {$ref: '#/components/responses/VaultNotModified'}
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '426': {$ref: '#/components/responses/VaultUpgrade'}
+        '503': {$ref: '#/components/responses/VaultBusy'}
+    put:
+      tags: [Vaults]
+      summary: Create or replace the personal encrypted vault bundle
+      operationId: putPersonalVaultBundle
+      description: >-
+        Send exactly one precondition. Use If-None-Match: * for creation or If-Match with the current
+        strong ETag for replacement.
+      parameters:
+        - {$ref: '#/components/parameters/VaultID'}
+        - {$ref: '#/components/parameters/ReplaceRevision'}
+        - {$ref: '#/components/parameters/CreateOnly'}
+        - {$ref: '#/components/parameters/VaultHistory'}
+      requestBody:
+        description: >-
+          Opaque encrypted bytes. Deployment upload limit defaults to 16 MiB and can be configured up
+          to 64 MiB.
+        required: true
+        content:
+          application/octet-stream:
+            schema: {}
+      responses:
+        '204': {$ref: '#/components/responses/VaultWritten'}
+        '400':
+          description: Malformed precondition, key epoch, or bundle.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum:
+                      - invalid_vault_precondition
+                      - invalid_vault_bundle
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '403':
+          description: The request was rejected by the same-origin check.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: The account already has a personal vault with a different UUID.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [personal_vault_exists]
+        '412': {$ref: '#/components/responses/VaultChanged'}
+        '413': {$ref: '#/components/responses/VaultTooLarge'}
+        '423': {$ref: '#/components/responses/VaultRestorePending'}
+        '426': {$ref: '#/components/responses/VaultUpgrade'}
+        '428': {$ref: '#/components/responses/VaultRevisionRequired'}
+        '503': {$ref: '#/components/responses/VaultBusy'}
+  /api/v1/vaults/{id}/applied:
+    post:
+      tags: [Vaults]
+      summary: Report the personal vault revision applied by this device
+      operationId: reportPersonalVaultApplied
+      description: >-
+        Send an empty request after applying the revision locally. A stale receipt leaves the last accepted
+        report intact.
+      parameters:
+        - {$ref: '#/components/parameters/VaultID'}
+        - {$ref: '#/components/parameters/CurrentRevision'}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400':
+          description: Invalid If-Match header.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum:
+                      - invalid_vault_precondition
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '403':
+          description: The request was rejected by the same-origin check.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404': {$ref: '#/components/responses/NotFound'}
+        '412': {$ref: '#/components/responses/VaultChanged'}
+        '428': {$ref: '#/components/responses/VaultRevisionRequired'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/vaults/{id}/restore:
+    get:
+      tags: [Vaults]
+      summary: Fetch the pending personal vault restore snapshot
+      operationId: getPersonalVaultRestore
+      parameters:
+        - {$ref: '#/components/parameters/VaultID'}
+      responses:
+        '200': {$ref: '#/components/responses/PendingRestore'}
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/VaultBusy'}
+    head:
+      tags: [Vaults]
+      summary: Check for a pending personal vault restore
+      operationId: inspectPersonalVaultRestore
+      description: Read the restore metadata without downloading the snapshot.
+      parameters:
+        - {$ref: '#/components/parameters/VaultID'}
+      responses:
+        '200': {$ref: '#/components/responses/PendingRestoreHeaders'}
+        '401':
+          description: The installation bearer credential is unauthorized.
+          headers:
+            WWW-Authenticate: {$ref: '#/components/headers/Authenticate'}
+        '404':
+          description: There is no available restore for this caller.
+        '503':
+          description: The service is busy or could not complete the request.
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+    put:
+      tags: [Vaults]
+      summary: Complete the pending personal vault restore
+      operationId: completePersonalVaultRestore
+      description: >-
+        Supply the active ETag and restore request ID returned by the pending restore endpoint. The server
+        saves the previous active revision and publishes the replacement atomically.
+      parameters:
+        - {$ref: '#/components/parameters/VaultID'}
+        - {$ref: '#/components/parameters/CurrentRevision'}
+        - {$ref: '#/components/parameters/RestoreRequest'}
+      requestBody:
+        description: Fresh encrypted bundle produced by the client from the selected snapshot.
+        required: true
+        content:
+          application/octet-stream:
+            schema: {}
+      responses:
+        '204': {$ref: '#/components/responses/VaultWritten'}
+        '400':
+          description: Invalid restore request header, ETag, or bundle.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum:
+                      - invalid_vault_restore_precondition
+                      - invalid_vault_bundle
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '403':
+          description: The request was rejected by the same-origin check.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404': {$ref: '#/components/responses/NotFound'}
+        '412': {$ref: '#/components/responses/VaultChanged'}
+        '413': {$ref: '#/components/responses/VaultTooLarge'}
+        '503': {$ref: '#/components/responses/VaultBusy'}
+  /api/v1/organizations/{org}/vaults/{id}/bundle:
+    get:
+      tags: [Vaults]
+      summary: Download the shared encrypted vault bundle
+      operationId: getSharedVaultBundle
+      parameters:
+        - {$ref: '#/components/parameters/OrganizationID'}
+        - {$ref: '#/components/parameters/VaultID'}
+        - {$ref: '#/components/parameters/CachedRevision'}
+        - {$ref: '#/components/parameters/VaultHistory'}
+      responses:
+        '200': {$ref: '#/components/responses/VaultBundle'}
+        '304': {$ref: '#/components/responses/VaultNotModified'}
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '426': {$ref: '#/components/responses/VaultUpgrade'}
+        '503': {$ref: '#/components/responses/VaultBusy'}
+    put:
+      tags: [Vaults]
+      summary: Create or replace the shared encrypted vault bundle
+      operationId: putSharedVaultBundle
+      description: >-
+        Send exactly one precondition. Use If-None-Match: * for creation or If-Match with the current
+        strong ETag for replacement.
+      parameters:
+        - {$ref: '#/components/parameters/OrganizationID'}
+        - {$ref: '#/components/parameters/VaultID'}
+        - {$ref: '#/components/parameters/ReplaceRevision'}
+        - {$ref: '#/components/parameters/CreateOnly'}
+        - {$ref: '#/components/parameters/VaultHistory'}
+        - {$ref: '#/components/parameters/VaultKeyEpoch'}
+      requestBody:
+        description: >-
+          Opaque encrypted bytes. Deployment upload limit defaults to 16 MiB and can be configured up
+          to 64 MiB.
+        required: true
+        content:
+          application/octet-stream:
+            schema: {}
+      responses:
+        '204': {$ref: '#/components/responses/VaultWritten'}
+        '400':
+          description: Malformed precondition, key epoch, or bundle.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum:
+                      - invalid_vault_precondition
+                      - invalid_vault_bundle
+                      - invalid_vault_key_epoch
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '403': {$ref: '#/components/responses/InsufficientRole'}
+        '404': {$ref: '#/components/responses/OrganizationNotFound'}
+        '409':
+          description: A key rotation, access change, or the organization's vault limit prevents the write.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum:
+                      - vault_rotation_required_or_changed
+                      - organization_vault_limit
+        '412': {$ref: '#/components/responses/VaultChanged'}
+        '413': {$ref: '#/components/responses/VaultTooLarge'}
+        '423': {$ref: '#/components/responses/VaultRestorePending'}
+        '426': {$ref: '#/components/responses/VaultUpgrade'}
+        '428': {$ref: '#/components/responses/VaultRevisionRequired'}
+        '503': {$ref: '#/components/responses/VaultBusy'}
+  /api/v1/organizations/{org}/vaults/{id}/applied:
+    post:
+      tags: [Vaults]
+      summary: Report the shared vault revision applied by this device
+      operationId: reportSharedVaultApplied
+      description: >-
+        Send an empty request after applying the revision locally. A stale receipt leaves the last accepted
+        report intact.
+      parameters:
+        - {$ref: '#/components/parameters/OrganizationID'}
+        - {$ref: '#/components/parameters/VaultID'}
+        - {$ref: '#/components/parameters/CurrentRevision'}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400':
+          description: Invalid If-Match header.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum:
+                      - invalid_vault_precondition
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '403':
+          description: The request was rejected by the same-origin check.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404': {$ref: '#/components/responses/OrganizationNotFound'}
+        '412': {$ref: '#/components/responses/VaultChanged'}
+        '428': {$ref: '#/components/responses/VaultRevisionRequired'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/organizations/{org}/vaults/{id}/restore:
+    get:
+      tags: [Vaults]
+      summary: Fetch the pending shared vault restore snapshot
+      operationId: getSharedVaultRestore
+      description: The shared-vault owner can fetch the pending snapshot.
+      parameters:
+        - {$ref: '#/components/parameters/OrganizationID'}
+        - {$ref: '#/components/parameters/VaultID'}
+      responses:
+        '200': {$ref: '#/components/responses/PendingRestore'}
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '403': {$ref: '#/components/responses/InsufficientRole'}
+        '404': {$ref: '#/components/responses/OrganizationNotFound'}
+        '503': {$ref: '#/components/responses/VaultBusy'}
+    head:
+      tags: [Vaults]
+      summary: Check for a pending shared vault restore
+      operationId: inspectSharedVaultRestore
+      description: Read the restore metadata without downloading the snapshot.
+      parameters:
+        - {$ref: '#/components/parameters/OrganizationID'}
+        - {$ref: '#/components/parameters/VaultID'}
+      responses:
+        '200': {$ref: '#/components/responses/PendingRestoreHeaders'}
+        '401':
+          description: The installation bearer credential is unauthorized.
+          headers:
+            WWW-Authenticate: {$ref: '#/components/headers/Authenticate'}
+        '403':
+          description: The device account lacks the required role.
+        '404':
+          description: There is no available restore for this caller.
+        '503':
+          description: The service is busy or could not complete the request.
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+    put:
+      tags: [Vaults]
+      summary: Complete the pending shared vault restore
+      operationId: completeSharedVaultRestore
+      description: >-
+        Supply the active ETag and restore request ID returned by the pending restore endpoint. The server
+        saves the previous active revision and publishes the replacement atomically. Only the shared-vault
+        owner can complete the restore.
+      parameters:
+        - {$ref: '#/components/parameters/OrganizationID'}
+        - {$ref: '#/components/parameters/VaultID'}
+        - {$ref: '#/components/parameters/CurrentRevision'}
+        - {$ref: '#/components/parameters/RestoreRequest'}
+      requestBody:
+        description: Fresh encrypted bundle produced by the client from the selected snapshot.
+        required: true
+        content:
+          application/octet-stream:
+            schema: {}
+      responses:
+        '204': {$ref: '#/components/responses/VaultWritten'}
+        '400':
+          description: Invalid restore request header, ETag, or bundle.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum:
+                      - invalid_vault_restore_precondition
+                      - invalid_vault_bundle
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '403': {$ref: '#/components/responses/InsufficientRole'}
+        '404': {$ref: '#/components/responses/OrganizationNotFound'}
+        '412': {$ref: '#/components/responses/VaultChanged'}
+        '413': {$ref: '#/components/responses/VaultTooLarge'}
+        '503': {$ref: '#/components/responses/VaultBusy'}
+  /api/v1/organizations/{org}/vaults/{id}/members:
+    get:
+      tags: [Organizations]
+      summary: List grants as the shared vault owner
+      operationId: listSharedVaultGrants
+      parameters:
+        - {$ref: '#/components/parameters/OrganizationID'}
+        - {$ref: '#/components/parameters/VaultID'}
+      responses:
+        '200':
+          description: Grants and any saved recipient proofs. Wrapped keys are omitted.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/SharedVaultGrant'}
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '403': {$ref: '#/components/responses/InsufficientRole'}
+        '404': {$ref: '#/components/responses/OrganizationNotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/organizations/{org}/vaults/{id}/members/{username}:
+    put:
+      tags: [Organizations]
+      summary: Grant vault access or transfer ownership
+      operationId: putSharedVaultGrant
+      description: >-
+        Only the current vault owner can grant access. The recipient must belong to the organization.
+        Transferring ownership pauses uploads until the new owner completes key rotation.
+      parameters:
+        - {$ref: '#/components/parameters/OrganizationID'}
+        - {$ref: '#/components/parameters/VaultID'}
+        - {$ref: '#/components/parameters/Username'}
+      requestBody:
+        description: JSON body limit is 8 KiB.
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SharedVaultGrantWrite'}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400':
+          description: Invalid role, wrapped key, key epoch, recipient proof, or JSON.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [invalid_vault_grant, invalid_wrapped_key]
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '403': {$ref: '#/components/responses/InsufficientRole'}
+        '404': {$ref: '#/components/responses/OrganizationNotFound'}
+        '409':
+          description: The owner cannot grant access to themselves, or key or grant state changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum:
+                      - invalid_vault_owner_change
+                      - vault_rotation_required_or_changed
+        '503': {$ref: '#/components/responses/Unavailable'}
+    delete:
+      tags: [Organizations]
+      summary: Check the requirement for shared-vault revocation
+      operationId: requireRotationForSharedVaultRevocation
+      description: >-
+        The route requires a vault owner to revoke access by uploading a rotation with revoke set to the
+        username. DELETE itself never removes the grant.
+      parameters:
+        - {$ref: '#/components/parameters/OrganizationID'}
+        - {$ref: '#/components/parameters/VaultID'}
+        - {$ref: '#/components/parameters/Username'}
+      responses:
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '403': {$ref: '#/components/responses/InsufficientRole'}
+        '404': {$ref: '#/components/responses/OrganizationNotFound'}
+        '409':
+          description: Vault access or key state changed, or the requested operation requires rotation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum:
+                      - vault_rotation_required_or_changed
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/organizations/{org}/vaults/{id}/rotation:
+    get:
+      tags: [Organizations]
+      summary: Read the state required to rotate the key
+      operationId: getSharedVaultRotation
+      parameters:
+        - {$ref: '#/components/parameters/OrganizationID'}
+        - {$ref: '#/components/parameters/VaultID'}
+      responses:
+        '200':
+          description: Current revision, key epoch, ACL version, and grants.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VaultRotationState'}
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '403': {$ref: '#/components/responses/InsufficientRole'}
+        '404': {$ref: '#/components/responses/OrganizationNotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    put:
+      tags: [Organizations]
+      summary: Rotate the shared vault key and publish the replacement bundle
+      operationId: rotateSharedVaultKey
+      description: >-
+        Owner only. Use the current rotation revision in If-Match and the current key_epoch and acl_version
+        in the JSON metadata. Use revoke to remove one grant, or complete=true to finish a pending rotation.
+        The grant replacements, key change, and bundle upload are atomic.
+      parameters:
+        - {$ref: '#/components/parameters/OrganizationID'}
+        - {$ref: '#/components/parameters/VaultID'}
+        - {$ref: '#/components/parameters/CurrentRevision'}
+      requestBody:
+        description: >-
+          Four-byte unsigned big-endian JSON metadata length, followed by that many JSON bytes, followed
+          by the replacement encrypted bundle. Metadata must be at most 1 MiB. The deployment's vault
+          bundle limit applies to the remaining bytes.
+        required: true
+        content:
+          application/octet-stream:
+            schema: {}
+        x-rotation-metadata-schema: {$ref: '#/components/schemas/VaultRotationMetadata'}
+      responses:
+        '204': {$ref: '#/components/responses/VaultWritten'}
+        '400':
+          description: Invalid precondition, rotation frame, metadata, or bundle.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum:
+                      - invalid_vault_precondition
+                      - invalid_vault_rotation
+                      - invalid_vault_bundle
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '403': {$ref: '#/components/responses/InsufficientRole'}
+        '404': {$ref: '#/components/responses/OrganizationNotFound'}
+        '409':
+          description: Vault access or key state changed, or the requested operation requires rotation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum:
+                      - vault_rotation_required_or_changed
+        '412': {$ref: '#/components/responses/VaultChanged'}
+        '413': {$ref: '#/components/responses/VaultTooLarge'}
+        '503': {$ref: '#/components/responses/VaultBusy'}
+  /api/v1/vault-device-links:
+    get:
+      tags: [Vault device links]
+      summary: List unclaimed vault-transfer requests on the device account
+      operationId: listVaultDeviceLinks
+      responses:
+        '200':
+          description: Unclaimed requests from other active devices on the same account.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/VaultDeviceLink'}
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/vault-device-links/start:
+    post:
+      tags: [Vault device links]
+      summary: Start a vault transfer on the recipient device
+      operationId: startVaultDeviceLink
+      description: >-
+        A new request replaces the recipient's previous request and expires after five minutes. Send no
+        id. The response contains the new link ID.
+      requestBody:
+        description: Form body limit is 128 KiB.
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [value]
+              properties:
+                value:
+                  description: Commitment to the recipient's ephemeral key.
+                  $ref: '#/components/schemas/OpaqueToken'
+      responses:
+        '200':
+          description: Transfer fields available at this stage. Fields that are not set are empty strings.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VaultDeviceLink'}
+        '400':
+          description: Invalid form or transfer credentials.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '403':
+          description: The request was rejected by the same-origin check.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '410': {$ref: '#/components/responses/PairingUnavailable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/vault-device-links/claim:
+    post:
+      tags: [Vault device links]
+      summary: Claim a pending vault transfer on the approving device
+      operationId: claimVaultDeviceLink
+      description: Only another active device on the same account can claim the request.
+      requestBody:
+        description: Form body limit is 128 KiB.
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [id, value]
+              properties:
+                id: {$ref: '#/components/schemas/OpaqueToken'}
+                value:
+                  description: Approving device's ephemeral public key.
+                  $ref: '#/components/schemas/OpaqueToken'
+      responses:
+        '200':
+          description: Transfer fields available at this stage. Fields that are not set are empty strings.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VaultDeviceLink'}
+        '400':
+          description: Invalid form or transfer credentials.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '403':
+          description: The request was rejected by the same-origin check.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '410': {$ref: '#/components/responses/PairingUnavailable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/vault-device-links/reveal:
+    post:
+      tags: [Vault device links]
+      summary: Reveal the recipient's ephemeral public key
+      operationId: revealVaultDeviceLink
+      description: Only the recipient can reveal its key after the approving device has claimed the transfer.
+      requestBody:
+        description: Form body limit is 128 KiB.
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [id, value]
+              properties:
+                id: {$ref: '#/components/schemas/OpaqueToken'}
+                value:
+                  description: Recipient device's ephemeral public key.
+                  $ref: '#/components/schemas/OpaqueToken'
+      responses:
+        '200':
+          description: Transfer fields available at this stage. Fields that are not set are empty strings.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VaultDeviceLink'}
+        '400':
+          description: Invalid form or transfer credentials.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '403':
+          description: The request was rejected by the same-origin check.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '410': {$ref: '#/components/responses/PairingUnavailable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/vault-device-links/deliver:
+    post:
+      tags: [Vault device links]
+      summary: Deliver the sealed vault identity to the recipient
+      operationId: deliverVaultDeviceLink
+      description: >-
+        Only the approving device can deliver the encrypted payload after the recipient reveals its key.
+      requestBody:
+        description: Form body limit is 128 KiB.
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [id, value]
+              properties:
+                id: {$ref: '#/components/schemas/OpaqueToken'}
+                value:
+                  description: Unpadded Base64url ciphertext. The decoded size must be between 40 bytes
+                    and 64 KiB.
+                  type: string
+                  contentEncoding: base64url
+                  pattern: ^[A-Za-z0-9_-]+$
+                  minLength: 54
+                  maxLength: 87382
+      responses:
+        '200':
+          description: Transfer fields available at this stage. Fields that are not set are empty strings.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VaultDeviceLink'}
+        '400':
+          description: Invalid form or transfer credentials.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '403':
+          description: The request was rejected by the same-origin check.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '410': {$ref: '#/components/responses/PairingUnavailable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/vault-device-links/status:
+    post:
+      tags: [Vault device links]
+      summary: Read a vault-transfer request and any sealed payload
+      operationId: getVaultDeviceLinkStatus
+      description: Only the two participating devices can read a claimed transfer. Send no value.
+      requestBody:
+        description: Form body limit is 128 KiB.
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {$ref: '#/components/schemas/OpaqueToken'}
+      responses:
+        '200':
+          description: Transfer fields available at this stage. Fields that are not set are empty strings.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VaultDeviceLink'}
+        '400':
+          description: Invalid form or transfer credentials.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '403':
+          description: The request was rejected by the same-origin check.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '410': {$ref: '#/components/responses/PairingUnavailable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/vault-device-links/cancel:
+    post:
+      tags: [Vault device links]
+      summary: Delete a vault-transfer request
+      operationId: cancelVaultDeviceLink
+      description: >-
+        Either participant can delete the transfer. The recipient also uses this endpoint after saving
+        the vault identity. Send no value.
+      requestBody:
+        description: Form body limit is 128 KiB.
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {$ref: '#/components/schemas/OpaqueToken'}
+      responses:
+        '200':
+          description: Transfer fields available at this stage. Fields that are not set are empty strings.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VaultDeviceLink'}
+        '400':
+          description: Invalid form or transfer credentials.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '403':
+          description: The request was rejected by the same-origin check.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '410': {$ref: '#/components/responses/PairingUnavailable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+components:
+  schemas:
+    OpaqueToken:
+      type: string
+      minLength: 43
+      maxLength: 43
+      pattern: ^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$
+      description: Canonical unpadded Base64url encoding of 32 bytes.
+    Username:
+      type: string
+      pattern: ^[a-z0-9][a-z0-9_.-]{2,31}$
+    UUID:
+      type: string
+      format: uuid
+      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+    PKCEVerifier:
+      type: string
+      pattern: ^[A-Za-z0-9._~-]{43,128}$
+    DesktopCallback:
+      type: string
+      format: uri
+      pattern: ^http://(?:127\.0\.0\.1|\[::1\]):[0-9]+/oauth/callback$
+      description: >-
+        HTTP callback at 127.0.0.1 or [::1], with an explicit nonzero port and exact path /oauth/callback.
+        No user information, query, or fragment.
+    VaultETag:
+      type: string
+      pattern: ^"[0-9a-f]{64}"$
+      description: A strong ETag including the double quotes around the lowercase SHA-256 digest.
+    DeviceTokens:
+      type: object
+      required: [access_token, refresh_token, device_id, expires_in, token_type]
+      properties:
+        access_token: {$ref: '#/components/schemas/OpaqueToken'}
+        refresh_token: {$ref: '#/components/schemas/OpaqueToken'}
+        device_id: {$ref: '#/components/schemas/OpaqueToken'}
+        expires_in:
+          type: integer
+          const: 900
+          description: Access-token lifetime in seconds.
+        token_type:
+          type: string
+          const: Bearer
+    CodeExchange:
+      type: object
+      required: [client_id, grant_type, code, redirect_uri, code_verifier]
+      properties:
+        client_id:
+          type: string
+          const: reachercm-desktop
+        grant_type:
+          type: string
+          const: authorization_code
+        code: {$ref: '#/components/schemas/OpaqueToken'}
+        redirect_uri: {$ref: '#/components/schemas/DesktopCallback'}
+        code_verifier: {$ref: '#/components/schemas/PKCEVerifier'}
+    TokenRefresh:
+      type: object
+      required: [client_id, grant_type, refresh_token]
+      properties:
+        client_id:
+          type: string
+          const: reachercm-desktop
+        grant_type:
+          type: string
+          const: refresh_token
+        refresh_token: {$ref: '#/components/schemas/OpaqueToken'}
+    Device:
+      type: object
+      required: [id, label, platform, enrolled_at, last_contact_at]
+      properties:
+        id: {$ref: '#/components/schemas/OpaqueToken'}
+        label:
+          type: string
+        platform:
+          type: string
+        enrolled_at:
+          type: string
+          format: date-time
+        last_contact_at:
+          type: [string, 'null']
+          format: date-time
+    Identity:
+      type: object
+      required: [username]
+      properties:
+        username: {$ref: '#/components/schemas/Username'}
+        device_id:
+          description: Present when authenticated with a device access token.
+          $ref: '#/components/schemas/OpaqueToken'
+    ManagedVaultRemoval:
+      type: object
+      required: [organization_id, vault_id, grant_id]
+      properties:
+        organization_id: {$ref: '#/components/schemas/UUID'}
+        vault_id: {$ref: '#/components/schemas/UUID'}
+        grant_id: {$ref: '#/components/schemas/UUID'}
+    DeviceVaultPolicy:
+      type: object
+      required: [version, device_id, username, state, removals]
+      properties:
+        version:
+          type: integer
+          const: 1
+        device_id: {$ref: '#/components/schemas/OpaqueToken'}
+        username: {$ref: '#/components/schemas/Username'}
+        state:
+          type: string
+          enum: [active, suspended, revoked]
+        removals:
+          type: array
+          items: {$ref: '#/components/schemas/ManagedVaultRemoval'}
+    Preferences:
+      type: object
+      required: [revision, values, supported]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+        values:
+          type: object
+          additionalProperties:
+            type: string
+        supported:
+          type: array
+          items:
+            type: string
+      examples:
+        - revision: 1
+          values:
+            theme: light
+          supported: [theme, locale]
+    PreferencePatch:
+      type: object
+      required: [revision, changes]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+        changes:
+          type: object
+          additionalProperties:
+            type: [string, 'null']
+          minProperties: 1
+          description: >-
+            Use literal strings for text and enums. Encode structured values as JSON inside strings. A
+            bare null deletes the account override.
+      additionalProperties: false
+      examples:
+        - revision: 1
+          changes:
+            locale: cs
+            fontSize: '20'
+            theme: null
+    DevicePreferenceReport:
+      type: object
+      required: [modes]
+      properties:
+        syncEnabled:
+          type: boolean
+        shareLocalValues:
+          type: boolean
+        modes:
+          type: object
+          additionalProperties:
+            type: string
+          minProperties: 1
+          description: >-
+            Known modes are sync, keep_local, device_only, and unavailable. Unknown catalog keys are ignored.
+            Report at least one setting recognized by the server.
+        localValues:
+          description: >-
+            Include eligible local values only when shareLocalValues is true. Values use the same string
+            representation as account preferences.
+          type: object
+          additionalProperties:
+            type: string
+      additionalProperties: false
+    PersonalVaults:
+      type: object
+      required: [vault_ids]
+      properties:
+        vault_ids:
+          type: array
+          items: {$ref: '#/components/schemas/UUID'}
+          maxItems: 1
+    Organization:
+      type: object
+      required: [id, name, role]
+      properties:
+        id: {$ref: '#/components/schemas/UUID'}
+        name:
+          type: string
+        role:
+          type: string
+          enum: [owner, admin, member]
+    SharedVault:
+      type: object
+      required: [id, role, key_epoch]
+      properties:
+        id: {$ref: '#/components/schemas/UUID'}
+        role:
+          type: string
+          enum: [owner, editor, viewer]
+        wrapped_key: {$ref: '#/components/schemas/WrappedKey'}
+        key_epoch:
+          type: integer
+          format: int64
+          minimum: 0
+        rotation_required:
+          type: boolean
+        grant_id: {$ref: '#/components/schemas/UUID'}
+    WrappedKey:
+      type: string
+      contentEncoding: base64
+      minLength: 64
+      maxLength: 5464
+      description: Padded standard Base64 encoding of a 48 to 4096 byte wrapped key.
+    RecipientProof:
+      type: string
+      contentEncoding: base64
+      minLength: 88
+      maxLength: 88
+      description: Padded standard Base64 encoding of a 64 byte recipient proof.
+    SharedVaultGrant:
+      type: object
+      required: [username, role]
+      properties:
+        username: {$ref: '#/components/schemas/Username'}
+        role:
+          type: string
+          enum: [viewer, editor]
+        recipient_proof: {$ref: '#/components/schemas/RecipientProof'}
+    SharedVaultGrantWrite:
+      type: object
+      required: [role, wrapped_key]
+      properties:
+        role:
+          type: string
+          enum: [viewer, editor, owner]
+        wrapped_key: {$ref: '#/components/schemas/WrappedKey'}
+        recipient_proof: {$ref: '#/components/schemas/RecipientProof'}
+        key_epoch:
+          type: integer
+          format: int64
+          minimum: 0
+          default: 0
+      additionalProperties: false
+    VaultRotationState:
+      type: object
+      required: [revision, key_epoch, acl_version, rotation_required, grants]
+      properties:
+        revision: {$ref: '#/components/schemas/VaultETag'}
+        key_epoch:
+          type: integer
+          format: int64
+          minimum: 0
+        acl_version:
+          type: integer
+          format: int64
+          minimum: 0
+        rotation_required:
+          type: boolean
+        grants:
+          type: array
+          items: {$ref: '#/components/schemas/SharedVaultGrant'}
+    VaultRotationMetadata:
+      type: object
+      required: [key_epoch, acl_version, owner_key, grants]
+      properties:
+        key_epoch:
+          type: integer
+          format: int64
+          minimum: 0
+        acl_version:
+          type: integer
+          format: int64
+          minimum: 0
+        revoke: {$ref: '#/components/schemas/Username'}
+        complete:
+          type: boolean
+        owner_key: {$ref: '#/components/schemas/WrappedKey'}
+        grants:
+          type: object
+          additionalProperties:
+            type: object
+            required: [wrapped_key, recipient_proof]
+            properties:
+              wrapped_key: {$ref: '#/components/schemas/WrappedKey'}
+              recipient_proof: {$ref: '#/components/schemas/RecipientProof'}
+          propertyNames: {$ref: '#/components/schemas/Username'}
+      oneOf:
+        - required: [revoke]
+          properties:
+            complete:
+              const: false
+        - required: [complete]
+          properties:
+            complete:
+              const: true
+          not:
+            required: [revoke]
+    VaultDeviceLink:
+      type: object
+      required: [id, label, platform, commitment, senderKey, recipientKey, ciphertext]
+      properties:
+        id: {$ref: '#/components/schemas/OpaqueToken'}
+        label:
+          type: string
+        platform:
+          type: string
+        commitment:
+          anyOf:
+            - {$ref: '#/components/schemas/OpaqueToken'}
+            - type: string
+              const: ''
+        senderKey:
+          anyOf:
+            - {$ref: '#/components/schemas/OpaqueToken'}
+            - type: string
+              const: ''
+        recipientKey:
+          anyOf:
+            - {$ref: '#/components/schemas/OpaqueToken'}
+            - type: string
+              const: ''
+        ciphertext:
+          anyOf:
+            - type: string
+              contentEncoding: base64url
+              pattern: ^[A-Za-z0-9_-]+$
+            - type: string
+              const: ''
+  headers:
+    ETag:
+      description: Strong vault-bundle revision.
+      schema: {$ref: '#/components/schemas/VaultETag'}
+    RetryAfter:
+      description: Suggested delay before retrying, in seconds.
+      schema:
+        type: integer
+        minimum: 1
+    Authenticate:
+      description: >-
+        Bearer authentication challenge. Some mixed browser and bearer endpoints emit it only for bearer
+        attempts.
+      schema:
+        type: string
+    Location:
+      description: Redirect target, relative to the current origin unless it is a desktop loopback callback.
+      schema:
+        type: string
+    RestoreRequest:
+      description: Opaque ID of the pending restore request.
+      schema: {$ref: '#/components/schemas/OpaqueToken'}
+    ActiveRevision:
+      description: Strong ETag of the current active bundle, used as If-Match when completing the restore.
+      schema: {$ref: '#/components/schemas/VaultETag'}
+  parameters:
+    DeviceID:
+      name: id
+      in: path
+      required: true
+      description: Opaque device ID.
+      schema: {$ref: '#/components/schemas/OpaqueToken'}
+    OrganizationID:
+      name: org
+      in: path
+      required: true
+      description: Organization UUID.
+      schema: {$ref: '#/components/schemas/UUID'}
+    VaultID:
+      name: id
+      in: path
+      required: true
+      description: Vault UUID.
+      schema: {$ref: '#/components/schemas/UUID'}
+    Username:
+      name: username
+      in: path
+      required: true
+      description: Organization member's canonical username.
+      schema: {$ref: '#/components/schemas/Username'}
+    CurrentRevision:
+      name: If-Match
+      in: header
+      required: true
+      description: Current strong ETag. Send one value including the quotes.
+      schema: {$ref: '#/components/schemas/VaultETag'}
+    ReplaceRevision:
+      name: If-Match
+      in: header
+      required: false
+      description: Required for replacing a bundle. Omit when creating via If-None-Match.
+      schema: {$ref: '#/components/schemas/VaultETag'}
+    CreateOnly:
+      name: If-None-Match
+      in: header
+      required: false
+      description: Required for creation. Omit when replacing via If-Match.
+      schema:
+        type: string
+        const: '*'
+    CachedRevision:
+      name: If-None-Match
+      in: header
+      required: false
+      description: A comma-separated list of quoted ETags or *. Weak ETags can match for reads.
+      schema:
+        type: string
+    VaultHistory:
+      name: X-Reacher-Vault-History
+      in: header
+      required: false
+      description: Send 1 to indicate that the client supports restored vault revisions.
+      schema:
+        type: string
+        const: '1'
+    VaultKeyEpoch:
+      name: X-Reacher-Vault-Key-Epoch
+      in: header
+      required: false
+      description: Current shared-vault key epoch. Defaults to zero when omitted.
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+    RestoreRequest:
+      name: X-Reacher-Vault-Restore-Request
+      in: header
+      required: true
+      description: Opaque request ID returned when reading the pending restore.
+      schema: {$ref: '#/components/schemas/OpaqueToken'}
+  responses:
+    NoContent:
+      description: Operation completed. No response body.
+    Unavailable:
+      description: The service could not complete the request.
+      content:
+        text/plain:
+          schema:
+            type: string
+    NotFound:
+      description: The requested resource is unavailable to this caller or does not exist.
+      content:
+        text/plain:
+          schema:
+            type: string
+    OrganizationNotFound:
+      description: Organization, vault, or member is unavailable. Malformed path identifiers return plain
+        text.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+                enum:
+                  - organization_or_vault_not_found
+        text/plain:
+          schema:
+            type: string
+    PortalSignInRequired:
+      description: A signed-in portal session is required.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+                enum: [sign_in_required]
+    SignInRequired:
+      description: Sign-in is required or the supplied bearer token is invalid.
+      headers:
+        WWW-Authenticate: {$ref: '#/components/headers/Authenticate'}
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+                enum: [sign_in_required]
+    DeviceSignInRequired:
+      description: The installation bearer credential is missing or invalid for this operation.
+      headers:
+        WWW-Authenticate: {$ref: '#/components/headers/Authenticate'}
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+                enum: [device_sign_in_required]
+    InvalidCSRF:
+      description: Missing or invalid CSRF header, or rejected cross-origin request.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+                enum: [invalid_csrf]
+        text/plain:
+          schema:
+            type: string
+    InsufficientRole:
+      description: Caller lacks the required role, or a cross-origin request was rejected.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+                enum: [insufficient_role]
+        text/plain:
+          schema:
+            type: string
+    VaultChanged:
+      description: The supplied ETag no longer matches the current vault revision.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+                enum: [vault_revision_changed]
+    VaultRevisionRequired:
+      description: The required revision precondition was omitted.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+                enum: [vault_revision_required]
+    VaultTooLarge:
+      description: The bundle exceeds the configured upload limit.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+                enum: [vault_bundle_too_large]
+    VaultRestorePending:
+      description: Ordinary uploads are paused while a restore is pending.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+                enum: [vault_restore_pending]
+    VaultUpgrade:
+      description: 'The vault has been restored. A restore-aware client must send X-Reacher-Vault-History:
+        1.'
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+                enum:
+                  - vault_restore_update_required
+    VaultBusy:
+      description: The vault service is busy, or the service could not complete the request.
+      headers:
+        Retry-After: {$ref: '#/components/headers/RetryAfter'}
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+                enum: [vault_service_busy]
+        text/plain:
+          schema:
+            type: string
+    VaultWritten:
+      description: Encrypted bundle accepted. The ETag is the resulting revision.
+      headers:
+        ETag: {$ref: '#/components/headers/ETag'}
+    VaultBundle:
+      description: Opaque encrypted vault bundle.
+      headers:
+        ETag: {$ref: '#/components/headers/ETag'}
+      content:
+        application/octet-stream:
+          schema: {}
+    VaultNotModified:
+      description: The current revision matched If-None-Match.
+      headers:
+        ETag: {$ref: '#/components/headers/ETag'}
+    PendingRestore:
+      description: Pending snapshot and the active revision it will replace.
+      headers:
+        ETag: {$ref: '#/components/headers/ETag'}
+        X-Reacher-Vault-Restore-Request: {$ref: '#/components/headers/RestoreRequest'}
+        X-Reacher-Vault-Active-Revision: {$ref: '#/components/headers/ActiveRevision'}
+      content:
+        application/octet-stream:
+          schema: {}
+    PendingRestoreHeaders:
+      description: Pending snapshot metadata. No response body.
+      headers:
+        ETag: {$ref: '#/components/headers/ETag'}
+        X-Reacher-Vault-Restore-Request: {$ref: '#/components/headers/RestoreRequest'}
+        X-Reacher-Vault-Active-Revision: {$ref: '#/components/headers/ActiveRevision'}
+    PairingPending:
+      description: Waiting for approval or temporarily busy. Poll again after the suggested delay.
+      headers:
+        Retry-After: {$ref: '#/components/headers/RetryAfter'}
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status:
+                type: string
+                const: pending
+    PairingUnavailable:
+      description: The pairing or transfer is expired, consumed, or unavailable to this caller.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+                enum: [pairing_unavailable]
+    PollingLimited:
+      description: The polling allowance for this client was exhausted.
+      headers:
+        Retry-After: {$ref: '#/components/headers/RetryAfter'}
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+                enum: [too_many_requests]
+    Tokens:
+      description: Installation credentials.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/DeviceTokens'}
+    OAuthLimited:
+      description: The request allowance for this client was exhausted.
+      headers:
+        Retry-After: {$ref: '#/components/headers/RetryAfter'}
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+                enum: [temporarily_unavailable]
+  securitySchemes:
+    DeviceAccessToken:
+      type: http
+      scheme: bearer
+      description: Opaque, short-lived installation access token obtained through device enrollment or
+        refresh.
+    DeviceRefreshToken:
+      type: http
+      scheme: bearer
+      description: >-
+        Current, unused, unexpired installation refresh token. Use this bearer credential only for the
+        device-vault policy endpoint. Send refresh tokens in the form body for token rotation and revocation.
+    PortalSession:
+      type: apiKey
+      in: cookie
+      name: __Host-reachersync_session
+      description: HTTPS portal session cookie. Loopback HTTP development uses reachersync_session.
+    PortalCSRF:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: >-
+        Must match the __Host-reachersync_csrf cookie and be sent with the portal session. Loopback HTTP
+        development uses reachersync_csrf.
+    ApprovalBrowser:
+      type: apiKey
+      in: cookie
+      name: __Host-reachersync_oauth_browser
+      description: >-
+        Browser binding created when an authorization request starts. Loopback HTTP development uses reachersync_oauth_browser.

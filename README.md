@@ -4,7 +4,7 @@ A self-hosted account portal and sync service for Reacher CM. The initial build 
 
 See the [Compose quickstart](docs/self-hosting.md#install-from-ghcr) to install published images and [serve the portal over HTTPS](docs/self-hosting.md#serve-over-https). The server exposes [desktop and mobile device enrollment and revocation endpoints](docs/device-enrollment.md). Approved devices can use the [portable preferences API](docs/preferences-api.md). The [encrypted personal vault bundle API](docs/vault-bundles.md) supports conditional upload and download. The [organizations and shared vaults guide](docs/organizations.md) covers invitations, encrypted vault sharing, audit history, and the portal vault inventory. The account portal supports [passkey sign-in](docs/self-hosting.md#sign-in-with-a-passkey) and [two-factor authentication](docs/self-hosting.md#portal-two-factor-authentication). Server administrators can configure registration, OpenID Connect sign-in, and SMTP in [Settings](docs/self-hosting.md#server-settings). The Compose backup worker supports [scheduled and on-demand PostgreSQL backups](docs/self-hosting.md#back-up-and-restore).
 
-Read the [web sync backend plan](docs/web-sync-plan.md) for the architecture, API, and milestones.
+Import the [OpenAPI 3.1 contract](docs/openapi.yaml) for device enrollment and the Sync API. The [web sync backend plan](docs/web-sync-plan.md) covers the architecture and milestones.
 
 Users can verify an email address under **Account Settings → Profile** using the emailed link or backup code. With SMTP configured, administrators can email account invitations and send one-time password reset links to verified addresses.
 
