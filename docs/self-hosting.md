@@ -68,7 +68,7 @@ docker compose exec app /reachersync invite
 docker compose exec app /reachersync reset-password USERNAME
 ```
 
-The first account created during setup can open **Users** in the portal to search accounts and generate invitations or password reset links for members. On existing installations, grant access to a trusted administrator from the Compose host:
+The first account created during setup can open **Users** in the portal to search accounts and generate invitations or password reset links for members. With SMTP enabled, enter a recipient when creating an invitation, or select **Email reset link** for a user with a verified email address. Account invitations, password resets, and address verification emails include HTML and plain-text versions. If the relay rejects an invitation or reset email, the portal gives you a link to share privately. On existing installations, grant access to a trusted administrator from the Compose host:
 
 ```sh
 docker compose exec app /reachersync admin grant USERNAME
@@ -330,7 +330,7 @@ Users first sign in with their local username and password and link the provider
 
 ### Email (SMTP)
 
-Set the relay host and port, connection security, sender address, and optional username and password. The server supports STARTTLS and implicit TLS with certificate verification. Save the settings, then verify your address in **Account Settings → Profile** by entering the code sent to your inbox. The server uses only verified account addresses, including for test emails and email two-factor authentication. A verified address stays active until its replacement is verified or you remove it. Addresses entered before this requirement need verification unless they were already verified through active email two-factor authentication. Invitations and password resets use the existing one-time links.
+Set the relay host and port, connection security, sender address, and optional username and password. The server supports STARTTLS and implicit TLS with certificate verification. Save the settings, then enter your email address and current password in **Account Settings → Profile**. Open the verification link from your inbox and confirm, or paste the backup code into your profile. Both options use the same one-time credential and expire after 15 minutes. Password reset emails, test emails, and email two-factor authentication use verified account addresses. A verified address stays active until its replacement is verified or you remove it. Addresses entered before this requirement need verification unless they were already verified through active email two-factor authentication. Changing or removing a verified address invalidates outstanding reset links emailed to it.
 
 Deployment defaults are available through `SMTP_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS` (`starttls` or `implicit`), `SMTP_FROM`, `SMTP_USERNAME`, and `SMTP_PASSWORD`.
 

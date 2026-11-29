@@ -13,8 +13,14 @@
     {{if .AllowRegistration}}
       <a class="button button-link secondary" href="/register">{{$.T "Open registration"}}</a>
     {{else}}
-      <form action="/admin/users/invite" method="post">
+      <form class="inline-form" action="/admin/users/invite" method="post">
         {{template "csrf" .}}
+        {{if .EmailCanSend}}
+          <div>
+            <label for="invite-email">{{$.T "Invitation recipient email (optional)"}}</label>
+            <input id="invite-email" name="email" type="email" maxlength="254">
+          </div>
+        {{end}}
         <button class="button primary" type="submit">{{$.T "Create invitation"}}</button>
       </form>
     {{end}}
@@ -24,10 +30,10 @@
       <label for="admin-link">{{$.T "One-time link"}}</label>
       <input id="admin-link" type="url" value="{{.AdminLink}}" readonly>
       <p class="hint">{{$.T "Share this link privately with the intended user."}}</p>
-      {{if .AdminResetUser}}
-        <p class="hint">{{$.Rich "Enrolled devices stay connected after a password reset. To disconnect them, open {0} after the reset and select {1}." (portalLink (printf "/admin/users/%s" .AdminResetUser) ($.T "Account access")) (emphasis ($.T "Revoke all sessions and devices"))}}</p>
-      {{end}}
     </div>
+  {{end}}
+  {{if .AdminResetUser}}
+    <p class="hint">{{$.Rich "Enrolled devices stay connected after a password reset. To disconnect them, open {0} after the reset and select {1}." (portalLink (printf "/admin/users/%s" .AdminResetUser) ($.T "Account access")) (emphasis ($.T "Revoke all sessions and devices"))}}</p>
   {{end}}
   {{if .Users}}
     <div class="table-scroll" role="region" aria-label="{{$.T "User directory"}}" tabindex="0">
@@ -49,6 +55,9 @@
                   <form action="/admin/users/{{.Username}}/reset" method="post">
                     {{template "csrf" $}}
                     <button class="button secondary compact" type="submit" aria-label="{{$.T "Create password reset link for {0}" .Username}}">{{$.T "Create reset link"}}</button>
+                    {{if and $.EmailCanSend .Email}}
+                      <button class="button secondary compact" type="submit" name="delivery" value="email">{{$.T "Email reset link"}}</button>
+                    {{end}}
                   </form>
                 {{end}}
               </td>

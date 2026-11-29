@@ -23,6 +23,7 @@ var (
 	ErrUninitialized = errors.New("first-account setup is required")
 	ErrUsername      = errors.New("username is already in use")
 	ErrAccount       = errors.New("account not found")
+	ErrResetEmail    = errors.New("account has no verified email for password recovery")
 )
 
 //go:embed migrations/001_accounts.sql
@@ -109,6 +110,9 @@ var portalLanguageMigration string
 //go:embed migrations/028_device_authorization_lookup.sql
 var deviceAuthorizationLookupMigration string
 
+//go:embed migrations/029_account_email_links.sql
+var accountEmailLinksMigration string
+
 type Account struct {
 	ID              int64
 	Username        string
@@ -149,7 +153,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)`); err != nil {
 			return err
 		}
-		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration, portalManagementMigration, oidcMigration, serverSettingsMigration, backupsMigration, passkeysMigration, accountAccessMigration, managedVaultAccessMigration, personalVaultHistoryMigration, sharedVaultHistoryMigration, portalOrganizationAdminMigration, accountDeletionMigration, vaultDeviceLinksMigration, devicePreferencesMigration, browserMFAMigration, portalThemeMigration, verifiedAccountEmailMigration, portalLanguageMigration, deviceAuthorizationLookupMigration} {
+		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration, portalManagementMigration, oidcMigration, serverSettingsMigration, backupsMigration, passkeysMigration, accountAccessMigration, managedVaultAccessMigration, personalVaultHistoryMigration, sharedVaultHistoryMigration, portalOrganizationAdminMigration, accountDeletionMigration, vaultDeviceLinksMigration, devicePreferencesMigration, browserMFAMigration, portalThemeMigration, verifiedAccountEmailMigration, portalLanguageMigration, deviceAuthorizationLookupMigration, accountEmailLinksMigration} {
 			version := index + 1
 			var applied bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied); err != nil {
@@ -207,18 +211,20 @@ func (s *Store) Initialized(ctx context.Context) (bool, error) {
 }
 
 func (s *Store) IssueGrant(ctx context.Context, purpose, username string, lifetime time.Duration) (string, error) {
-	return s.issueGrant(ctx, 0, purpose, username, lifetime)
+	token, _, err := s.issueGrant(ctx, 0, "", purpose, username, lifetime, false)
+	return token, err
 }
 
-func (s *Store) IssueAdminGrant(ctx context.Context, actorID int64, username string) (string, error) {
+func (s *Store) IssueAdminGrant(ctx context.Context, actorID int64, session, username string, emailReset bool) (string, string, error) {
 	if username == "" {
-		return s.issueGrant(ctx, actorID, "invite", "", 24*time.Hour)
+		return s.issueGrant(ctx, actorID, session, "invite", "", 24*time.Hour, false)
 	}
-	return s.issueGrant(ctx, actorID, "reset", username, 30*time.Minute)
+	return s.issueGrant(ctx, actorID, session, "reset", username, 30*time.Minute, emailReset)
 }
 
-func (s *Store) issueGrant(ctx context.Context, actorID int64, purpose, username string, lifetime time.Duration) (string, error) {
+func (s *Store) issueGrant(ctx context.Context, actorID int64, session, purpose, username string, lifetime time.Duration, emailReset bool) (string, string, error) {
 	token := NewToken()
+	var recipient string
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockAccounts(ctx, tx); err != nil {
 			return err
@@ -230,6 +236,9 @@ func (s *Store) issueGrant(ctx context.Context, actorID int64, purpose, username
 			}
 			if !admin {
 				return ErrServerAdmin
+			}
+			if err := requireBrowserSession(ctx, tx, actorID, session); err != nil {
+				return err
 			}
 		}
 		ready, err := initialized(ctx, tx)
@@ -251,12 +260,20 @@ func (s *Store) issueGrant(ctx context.Context, actorID int64, purpose, username
 			}
 			if purpose == "reset" {
 				var id int64
-				err := tx.QueryRow(ctx, `SELECT id FROM accounts WHERE username=$1 AND suspended_at IS NULL AND ($2::bigint=0 OR NOT server_admin)`, username, actorID).Scan(&id)
+				var email string
+				err := tx.QueryRow(ctx, `SELECT id, COALESCE(email,'') FROM accounts
+					WHERE username=$1 AND suspended_at IS NULL AND ($2::bigint=0 OR NOT server_admin)`, username, actorID).Scan(&id, &email)
 				if errors.Is(err, pgx.ErrNoRows) {
 					return ErrAccount
 				}
 				if err != nil {
 					return err
+				}
+				if emailReset {
+					if email == "" {
+						return ErrResetEmail
+					}
+					recipient = email
 				}
 				accountID = &id
 				if _, err := tx.Exec(ctx, `DELETE FROM account_grants WHERE purpose = 'reset' AND account_id = $1`, id); err != nil {
@@ -269,14 +286,14 @@ func (s *Store) issueGrant(ctx context.Context, actorID int64, purpose, username
 		if _, err := tx.Exec(ctx, `DELETE FROM account_grants WHERE expires_at <= now()`); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO account_grants (token_digest, purpose, account_id, expires_at) VALUES ($1, $2, $3, $4)`,
-			digest(token), purpose, accountID, time.Now().Add(lifetime))
+		_, err = tx.Exec(ctx, `INSERT INTO account_grants (token_digest, purpose, account_id, expires_at, email_delivery)
+			VALUES ($1, $2, $3, $4, $5)`, digest(token), purpose, accountID, time.Now().Add(lifetime), emailReset)
 		return err
 	})
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return token, nil
+	return token, recipient, nil
 }
 
 func consumeGrant(ctx context.Context, tx pgx.Tx, purpose, token string) (*int64, error) {
@@ -362,7 +379,8 @@ func (s *Store) ChangePassword(ctx context.Context, accountID int64, previousHas
 }
 
 func updatePassword(ctx context.Context, tx pgx.Tx, accountID int64, hash string) error {
-	if _, err := tx.Exec(ctx, `UPDATE accounts SET password_hash = $2 WHERE id = $1`, accountID, hash); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE accounts SET password_hash = $2,
+		email_verification_digest=NULL, email_verification_expires_at=NULL WHERE id = $1`, accountID, hash); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM account_grants WHERE account_id = $1`, accountID); err != nil {

@@ -30,7 +30,7 @@
         <form class="fields account-form" action="/account/email/verify" method="post">
           {{template "csrf" .}}
           <div>
-            <label for="email-code">{{$.T "Verification code"}}</label>
+            <label for="email-code">{{$.T "Backup verification code"}}</label>
             <input id="email-code" name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="43" required>
           </div>
           <button class="button primary" type="submit">{{$.T "Verify email address"}}</button>
@@ -43,7 +43,8 @@
             <label for="email">{{$.T "Email address to verify"}}</label>
             <input id="email" name="email" type="email" value="{{.Email}}" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required>
           </div>
-          <button class="button {{if .EmailCodeActive}}secondary{{else}}primary{{end}}" type="submit">{{$.T "Send verification code"}}</button>
+          <div><label for="email-current-password">{{$.T "Your current password"}}</label><input id="email-current-password" name="current_password" type="password" autocomplete="current-password" maxlength="1024" required></div>
+          <button class="button {{if .EmailCodeActive}}secondary{{else}}primary{{end}}" type="submit">{{$.T "Send verification email"}}</button>
         </form>
       {{else}}
         <p class="muted">{{$.T "Email verification is unavailable until an administrator configures SMTP."}}</p>
@@ -51,6 +52,7 @@
       {{if or .VerifiedEmail .PendingEmail}}
         <form class="fields account-form" action="/account/email" method="post">
           {{template "csrf" .}}
+          <div><label for="remove-email-password">{{$.T "Your current password"}}</label><input id="remove-email-password" name="current_password" type="password" autocomplete="current-password" maxlength="1024" required></div>
           <button class="button secondary" name="remove" value="1" type="submit">{{if .VerifiedEmail}}{{$.T "Remove email address"}}{{else}}{{$.T "Clear pending email"}}{{end}}</button>
         </form>
       {{end}}

@@ -235,7 +235,14 @@ func settingsSecret(previous *string, replacement string, clear bool) *string {
 }
 
 func (p *Portal) confirmCurrentPassword(w http.ResponseWriter, r *http.Request, account store.Account, wrongPassword func()) (string, bool) {
-	if !p.parseForm(w, r) || !p.allowPasswordWork(w, r, account.Username) {
+	if !p.parseForm(w, r) {
+		return "", false
+	}
+	return p.confirmParsedCurrentPassword(w, r, account, wrongPassword)
+}
+
+func (p *Portal) confirmParsedCurrentPassword(w http.ResponseWriter, r *http.Request, account store.Account, wrongPassword func()) (string, bool) {
+	if !p.allowPasswordWork(w, r, account.Username) {
 		return "", false
 	}
 	_, hash, err := p.store.Credentials(r.Context(), account.Username)

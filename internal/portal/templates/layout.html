@@ -60,6 +60,8 @@
         {{template "sign-in" .}}
       {{else if or (eq .View "setup") (eq .View "register") (eq .View "reset")}}
         {{template "credentials" .}}
+      {{else if eq .View "verify-email"}}
+        {{template "verify-email" .}}
       {{else if eq .View "devices"}}
         {{if .SuggestMFA}}<p class="notice">{{$.Rich "Protect your account with {0}." (portalLink "/account/security" ($.T "two-factor authentication"))}}</p>{{end}}
         {{template "devices" .}}
@@ -182,6 +184,21 @@
     <button class="button primary" type="submit">{{if eq .View "reset"}}{{$.T "Reset password"}}{{else}}{{$.T "Create account"}}{{end}}</button>
   </form>
   <div class="links"><a href="/sign-in{{if .Request}}?request={{.Request}}{{end}}">{{$.T "Back to sign in"}}</a></div>
+{{end}}
+
+{{define "verify-email"}}
+  {{if .TokenRequired}}
+    <form class="fields" action="/verify-email" method="post">
+      {{template "csrf" .}}
+      <div>
+        <label for="token">{{$.T "Backup verification code"}}</label>
+        <input id="token" name="code" type="password" autocomplete="off" required maxlength="43"{{if .Error}} aria-describedby="form-error"{{end}}>
+        <p class="hint" id="token-ready" hidden>{{$.T "Token loaded from your link."}}</p>
+      </div>
+      <button class="button primary" type="submit">{{$.T "Verify email address"}}</button>
+    </form>
+  {{end}}
+  <div class="links"><a href="/account">{{$.T "Account Settings"}}</a></div>
 {{end}}
 
 {{define "new-password"}}

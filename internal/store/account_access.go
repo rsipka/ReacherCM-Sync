@@ -130,6 +130,7 @@ func revokeAccountAccess(ctx context.Context, tx pgx.Tx, id int64) error {
 		`DELETE FROM device_authorizations WHERE account_id=$1`,
 		`DELETE FROM device_pairings WHERE account_id=$1`,
 		`DELETE FROM account_grants WHERE account_id=$1`,
+		`UPDATE accounts SET email_verification_digest=NULL, email_verification_expires_at=NULL WHERE id=$1`,
 		`DELETE FROM oidc_flows WHERE link_account_id=$1`,
 		`DELETE FROM passkey_flows f USING browser_sessions s WHERE f.session_digest=s.token_digest AND s.account_id=$1`,
 		`DELETE FROM browser_sessions WHERE account_id=$1`,
