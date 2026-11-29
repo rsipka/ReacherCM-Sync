@@ -1,10 +1,14 @@
 package portal
 
 import (
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -25,7 +29,14 @@ func TestAdminBackups(t *testing.T) {
 		t.Fatal(err)
 	}
 	origin, _ := url.Parse("http://localhost:8080")
-	server := httptest.NewServer(New(db, origin, "invite", DefaultVaultMaxBytes))
+	directory := t.TempDir()
+	handler, err := NewWithSettings(ctx, db, origin, DefaultVaultMaxBytes, SettingsDefaults{
+		Registration: "invite", BackupRoot: directory,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 
 	browser := func() *http.Client {
@@ -79,12 +90,71 @@ func TestAdminBackups(t *testing.T) {
 	if id, err := db.ClaimBackup(ctx); err != nil || id != 0 {
 		t.Fatalf("duplicate requests queued another job: job %d, %v", id, err)
 	}
-	if err := db.FinishBackup(ctx, job, "test.dump", 321, ""); err != nil {
+	filename := fmt.Sprintf("reacher-sync-20261127T000000.000000000Z-%019d.dump", job)
+	archive := []byte("PGDMP test archive")
+	archivePath := filepath.Join(directory, filename)
+	if err := os.WriteFile(archivePath, archive, 0600); err != nil {
+		t.Fatal(err)
+	}
+	downloadPath := fmt.Sprintf("%s/%d/download", backupsPath, job)
+	get(admin, downloadPath, http.StatusNotFound) // The run is still in progress.
+	if err := db.FinishBackup(ctx, job, filename, int64(len(archive)), ""); err != nil {
 		t.Fatal(err)
 	}
 	body = get(admin, backupsPath, http.StatusOK)
-	if !strings.Contains(body, "Succeeded") || !strings.Contains(body, "test.dump") {
+	if !strings.Contains(body, "Succeeded") || !strings.Contains(body, filename) || !strings.Contains(body, downloadPath) {
 		t.Fatal("backup results are missing from the portal")
+	}
+	get(browser(), downloadPath, http.StatusSeeOther)
+	get(member, downloadPath, http.StatusForbidden)
+	get(admin, backupsPath+"/invalid/download", http.StatusNotFound)
+	if got := get(admin, downloadPath, http.StatusOK); got != string(archive) {
+		t.Fatalf("downloaded an unexpected archive: %q", got)
+	}
+	req, err := http.NewRequest(http.MethodGet, server.URL+downloadPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Range", "bytes=0-4")
+	res, err := admin.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != http.StatusPartialContent || string(data) != "PGDMP" ||
+		res.Header.Get("Content-Disposition") != fmt.Sprintf("attachment; filename=%q", filename) ||
+		res.Header.Get("Content-Type") != "application/octet-stream" ||
+		res.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("unexpected download response: %d, %v, %q", res.StatusCode, res.Header, data)
+	}
+	if err := os.Remove(archivePath); err != nil {
+		t.Fatal(err)
+	}
+	get(admin, downloadPath, http.StatusNotFound)
+	target := filepath.Join(t.TempDir(), "other-file")
+	if err := os.WriteFile(target, archive, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, archivePath); err != nil {
+		t.Fatal(err)
+	}
+	get(admin, downloadPath, http.StatusNotFound)
+	if err := os.Remove(archivePath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(archivePath, archive, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MarkBackupPruned(ctx, filename); err != nil {
+		t.Fatal(err)
+	}
+	get(admin, downloadPath, http.StatusNotFound)
+	if strings.Contains(get(admin, backupsPath, http.StatusOK), downloadPath) {
+		t.Fatal("pruned backup shows a download link")
 	}
 
 	form.Set("revision", "0")

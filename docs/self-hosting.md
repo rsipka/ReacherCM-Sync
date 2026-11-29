@@ -328,15 +328,17 @@ Open **Settings → Backups** as a server administrator. Choose a daily time in 
 
 The Compose `backup` service creates PostgreSQL custom-format archives. The schedule starts disabled. The worker receives backup requests through PostgreSQL and stores archives in the `backups` volume. It checks the archive catalog before publishing a file and prunes older tracked archives after a successful backup.
 
-To store archives in a dedicated host directory, set `BACKUP_DIR` in `.env` and recreate the backup service. Give the PostgreSQL user in the worker container write access to the directory. Keep archives private. They contain account and sync metadata and use filesystem permissions for protection. Keep a copy away from the server to recover after disk loss.
+To store archives in a dedicated host directory, set `BACKUP_DIR` in `.env` and recreate the app and backup services. Give the worker user (UID 999 in the Compose image) write access and the backup group (GID 999) read and traverse access to the directory. A directory owned by 999:999 with mode 0750 provides that access. The portal mounts the directory read-only. When the updated worker starts, it grants its archive files group read access, including archives created by older versions.
 
-Export a completed archive using the filename shown in the portal.
+Server administrators can download retained archives from **Settings → Backups → Recent runs**. The PostgreSQL archive has no archive-level encryption. Account and sync metadata are readable by anyone with the file. Vault data and saved server secrets retain their existing encryption within the archive. Keep downloaded copies private and store an off-server copy for recovery.
+
+You can also export a completed archive from the Docker host using the filename shown in the portal.
 
 ```sh
 docker compose cp backup:/backups/ARCHIVE.dump ./reachersync.dump
 ```
 
-For a standalone installation, run `reachersync backup-worker` alongside the app with PostgreSQL client tools matching the server major version. Set `PGHOST`, `PGDATABASE`, `PGUSER` and the applicable connection and authentication environment variables. Set `BACKUP_ROOT` to a directory writable by the worker. It defaults to `/backups`.
+For a standalone installation, run `reachersync backup-worker` alongside the app with PostgreSQL client tools matching the server major version. Set `PGHOST`, `PGDATABASE`, `PGUSER` and the applicable connection and authentication environment variables. Set `BACKUP_ROOT` to a directory writable by the worker. It defaults to `/backups` for the worker. To enable portal downloads, set `BACKUP_ROOT` for the app as well and give its service account read access to the archive files and traverse access to the directory.
 
 ### Restore an archive
 

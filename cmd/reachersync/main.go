@@ -122,6 +122,7 @@ func run(args []string) error {
 	defaults := portal.SettingsDefaults{
 		Registration: registration, OIDCEnabled: oidcEnabled,
 		AllowImmediateAccountDeletion: allowImmediateAccountDeletion,
+		BackupRoot:                    os.Getenv("BACKUP_ROOT"),
 		OIDC: portal.OIDCConfig{
 			Issuer: os.Getenv("OIDC_ISSUER"), Name: env("OIDC_NAME", "OpenID Connect"),
 			ClientID: os.Getenv("OIDC_CLIENT_ID"), ClientSecret: os.Getenv("OIDC_CLIENT_SECRET"),

@@ -14,7 +14,10 @@ RUN install -d -m 0700 -o 65532 -g 65532 /out/settings && touch /out/settings/.k
 
 FROM docker.io/library/postgres:18-trixie AS backup
 COPY --from=build /out/reachersync /reachersync
-RUN install -d -m 0700 -o postgres -g postgres /backups && touch /backups/.keep
+# The app joins the postgres group for read-only access to published archives.
+RUN test "$(id -u postgres):$(id -g postgres)" = "999:999" \
+    && install -d -m 0750 -o postgres -g postgres /backups \
+    && touch /backups/.keep
 USER postgres
 ENTRYPOINT ["/reachersync"]
 CMD ["backup-worker"]
@@ -23,6 +26,7 @@ FROM scratch AS app
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /out/reachersync /reachersync
 COPY --from=build --chown=65532:65532 /out/settings /settings
+COPY --from=backup --chown=999:999 /backups /backups
 USER 65532:65532
 EXPOSE 8080
 ENTRYPOINT ["/reachersync"]

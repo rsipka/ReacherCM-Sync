@@ -203,6 +203,7 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("GET /admin/settings", p.serverAdmin(p.adminSettings))
 	mux.HandleFunc("GET /admin/settings/{section}", p.serverAdmin(p.adminSettings))
 	mux.HandleFunc("GET "+backupsPath, p.serverAdmin(p.adminBackups))
+	mux.HandleFunc("GET "+backupsPath+"/{id}/download", p.serverAdmin(p.downloadBackup))
 	mux.HandleFunc("POST /admin/settings/backups/schedule", p.serverAdmin(p.saveBackupSchedule))
 	mux.HandleFunc("POST /admin/settings/backups/run", p.serverAdmin(p.runBackupNow))
 	mux.HandleFunc("POST /admin/settings/{section}", p.serverAdmin(p.changeServerSettings))

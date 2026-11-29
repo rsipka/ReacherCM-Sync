@@ -18,13 +18,17 @@ import (
 var archiveName = regexp.MustCompile(`^reacher-sync-[0-9]{8}T[0-9]{6}\.[0-9]{9}Z-[0-9]{19}\.dump$`)
 var partialName = regexp.MustCompile(`^\.reacher-sync-[0-9]+\.part$`)
 
+func ValidArchiveName(name string) bool {
+	return archiveName.MatchString(name)
+}
+
 func Run(ctx context.Context, db *store.Store, directory string) error {
 	for _, tool := range []string{"pg_dump", "pg_restore"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			return fmt.Errorf("%s must be installed in the backup worker", tool)
 		}
 	}
-	if err := os.MkdirAll(directory, 0700); err != nil {
+	if err := os.MkdirAll(directory, 0750); err != nil {
 		return fmt.Errorf("open backup directory: %w", err)
 	}
 	probe, err := os.CreateTemp(directory, ".reacher-sync-*.part")
@@ -42,10 +46,35 @@ func Run(ctx context.Context, db *store.Store, directory string) error {
 		if err != nil {
 			return err
 		}
+		// Named volumes can start with default permissions, and older workers
+		// created owner-only directories and archives.
+		rootInfo, err := os.Stat(directory)
+		if err == nil {
+			mode := (rootInfo.Mode() &^ 0007) | 0050
+			if mode != rootInfo.Mode() {
+				err = os.Chmod(directory, mode)
+			}
+		}
+		if err != nil {
+			slog.Warn("Could not grant the backup group access to the backup directory")
+		}
 		for _, entry := range entries {
-			if entry.Type().IsRegular() && partialName.MatchString(entry.Name()) {
-				if err := os.Remove(filepath.Join(directory, entry.Name())); err != nil {
+			if !entry.Type().IsRegular() {
+				continue
+			}
+			path := filepath.Join(directory, entry.Name())
+			switch {
+			case partialName.MatchString(entry.Name()):
+				if err := os.Remove(path); err != nil {
 					return err
+				}
+			case ValidArchiveName(entry.Name()):
+				info, err := entry.Info()
+				if err == nil && info.Mode().Perm()&0040 == 0 {
+					err = os.Chmod(path, info.Mode()|0040)
+				}
+				if err != nil {
+					slog.Warn("Could not grant the backup group read access to an existing archive")
 				}
 			}
 		}
@@ -126,6 +155,9 @@ func dump(ctx context.Context, directory string, id int64) (string, int64, error
 	if ctx.Err() != nil {
 		return "", 0, errors.New("The backup was interrupted.")
 	}
+	if err := os.Chmod(file.Name(), 0640); err != nil {
+		return "", 0, errors.New("Could not set archive permissions.")
+	}
 	filename := fmt.Sprintf("reacher-sync-%s-%019d.dump", time.Now().UTC().Format("20060102T150405.000000000Z"), id)
 	if err := os.Rename(file.Name(), filepath.Join(directory, filename)); err != nil {
 		return "", 0, errors.New("Could not publish the verified archive.")
@@ -139,7 +171,7 @@ func prune(ctx context.Context, db *store.Store, directory string) error {
 		return err
 	}
 	for _, name := range files {
-		if !archiveName.MatchString(name) {
+		if !ValidArchiveName(name) {
 			return errors.New("invalid archive filename in backup history")
 		}
 		if err := os.Remove(filepath.Join(directory, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
