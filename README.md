@@ -22,16 +22,16 @@ Push a version tag such as `v1.2.3` to publish a GitHub release with the Linux x
 - App image `ghcr.io/rsipka/reachercm-sync:v1.2.3`
 - Backup worker image `ghcr.io/rsipka/reachercm-sync-backup:v1.2.3`
 
-GitHub repository visibility and GHCR package visibility are configured separately. The [installation guide](docs/self-hosting.md#install-from-ghcr) covers authenticated pulls when the packages are private.
+GitHub repository visibility and GHCR package visibility are configured separately. See the [public release runbook](docs/public-release.md) for publishing, verification, and contribution settings. The [installation guide](docs/self-hosting.md#install-from-ghcr) covers authenticated pulls when the packages are private.
 
 ### Use your own GitHub Actions runner
 
 GitHub-hosted runners are the default. For a trusted private repository that needs a dedicated runner, register a Linux x86-64 runner with the custom label `reachercm-sync`. It needs Docker and GitHub CLI (`gh`) on its PATH, access to the Docker daemon, and outbound access to GitHub, Go modules, Docker Hub, and GHCR.
 
-Set the repository variable `SELF_HOSTED_RUNNER` to `true` under **Settings → Secrets and variables → Actions → Variables** to use that runner for pushes to `main` and release tags. Pull requests and feature branches use GitHub-hosted runners. Keep the variable unset or `false` for a public repository.
+Set the repository variable `SELF_HOSTED_RUNNER` to `true` under **Settings → Secrets and variables → Actions → Variables** to use that runner for pushes to `main` and release tags. Pull requests and feature branches use GitHub-hosted runners. Public repository jobs always use GitHub-hosted runners.
 
 ## License
 
 Copyright (c) 2026 Radek Sipka.
 
-Reacher CM Sync is licensed under the [GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`). The [portal icon notice](internal/portal/static/reachercm-icon.LICENSE.txt) records the icon's MIT license and attribution. Use the Git tag or commit recorded in a release or image to find its corresponding source.
+Reacher CM Sync is licensed under the [GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`). The [portal icon notice](internal/portal/static/reachercm-icon.LICENSE.txt) records the icon's MIT license and attribution. Release downloads include corresponding source and notices. Both images include the Sync notices under `/licenses`, and the portal links to the running build’s source.

@@ -134,8 +134,10 @@ func TestAccountPortal(t *testing.T) {
 
 	signIn := get("/sign-in", http.StatusOK)
 	const footer = `<footer class="portal-footer">`
-	if strings.Contains(signIn, footer) {
-		t.Fatal("server build footer is visible before sign-in")
+	_, signInFooter, ok := strings.Cut(signIn, footer)
+	if !ok || !strings.Contains(signInFooter, `href="`+serverBuild.SourceURL()+`"`) ||
+		strings.Contains(signInFooter, `title="`+serverBuild.Commit+`"`) {
+		t.Fatal("the signed-out footer must link to the source without displaying build metadata")
 	}
 	submit("/sign-in", url.Values{"username": {"owner"}, "password": {testPassword}}, http.StatusForbidden)
 	foreign := credentials(signIn, "owner", testPassword, "")
