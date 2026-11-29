@@ -67,6 +67,7 @@ type page struct {
 	UserQuery         string
 	UserNext          string
 	AdminLink         string
+	AdminResetUser    string
 	VaultMembers      []store.VaultMember
 	VaultStatuses     []store.VaultStatus
 	VaultHistory      store.VaultHistory

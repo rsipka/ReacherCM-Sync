@@ -79,7 +79,9 @@ Administrators can issue reset links for regular users, so grant this role only 
 
 Under **Vaults**, owners can set a portal label and revoke a shared vault grant. Revocation pauses uploads until the vault owner completes key rotation in Reacher CM.
 
-Share the resulting link privately. Invitations expire after 24 hours. Reset links expire after 30 minutes. Each link works once. A successful reset ends existing browser sessions for that account. In **Settings → Registration**, an administrator can let anyone who can reach the portal register.
+Share the resulting link privately. Invitations expire after 24 hours. Reset links expire after 30 minutes. Each link works once. A successful password change or reset ends the account’s browser sessions and cancels unredeemed device approvals. Enrolled devices stay connected. After the password reset is complete, open the user in **Users** and select **Revoke all sessions and devices** if every installation needs to sign in again. For a server administrator account, sign in to the account and remove installations from **Devices**.
+
+In **Settings → Registration**, an administrator can let anyone who can reach the portal register.
 
 ### Manage account access
 

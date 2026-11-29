@@ -373,7 +373,7 @@ func updatePassword(ctx context.Context, tx pgx.Tx, accountID int64, hash string
 	}
 	for _, query := range []string{
 		`DELETE FROM device_pairings WHERE account_id=$1`,
-		`DELETE FROM device_authorizations WHERE account_id=$1 AND redirect_uri='urn:reachercm:mobile'`,
+		`DELETE FROM device_authorizations WHERE account_id=$1`,
 		`DELETE FROM vault_device_links USING devices WHERE recipient=devices.id AND devices.account_id=$1`,
 	} {
 		if _, err := tx.Exec(ctx, query, accountID); err != nil {

@@ -184,6 +184,7 @@
   "Enable two-factor authentication": "Είσοδος ελέγχου ταυτότητας δύο παραγόντων",
   "End": "Τέλος",
   "Enrolled": "Εγκυστεμένοι",
+  "Enrolled devices stay connected after a password reset. To disconnect them, open {0} after the reset and select {1}.": "Οι ήδη εγγεγραμμένες συσκευές παραμένουν συνδεδεμένες μετά την επαναφορά του κωδικού πρόσβασης. Για να τις αποσυνδέσετε, ανοίξτε μετά την επαναφορά το {0} και επιλέξτε {1}.",
   "Enrolled devices will appear here when you {0}.": "Εγκατεστημένες συσκευές θα εμφανιστούν εδώ όταν είστε {0}.",
   "Enter a JSON list of quoted keys in the order you want. Available keys: {0}.": "Εισάγετε μια λίστα JSON με τα αναφερόμενων κλειδιών στη σειρά που θέλετε. Διαθέσιμα κλειδιά: {0}.",
   "Enter a JSON list of quoted keys in the order you want. Available keys: {0}. Enter null for the built-in selection.": "Εισάγετε μια λίστα JSON με τα αναφερόμενων κλειδιών στη σειρά που θέλετε. Διαθέσιμα κλειδιά: {0}. Εισάγετε null για την ενσωματωμένη επιλογή.",

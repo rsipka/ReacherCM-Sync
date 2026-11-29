@@ -184,6 +184,7 @@
   "Enable two-factor authentication": "Включите двухфакторную аутентификацию",
   "End": "Конец",
   "Enrolled": "Зарегистрировано",
+  "Enrolled devices stay connected after a password reset. To disconnect them, open {0} after the reset and select {1}.": "Зарегистрированные устройства остаются подключёнными после сброса пароля. Чтобы отключить их, после сброса откройте {0} и выберите {1}.",
   "Enrolled devices will appear here when you {0}.": "Зарегистрированные устройства появятся здесь, когда вы {0}.",
   "Enter a JSON list of quoted keys in the order you want. Available keys: {0}.": "Введите список цитируемых ключей JSON в том порядке, который вы хотите. Доступные ключи: {0}.",
   "Enter a JSON list of quoted keys in the order you want. Available keys: {0}. Enter null for the built-in selection.": "Введите список цитируемых ключей JSON в том порядке, который вы хотите. Доступные ключи: {0}. Введите null для встроенного выбора.",

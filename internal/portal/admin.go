@@ -8,10 +8,10 @@ import (
 )
 
 func (p *Portal) adminUsers(w http.ResponseWriter, r *http.Request, account store.Account) {
-	p.renderAdminUsers(w, r, account, "")
+	p.renderAdminUsers(w, r, account, "", "")
 }
 
-func (p *Portal) renderAdminUsers(w http.ResponseWriter, r *http.Request, account store.Account, link string) {
+func (p *Portal) renderAdminUsers(w http.ResponseWriter, r *http.Request, account store.Account, link, resetUser string) {
 	query, after := Username(r.URL.Query().Get("q")), Username(r.URL.Query().Get("after"))
 	if len(query) > 32 || len(after) > 32 {
 		localizedError(w, r, "User search is limited to 32 characters.", http.StatusBadRequest)
@@ -24,7 +24,7 @@ func (p *Portal) renderAdminUsers(w http.ResponseWriter, r *http.Request, accoun
 	}
 	data := page{
 		Title: "Users", View: "admin-users", Session: account.Username, Users: users,
-		UserQuery: query, AdminLink: link, AllowRegistration: requestSettings(r).registration == "open",
+		UserQuery: query, AdminLink: link, AdminResetUser: resetUser, AllowRegistration: requestSettings(r).registration == "open",
 	}
 	if r.URL.Query().Get("access") == "deleted" {
 		data.Message = "Account deleted."
@@ -71,7 +71,7 @@ func (p *Portal) issueAdminLink(w http.ResponseWriter, r *http.Request, account 
 		link.Path = "/reset-password"
 	}
 	link.Fragment = token
-	p.renderAdminUsers(w, r, account, link.String())
+	p.renderAdminUsers(w, r, account, link.String(), username)
 }
 
 func (p *Portal) adminUser(w http.ResponseWriter, r *http.Request, account store.Account) {
