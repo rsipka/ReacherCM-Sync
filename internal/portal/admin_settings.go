@@ -12,23 +12,25 @@ import (
 )
 
 type settingsPage struct {
-	Revision      int64
-	Registration  string
-	OIDCEnabled   bool
-	OIDCActive    bool
-	OIDCIssuer    string
-	OIDCName      string
-	OIDCClientID  string
-	OIDCHasSecret bool
-	SMTPEnabled   bool
-	SMTPHost      string
-	SMTPPort      int
-	SMTPTLS       string
-	SMTPFrom      string
-	SMTPUsername  string
-	SMTPHasSecret bool
-	CanSaveSecret bool
-	TestRecipient string
+	Revision         int64
+	Registration     string
+	OIDCEnabled      bool
+	OIDCActive       bool
+	OIDCIssuer       string
+	OIDCName         string
+	OIDCClientID     string
+	OIDCHasSecret    bool
+	GoogleOIDCActive bool
+	AppleOIDCActive  bool
+	SMTPEnabled      bool
+	SMTPHost         string
+	SMTPPort         int
+	SMTPTLS          string
+	SMTPFrom         string
+	SMTPUsername     string
+	SMTPHasSecret    bool
+	CanSaveSecret    bool
+	TestRecipient    string
 }
 
 func (p *Portal) adminSettings(w http.ResponseWriter, r *http.Request, account store.Account) {
@@ -67,8 +69,10 @@ func (p *Portal) renderSettings(w http.ResponseWriter, r *http.Request, account 
 			Revision: current.revision, Registration: current.registration,
 			OIDCEnabled: current.oidcEnabled, OIDCActive: current.provider != nil,
 			OIDCIssuer: current.oidcConfig.Issuer, OIDCName: current.oidcConfig.Name, OIDCClientID: current.oidcConfig.ClientID,
-			OIDCHasSecret: current.oidcConfig.ClientSecret != "",
-			SMTPEnabled:   current.smtp.Enabled, SMTPHost: current.smtp.Host, SMTPPort: current.smtp.Port,
+			OIDCHasSecret:    current.oidcConfig.ClientSecret != "",
+			GoogleOIDCActive: current.oidcProvider(oidcGoogle) != nil,
+			AppleOIDCActive:  current.oidcProvider(oidcApple) != nil,
+			SMTPEnabled:      current.smtp.Enabled, SMTPHost: current.smtp.Host, SMTPPort: current.smtp.Port,
 			SMTPTLS: current.smtp.TLS, SMTPFrom: current.smtp.From, SMTPUsername: current.smtp.Username,
 			SMTPHasSecret: current.smtp.Password != "", CanSaveSecret: p.settings.key != nil, TestRecipient: account.Email,
 		},
@@ -116,6 +120,7 @@ func (p *Portal) changeServerSettings(w http.ResponseWriter, r *http.Request, ac
 	}
 	candidate := p.settings.resolve(revision+1, overrides)
 	candidate.provider = current.provider
+	candidate.namedOIDC = current.namedOIDC
 	switch section {
 	case "oidc":
 		candidate.provider = nil

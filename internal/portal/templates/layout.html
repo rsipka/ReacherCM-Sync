@@ -148,11 +148,11 @@
     <button class="button primary" type="submit">{{$.T "Sign in"}}</button>
   </form>
   {{if .PasskeysEnabled}}{{template "passkey-sign-in" .}}{{end}}
-  {{if .OIDCName}}
-    <form class="fields" action="/oidc/sign-in" method="post">
-      {{template "csrf" .}}
-      {{template "request" .}}
-      <button class="button secondary" type="submit">{{$.T "Continue with {0}" .OIDCName}}</button>
+  {{range .OIDCProviders}}
+    <form class="fields" action="{{.SignInPath}}" method="post">
+      {{template "csrf" $}}
+      {{template "request" $}}
+      <button class="button secondary" type="submit">{{$.T "Continue with {0}" .Name}}</button>
     </form>
   {{end}}
   <div class="links">

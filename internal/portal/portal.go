@@ -60,8 +60,7 @@ type page struct {
 	AccountSection    string
 	Settings          *settingsPage
 	Backups           *backupsPage
-	OIDCName          string
-	OIDCLinked        bool
+	OIDCProviders     []oidcProviderPage
 	ServerAdmin       bool
 	Users             []store.AdminUser
 	ManagedUser       *store.AdminAccount
@@ -169,6 +168,10 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("GET /oidc/callback", whenOIDC(p.oidcCallback))
 	mux.HandleFunc("POST /account/oidc/link", whenOIDC(p.signedIn(p.beginOIDCLink)))
 	mux.HandleFunc("POST /account/oidc/unlink", whenOIDC(p.signedIn(p.unlinkOIDC)))
+	mux.HandleFunc("POST /oidc/{provider}/sign-in", whenOIDC(p.beginOIDCSignIn))
+	mux.HandleFunc("GET /oidc/{provider}/callback", whenOIDC(p.oidcCallback))
+	mux.HandleFunc("POST /account/oidc/{provider}/link", whenOIDC(p.signedIn(p.beginOIDCLink)))
+	mux.HandleFunc("POST /account/oidc/{provider}/unlink", whenOIDC(p.signedIn(p.unlinkOIDC)))
 	mux.HandleFunc("GET /reset-password", p.resetPage)
 	mux.HandleFunc("POST /reset-password", p.resetPassword)
 	mux.HandleFunc("GET /devices", p.signedIn(p.devices))
@@ -361,22 +364,28 @@ func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data
 		}
 		data.Passkeys = keys
 	}
-	if provider := requestSettings(r).provider; provider != nil {
-		switch {
-		case data.View == "sign-in" && !data.AllowSetup:
-			data.OIDCName = provider.name
-		case data.AccountSection == "sign-in" && account.ID != 0:
-			linked, err := p.store.OIDCLinked(r.Context(), account.ID, provider.issuer)
-			if err != nil {
-				fail(w, err)
-				return
+	signIn := data.View == "sign-in" && !data.AllowSetup
+	accountSignIn := data.AccountSection == "sign-in" && account.ID != 0
+	if signIn || accountSignIn {
+		var origins []string
+		for _, provider := range requestSettings(r).oidcProviders() {
+			view := oidcProviderPage{Kind: provider.kind, Name: provider.name}
+			if accountSignIn {
+				linked, err := p.store.OIDCLinked(r.Context(), account.ID, provider.issuer)
+				if err != nil {
+					fail(w, err)
+					return
+				}
+				view.Linked = linked
 			}
-			data.OIDCName, data.OIDCLinked = provider.name, linked
+			data.OIDCProviders = append(data.OIDCProviders, view)
+			if !view.Linked {
+				origins = append(origins, provider.authorizationOrigin)
+			}
 		}
-		// Chromium applies form-action to the redirect from an OIDC form.
-		// Allow only the configured authorization origin on pages with one.
-		if data.OIDCName != "" && (data.View == "sign-in" || !data.OIDCLinked) {
-			allowFormRedirect(w, provider.authorizationOrigin)
+		// Chromium applies form-action to redirects from provider forms.
+		if len(origins) != 0 {
+			allowFormRedirect(w, strings.Join(origins, " "))
 		}
 	}
 	data.Host = p.publicURL.Host

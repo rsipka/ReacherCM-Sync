@@ -105,16 +105,16 @@
       <div>{{template "new-password" .}}</div>
       <button class="button primary" type="submit">{{$.T "Change password"}}</button>
     </form>
-    {{if .OIDCName}}
-      <h3>{{$.T "Sign-in provider"}}</h3>
-      {{if .OIDCLinked}}<p class="muted">{{$.T "Linked to {0}." .OIDCName}}</p>{{else}}<p class="muted">{{$.T "Link {0} to sign in to this account with that provider." .OIDCName}}</p>{{end}}
-      <form class="fields account-form" action="/account/oidc/{{if .OIDCLinked}}unlink{{else}}link{{end}}" method="post">
-        {{template "csrf" .}}
+    {{range .OIDCProviders}}
+      <h3>{{.Name}}</h3>
+      {{if .Linked}}<p class="muted">{{$.T "Linked to {0}." .Name}}</p>{{else}}<p class="muted">{{$.T "Link {0} to sign in to this account with that provider." .Name}}</p>{{end}}
+      <form class="fields account-form" action="{{.ManagePath}}" method="post">
+        {{template "csrf" $}}
         <div>
-          <label for="oidc-password">{{$.T "Current password for provider changes"}}</label>
-          <input id="oidc-password" name="oidc_password" type="password" autocomplete="current-password" required maxlength="1024">
+          <label for="oidc-password{{if .Kind}}-{{.Kind}}{{end}}">{{$.T "Current password for provider changes"}}</label>
+          <input id="oidc-password{{if .Kind}}-{{.Kind}}{{end}}" name="oidc_password" type="password" autocomplete="current-password" required maxlength="1024">
         </div>
-        <button class="button secondary" type="submit">{{if .OIDCLinked}}{{$.T "Unlink"}}{{else}}{{$.T "Link"}}{{end}} {{.OIDCName}}</button>
+        <button class="button secondary" type="submit">{{if .Linked}}{{$.T "Unlink"}}{{else}}{{$.T "Link"}}{{end}} {{.Name}}</button>
       </form>
     {{end}}
     {{if .PasskeysEnabled}}{{template "account-passkeys" .}}{{end}}

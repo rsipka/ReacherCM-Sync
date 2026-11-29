@@ -17,6 +17,28 @@ import (
 
 const oidcFlowLifetime = 10 * time.Minute
 
+type oidcKind string
+
+const (
+	oidcCustom oidcKind = ""
+	oidcGoogle oidcKind = "google"
+	oidcApple  oidcKind = "apple"
+)
+
+func (kind oidcKind) path(prefix, action string) string {
+	if kind == oidcCustom {
+		return prefix + "/" + action
+	}
+	return prefix + "/" + string(kind) + "/" + action
+}
+
+func (kind oidcKind) flowCookie() string {
+	if kind == oidcCustom {
+		return "oidc_flow"
+	}
+	return "oidc_flow_" + string(kind)
+}
+
 type OIDCConfig struct {
 	Issuer       string
 	Name         string
@@ -25,6 +47,8 @@ type OIDCConfig struct {
 }
 
 type OIDCProvider struct {
+	kind                oidcKind
+	clientSecret        func(time.Time) (string, error)
 	authorizationOrigin string
 	issuer              string
 	name                string
@@ -38,11 +62,15 @@ func LoadOIDC(ctx context.Context, config OIDCConfig, publicURL *url.URL) (*OIDC
 }
 
 func loadOIDC(ctx context.Context, config OIDCConfig, publicURL *url.URL, transport http.RoundTripper) (*OIDCProvider, error) {
+	return loadOIDCProvider(ctx, config, publicURL, transport, oidcCustom, nil)
+}
+
+func loadOIDCProvider(ctx context.Context, config OIDCConfig, publicURL *url.URL, transport http.RoundTripper, kind oidcKind, clientSecret func(time.Time) (string, error)) (*OIDCProvider, error) {
 	issuer, err := secureOIDCURL(config.Issuer)
 	if err != nil || issuer.RawQuery != "" || issuer.ForceQuery {
 		return nil, errors.New("OIDC_ISSUER must be an HTTPS issuer URL without a query or fragment")
 	}
-	if !validLabel(config.Name) || config.ClientID == "" || config.ClientSecret == "" {
+	if !validLabel(config.Name) || config.ClientID == "" || (config.ClientSecret == "" && clientSecret == nil) {
 		return nil, errors.New("OIDC requires a valid provider name, client ID, and client secret")
 	}
 	client := &http.Client{
@@ -73,13 +101,19 @@ func loadOIDC(ctx context.Context, config OIDCConfig, publicURL *url.URL, transp
 		}
 	}
 	callback := *publicURL
-	callback.Path = "/oidc/callback"
+	callback.Path = kind.path("/oidc", "callback")
+	scopes := []string{oidc.ScopeOpenID}
+	if kind == oidcApple {
+		scopes = nil
+		endpoint.AuthStyle = oauth2.AuthStyleInParams
+	}
 	return &OIDCProvider{
+		kind: kind, clientSecret: clientSecret,
 		authorizationOrigin: authorization.Scheme + "://" + authorization.Host,
 		issuer:              config.Issuer, name: config.Name, client: client,
 		oauth: oauth2.Config{
 			ClientID: config.ClientID, ClientSecret: config.ClientSecret,
-			RedirectURL: callback.String(), Endpoint: endpoint, Scopes: []string{oidc.ScopeOpenID},
+			RedirectURL: callback.String(), Endpoint: endpoint, Scopes: scopes,
 		},
 		verifier: provider.VerifierContext(oidc.ClientContext(context.Background(), client), &oidc.Config{ClientID: config.ClientID}),
 	}, nil
@@ -99,7 +133,18 @@ func secureOIDCURL(raw string) (*url.URL, error) {
 
 func (provider *OIDCProvider) identity(ctx context.Context, code string, flow store.OIDCFlow) (string, error) {
 	ctx = oidc.ClientContext(ctx, provider.client)
-	tokens, err := provider.oauth.Exchange(ctx, code, oauth2.VerifierOption(flow.Verifier))
+	client := provider.oauth
+	var options []oauth2.AuthCodeOption
+	if provider.kind == oidcApple {
+		secret, err := provider.clientSecret(time.Now())
+		if err != nil {
+			return "", err
+		}
+		client.ClientSecret = secret
+	} else {
+		options = append(options, oauth2.VerifierOption(flow.Verifier))
+	}
+	tokens, err := client.Exchange(ctx, code, options...)
 	if err != nil {
 		return "", fmt.Errorf("OIDC code exchange failed: %w", err)
 	}
@@ -156,24 +201,33 @@ func (p *Portal) beginOIDCLink(w http.ResponseWriter, r *http.Request, account s
 }
 
 func (p *Portal) beginOIDC(w http.ResponseWriter, r *http.Request, flow store.OIDCFlow) {
-	provider := requestSettings(r).provider
+	provider := requestSettings(r).oidcProvider(oidcKind(r.PathValue("provider")))
 	if !p.allowAttempt(r, "") {
 		localizedError(w, r, "Too many requests. Try again shortly.", http.StatusTooManyRequests)
 		return
 	}
 	state, browser := store.NewToken(), store.NewToken()
-	flow.Nonce, flow.Verifier = store.NewToken(), oauth2.GenerateVerifier()
+	flow.Nonce = store.NewToken()
+	options := []oauth2.AuthCodeOption{oidc.Nonce(flow.Nonce)}
+	if provider.kind == oidcApple {
+		// Apple allows a query callback for code-only requests without scopes.
+		// It can use the existing SameSite=Lax session and flow cookies.
+		options = append(options, oauth2.SetAuthURLParam("response_mode", "query"))
+	} else {
+		flow.Verifier = oauth2.GenerateVerifier()
+		options = append(options, oauth2.S256ChallengeOption(flow.Verifier))
+	}
 	if err := p.store.StartOIDCFlow(r.Context(), provider.issuer, provider.oauth.ClientID,
 		state, browser, p.cookie(r, "session"), flow); err != nil {
 		fail(w, err)
 		return
 	}
-	p.setCookie(w, "oidc_flow", browser, oidcFlowLifetime)
-	redirect(w, r, provider.oauth.AuthCodeURL(state, oidc.Nonce(flow.Nonce), oauth2.S256ChallengeOption(flow.Verifier)))
+	p.setCookie(w, provider.kind.flowCookie(), browser, oidcFlowLifetime)
+	redirect(w, r, provider.oauth.AuthCodeURL(state, options...))
 }
 
 func (p *Portal) oidcCallback(w http.ResponseWriter, r *http.Request) {
-	provider := requestSettings(r).provider
+	provider := requestSettings(r).oidcProvider(oidcKind(r.PathValue("provider")))
 	query := r.URL.Query()
 	if len(query["state"]) != 1 {
 		localizedError(w, r, "This sign-in request expired or could not be verified. Start again.", http.StatusBadRequest)
@@ -181,7 +235,7 @@ func (p *Portal) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	session := p.cookie(r, "session")
 	flow, err := p.store.ConsumeOIDCFlow(r.Context(), provider.issuer, provider.oauth.ClientID,
-		query.Get("state"), p.cookie(r, "oidc_flow"), session)
+		query.Get("state"), p.cookie(r, provider.kind.flowCookie()), session)
 	if errors.Is(err, store.ErrGrant) {
 		localizedError(w, r, "This sign-in request expired or could not be verified. Start again.", http.StatusBadRequest)
 		return
@@ -190,7 +244,7 @@ func (p *Portal) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	p.setCookie(w, "oidc_flow", "", -time.Second)
+	p.setCookie(w, provider.kind.flowCookie(), "", -time.Second)
 	if len(query["code"]) != 1 || query.Get("code") == "" || query.Has("error") {
 		p.oidcFailure(w, r, flow, "The provider did not complete sign-in.")
 		return
@@ -268,7 +322,7 @@ func (p *Portal) verifyOIDCPassword(w http.ResponseWriter, r *http.Request, acco
 }
 
 func (p *Portal) unlinkOIDC(w http.ResponseWriter, r *http.Request, account store.Account) {
-	provider := requestSettings(r).provider
+	provider := requestSettings(r).oidcProvider(oidcKind(r.PathValue("provider")))
 	hash, ok := p.verifyOIDCPassword(w, r, account)
 	if !ok {
 		return
@@ -282,7 +336,7 @@ func (p *Portal) unlinkOIDC(w http.ResponseWriter, r *http.Request, account stor
 
 func whenOIDC(handler http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if requestSettings(r).provider == nil {
+		if requestSettings(r).oidcProvider(oidcKind(r.PathValue("provider"))) == nil {
 			http.NotFound(w, r)
 			return
 		}

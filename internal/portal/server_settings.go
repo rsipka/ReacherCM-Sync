@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
@@ -22,6 +23,8 @@ type SettingsDefaults struct {
 	Registration string
 	OIDCEnabled  bool
 	OIDC         OIDCConfig
+	GoogleOIDC   GoogleOIDCConfig
+	AppleOIDC    AppleOIDCConfig
 	SMTP         SMTPConfig
 
 	BackupRoot string
@@ -67,6 +70,7 @@ type runtimeSettings struct {
 	oidcEnabled  bool
 	oidcConfig   OIDCConfig
 	provider     *OIDCProvider
+	namedOIDC    [2]*OIDCProvider
 	smtp         SMTPConfig
 }
 
@@ -104,12 +108,35 @@ func NewWithSettings(ctx context.Context, s *store.Store, origin *url.URL, maxBy
 		return nil, err
 	}
 	current := settings.resolve(revision, overrides)
-	if current.oidcEnabled {
-		current.provider, err = LoadOIDC(ctx, current.oidcConfig, origin)
-		if err != nil {
-			slog.Warn("OIDC is unavailable. Local sign-in and server settings remain available.", "reason", err.Error())
-		}
+	var providers sync.WaitGroup
+	load := func(name string, destination **OIDCProvider, loader func(context.Context) (*OIDCProvider, error)) {
+		providers.Go(func() {
+			discovery, cancel := context.WithTimeout(ctx, 8*time.Second)
+			defer cancel()
+			provider, err := loader(discovery)
+			if err != nil {
+				slog.Warn("OIDC provider is unavailable. Local sign-in remains available.", "provider", name, "reason", err.Error())
+				return
+			}
+			*destination = provider
+		})
 	}
+	if current.oidcEnabled {
+		load("custom", &current.provider, func(ctx context.Context) (*OIDCProvider, error) {
+			return LoadOIDC(ctx, current.oidcConfig, origin)
+		})
+	}
+	if defaults.GoogleOIDC != (GoogleOIDCConfig{}) {
+		load("google", &current.namedOIDC[0], func(ctx context.Context) (*OIDCProvider, error) {
+			return loadGoogleOIDC(ctx, defaults.GoogleOIDC, origin, nil)
+		})
+	}
+	if defaults.AppleOIDC != (AppleOIDCConfig{}) {
+		load("apple", &current.namedOIDC[1], func(ctx context.Context) (*OIDCProvider, error) {
+			return loadAppleOIDC(ctx, defaults.AppleOIDC, origin, nil)
+		})
+	}
+	providers.Wait()
 	settings.current.Store(current)
 	return newPortal(s, origin, maxBytes, settings), nil
 }

@@ -47,6 +47,12 @@
 {{define "settings-oidc"}}
   <section id="oidc" class="settings-section" aria-labelledby="oidc-title">
     <h2 id="oidc-title">{{$.T "OpenID Connect"}}</h2>
+    <p class="muted">{{$.T "Configure Google and Apple sign-in in the deployment environment."}}</p>
+    <dl class="device-meta">
+      <div><dt>Google{{if .Settings.GoogleOIDCActive}} · {{$.T "Active"}}{{end}}</dt><dd><code>{{.PublicURL}}/oidc/google/callback</code></dd></div>
+      <div><dt>Apple{{if .Settings.AppleOIDCActive}} · {{$.T "Active"}}{{end}}</dt><dd><code>{{.PublicURL}}/oidc/apple/callback</code></dd></div>
+    </dl>
+    <h3>{{$.T "Custom provider"}}</h3>
     <p class="muted">{{$.T "Let users sign in with a linked identity provider. Register this redirect URL with the provider:"}} <code>{{.PublicURL}}/oidc/callback</code>.</p>
     {{if and .Settings.OIDCEnabled (not .Settings.OIDCActive)}}
       <p class="notice error" role="status">{{$.T "OpenID Connect is enabled but unavailable. Check the settings and save again to retry provider discovery."}}</p>
