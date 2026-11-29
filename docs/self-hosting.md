@@ -322,11 +322,48 @@ The Compose stack uses one app instance. Runtime settings changes apply to that 
 
 ### OpenID Connect
 
-The portal supports one OpenID Connect provider. Register a confidential web client with the provider using the authorization code flow and PKCE with `S256`. Use the redirect URL shown in Settings, which is the public portal URL plus `/oidc/callback`. The issuer, authorization endpoint, token endpoint, and signing-key endpoint must use HTTPS.
+The portal can show Google, Apple, and a custom OpenID Connect provider together. Enable the named providers through the deployment environment. In **Account Settings → Sign-in methods**, users sign in with their local account and confirm their current password to link each provider. They can then use it at portal sign-in and when approving a Reacher CM device. Each link identifies a provider account by issuer and subject. Existing local sign-in, two-factor authentication, and enrollment rules also apply to provider sign-in.
 
-Enable OpenID Connect in **Settings**, provide the issuer URL, display name, client ID and client secret, and save. The server checks provider discovery before applying the change. If discovery fails during startup, local sign-in and Settings remain available so an administrator can fix the provider configuration. To supply deployment defaults, set `OIDC_ENABLED`, `OIDC_ISSUER`, `OIDC_NAME`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`.
+#### Google
 
-Users first sign in with their local username and password and link the provider under **Account Settings → Sign-in methods**. They can then use **Continue with** on the sign-in page, including when approving a Reacher CM device. Disable the option in **Settings** to turn off provider sign-in. Local sign-in, saved links, existing sessions, and enrolled devices remain available.
+In Google Cloud, create an OAuth client of type **Web application**. Register the exact public portal origin plus `/oidc/google/callback` as an authorized redirect URI, then add the client credentials to the app environment and recreate the app service.
+
+```dotenv
+OIDC_GOOGLE_CLIENT_ID=your-google-web-client-id
+OIDC_GOOGLE_CLIENT_SECRET=
+```
+
+[Google OpenID Connect setup](https://developers.google.com/identity/openid-connect/openid-connect)
+
+#### Apple
+
+Create a **Services ID** associated with a primary App ID enabled for Sign in with Apple. Register the portal's public domain and the full HTTPS return URL ending in `/oidc/apple/callback`. Create a Sign in with Apple key for the same primary App ID and download its `.p8` file. The portal uses the Services ID as its client ID.
+
+```dotenv
+OIDC_APPLE_CLIENT_ID=com.example.sync
+OIDC_APPLE_TEAM_ID=
+OIDC_APPLE_KEY_ID=
+OIDC_APPLE_PRIVATE_KEY_FILE=/run/secrets/reachersync-apple.p8
+```
+
+For Compose, add a read-only bind mount to your deployment override. Keep the key outside the repository and make it readable by the app's container user, UID 65532.
+
+```yaml
+services:
+  app:
+    volumes:
+      - /srv/reachersync/secrets/apple-sign-in.p8:/run/secrets/reachersync-apple.p8:ro
+```
+
+Recreate the app service after adding the settings or replacing the key. Sync signs a five-minute client secret for each token exchange. Keep the same Services ID and Team ID when rotating the key to preserve existing links.
+
+[Apple web configuration](https://developer.apple.com/help/account/capabilities/configure-sign-in-with-apple-for-the-web) · [Apple token validation](https://developer.apple.com/documentation/signinwithapplerestapi/generate-and-validate-tokens)
+
+#### Custom provider
+
+Configure a confidential client with authorization code flow and PKCE using `S256`. The redirect URL is your public portal origin plus `/oidc/callback`. The issuer, authorization endpoint, token endpoint, and signing-key endpoint must use HTTPS. In **Settings → OpenID Connect**, enter the issuer URL, display name, client ID, and client secret. Deployment defaults use `OIDC_ENABLED`, `OIDC_ISSUER`, `OIDC_NAME`, `OIDC_CLIENT_ID`, and `OIDC_CLIENT_SECRET`.
+
+A working custom configuration for the same issuer takes precedence over the named provider. When switching to the named provider, register its new callback and disable the custom entry. Existing links use the same issuer and subject. If discovery fails for a provider at startup, local sign-in and the other available providers remain usable.
 
 ### Email (SMTP)
 

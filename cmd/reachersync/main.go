@@ -134,6 +134,13 @@ func run(args []string) error {
 			Issuer: os.Getenv("OIDC_ISSUER"), Name: env("OIDC_NAME", "OpenID Connect"),
 			ClientID: os.Getenv("OIDC_CLIENT_ID"), ClientSecret: os.Getenv("OIDC_CLIENT_SECRET"),
 		},
+		GoogleOIDC: portal.GoogleOIDCConfig{
+			ClientID: os.Getenv("OIDC_GOOGLE_CLIENT_ID"), ClientSecret: os.Getenv("OIDC_GOOGLE_CLIENT_SECRET"),
+		},
+		AppleOIDC: portal.AppleOIDCConfig{
+			ClientID: os.Getenv("OIDC_APPLE_CLIENT_ID"), TeamID: os.Getenv("OIDC_APPLE_TEAM_ID"),
+			KeyID: os.Getenv("OIDC_APPLE_KEY_ID"), PrivateKeyFile: os.Getenv("OIDC_APPLE_PRIVATE_KEY_FILE"),
+		},
 		SMTP: portal.SMTPConfig{
 			Enabled: smtpEnabled, Host: os.Getenv("SMTP_HOST"), Port: smtpPort, TLS: smtpTLS,
 			From: os.Getenv("SMTP_FROM"), Username: os.Getenv("SMTP_USERNAME"), Password: os.Getenv("SMTP_PASSWORD"),

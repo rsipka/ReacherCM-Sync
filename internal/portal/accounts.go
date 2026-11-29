@@ -119,7 +119,9 @@ func (p *Portal) signOut(w http.ResponseWriter, r *http.Request) {
 func (p *Portal) clearSession(w http.ResponseWriter) {
 	p.setCookie(w, "session", "", -time.Second)
 	p.setCookie(w, "csrf", "", -time.Second)
-	p.setCookie(w, "oidc_flow", "", -time.Second)
+	for _, kind := range []oidcKind{oidcCustom, oidcGoogle, oidcApple} {
+		p.setCookie(w, kind.flowCookie(), "", -time.Second)
+	}
 }
 
 func (p *Portal) registrationPage(w http.ResponseWriter, r *http.Request, mode string) (page, bool) {
