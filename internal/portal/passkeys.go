@@ -221,7 +221,7 @@ func (p *Portal) finishPasskeyRegistration(w http.ResponseWriter, r *http.Reques
 	case err != nil:
 		fail(w, err)
 	default:
-		jsonResponse(w, http.StatusOK, map[string]string{"next": "/account?saved=passkey"})
+		jsonResponse(w, http.StatusOK, map[string]string{"next": accountSignInPath + "?saved=passkey"})
 	}
 }
 
@@ -288,10 +288,9 @@ func rejectPasskeySignIn(w http.ResponseWriter, r *http.Request) {
 
 func (p *Portal) removePasskey(w http.ResponseWriter, r *http.Request, account store.Account) {
 	hash, ok := p.confirmCurrentPassword(w, r, account, func() {
-		p.render(w, r, http.StatusForbidden, page{
-			Title: "Account", View: "account", Session: account.Username,
-			Error: "Enter your current password to remove a passkey.",
-		})
+		data := accountSettingsPage(account, "sign-in")
+		data.Error = "Enter your current password to remove a passkey."
+		p.render(w, r, http.StatusForbidden, data)
 	})
 	if !ok {
 		return
@@ -308,6 +307,6 @@ func (p *Portal) removePasskey(w http.ResponseWriter, r *http.Request, account s
 	case err != nil:
 		fail(w, err)
 	default:
-		redirect(w, r, "/account?saved=passkey-removed")
+		redirect(w, r, accountSignInPath+"?saved=passkey-removed")
 	}
 }

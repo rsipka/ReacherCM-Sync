@@ -104,6 +104,8 @@ func TestAccountPortal(t *testing.T) {
 	get("/healthz", http.StatusNoContent)
 	get("/", http.StatusSeeOther)
 	get("/devices", http.StatusSeeOther)
+	get(accountAppearancePath, http.StatusSeeOther)
+	get(accountSignInPath, http.StatusSeeOther)
 	get("/api/v1/me", http.StatusUnauthorized)
 	get("/admin/users", http.StatusSeeOther)
 	setup := get("/setup", http.StatusOK)
@@ -193,6 +195,25 @@ func TestAccountPortal(t *testing.T) {
 	submit("/sign-in", credentials(get("/sign-in", http.StatusOK), "member", testPassword, ""), http.StatusSeeOther)
 	get("/admin/users", http.StatusForbidden)
 	memberAccount := get("/account", http.StatusOK)
+	for _, tab := range []struct {
+		path, section string
+	}{
+		{"/account", "profile"},
+		{accountAppearancePath, "appearance"},
+		{accountSignInPath, "sign-in"},
+		{mfaPath, "security"},
+	} {
+		body := get(tab.path, http.StatusOK)
+		_, nav, ok := strings.Cut(body, `<nav class="links" aria-label="Account settings sections">`)
+		nav, _, closed := strings.Cut(nav, "</nav>")
+		if !ok || !closed || strings.Count(nav, `aria-current="page"`) != 1 ||
+			!strings.Contains(nav, `href="`+tab.path+`" aria-current="page"`) ||
+			!strings.Contains(body, `<h1>Account Settings</h1>`) ||
+			!strings.Contains(body, `id="account-`+tab.section+`-title"`) ||
+			strings.Count(body, `aria-labelledby="account-`) != 1 {
+			t.Fatalf("account settings page %s did not select and render its section", tab.path)
+		}
+	}
 	if !strings.Contains(memberAccount, "Awaiting verification: <strong>User&#43;tag@example.com</strong>") {
 		t.Fatal("registration email is missing from the account's verification form")
 	}
@@ -212,7 +233,7 @@ func TestAccountPortal(t *testing.T) {
 	if _, conflict, err := db.PatchPreferences(ctx, store.PreferenceOwner{AccountID: member.ID}, 0, map[string]*string{"theme": &appTheme}); err != nil || conflict {
 		t.Fatalf("could not set the synced app theme: conflict=%t, err=%v", conflict, err)
 	}
-	if body := get("/account", http.StatusOK); !strings.Contains(body, `<option value="system" selected>`) ||
+	if body := get(accountAppearancePath, http.StatusOK); !strings.Contains(body, `<option value="system" selected>`) ||
 		!strings.Contains(body, `href="/static/portal-dark.css" media="(prefers-color-scheme: dark)"`) {
 		t.Fatal("saved app theme overrode the portal's System default")
 	}
@@ -220,7 +241,11 @@ func TestAccountPortal(t *testing.T) {
 	themeForm := url.Values{"csrf": {csrf(memberAccount)}, "theme": {"custom"}}
 	submit("/account/theme", themeForm, http.StatusBadRequest)
 	themeForm.Set("theme", "dark")
-	submit("/account/theme", themeForm, http.StatusSeeOther)
+	res, err = client.PostForm(server.URL+"/account/theme", themeForm)
+	checkResponse(t, res, err, http.StatusSeeOther)
+	if res.Header.Get("Location") != accountAppearancePath+"?saved=theme" {
+		t.Fatal("saving the theme did not return to the Appearance tab")
+	}
 	if body := get("/devices", http.StatusOK); !strings.Contains(body, `<meta name="color-scheme" content="dark">`) ||
 		!strings.Contains(body, `href="/static/portal-dark.css">`) {
 		t.Fatal("the saved dark palette was not loaded across the portal")
@@ -232,13 +257,13 @@ func TestAccountPortal(t *testing.T) {
 	}
 	themeForm.Set("theme", "light")
 	submit("/account/theme", themeForm, http.StatusSeeOther)
-	if body := get("/account", http.StatusOK); !strings.Contains(body, `<option value="light" selected>`) ||
+	if body := get(accountAppearancePath, http.StatusOK); !strings.Contains(body, `<option value="light" selected>`) ||
 		strings.Contains(body, `href="/static/portal-dark.css"`) {
 		t.Fatal("the saved light palette was not loaded")
 	}
 	themeForm.Set("theme", "system")
 	submit("/account/theme", themeForm, http.StatusSeeOther)
-	if body := get("/account", http.StatusOK); !strings.Contains(body, `<option value="system" selected>`) {
+	if body := get(accountAppearancePath, http.StatusOK); !strings.Contains(body, `<option value="system" selected>`) {
 		t.Fatal("the portal did not return to the System theme")
 	}
 	themeForm.Set("theme", "dark")
@@ -293,7 +318,7 @@ func TestAccountPortal(t *testing.T) {
 	submit("/sign-in", credentials(signIn, "owner", testPassword, ""), http.StatusUnauthorized)
 	submit("/sign-in", credentials(signIn, "owner", newPassword, ""), http.StatusSeeOther)
 	completeTestBrowserMFA(t, db, client, server.URL)
-	account := get("/account", http.StatusOK)
+	account := get(accountSignInPath, http.StatusOK)
 	submit("/account/password", url.Values{
 		"csrf": {csrf(account)}, "current_password": {testPassword}, "password": {testPassword},
 	}, http.StatusForbidden)

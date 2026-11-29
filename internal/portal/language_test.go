@@ -112,7 +112,7 @@ func TestPortalLanguagePreference(t *testing.T) {
 	}
 
 	signIn()
-	account := get("/account", "cs-CZ", "cs", "Jazyk portálu")
+	account := get(accountAppearancePath, "cs-CZ", "cs", "Jazyk portálu")
 	if !strings.Contains(account, `value="auto" selected`) {
 		t.Fatal("a new account did not default to browser language")
 	}
@@ -120,7 +120,7 @@ func TestPortalLanguagePreference(t *testing.T) {
 	submit("/account/language", url.Values{"language": {"de"}}, http.StatusForbidden)
 	submit("/account/language", url.Values{"language": {"unsupported"}, "csrf": {csrf}}, http.StatusBadRequest)
 	submit("/account/language", url.Values{"language": {"de"}, "csrf": {csrf}}, http.StatusSeeOther)
-	get("/account?saved=language", "cs", "de", "Portalsprache gespeichert.")
+	get(accountAppearancePath+"?saved=language", "cs", "de", "Portalsprache gespeichert.")
 	get("/devices", "fr-CA", "de", "<h1>Geräte</h1>")
 
 	credentials, _, err := db.Credentials(t.Context(), "owner")
@@ -133,11 +133,11 @@ func TestPortalLanguagePreference(t *testing.T) {
 	}
 	submit("/sign-out", url.Values{"csrf": {csrf}}, http.StatusSeeOther)
 	signIn()
-	account = get("/account", "cs-CZ", "de", `value="de" lang="de" selected`)
+	account = get(accountAppearancePath, "cs-CZ", "de", `value="de" lang="de" selected`)
 	csrf = csrfField.FindStringSubmatch(account)[1]
 	submit("/account/language", url.Values{"language": {"auto"}, "csrf": {csrf}}, http.StatusSeeOther)
-	get("/account", "fr-CA", "fr", "Langue du portail")
-	get("/account", "ja-JP", "en", "Portal language")
+	get(accountAppearancePath, "fr-CA", "fr", "Langue du portail")
+	get(accountAppearancePath, "ja-JP", "en", "Portal language")
 }
 
 func TestLocalizedRichMessageEscapesValues(t *testing.T) {

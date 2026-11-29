@@ -166,10 +166,9 @@ func (p *Portal) changeLanguage(w http.ResponseWriter, r *http.Request, account 
 	}
 	choice := r.PostForm.Get("language")
 	if choice != automaticLanguage && choice != "en" && portalMessages[choice] == nil {
-		p.render(w, r, http.StatusBadRequest, page{
-			Title: "Account", View: "account", Session: account.Username,
-			Error: "Choose a supported portal language.",
-		})
+		data := accountSettingsPage(account, "appearance")
+		data.Error = "Choose a supported portal language."
+		p.render(w, r, http.StatusBadRequest, data)
 		return
 	}
 	if err := p.store.UpdatePortalLanguage(r.Context(), account.ID, choice); err != nil {
@@ -180,5 +179,5 @@ func (p *Portal) changeLanguage(w http.ResponseWriter, r *http.Request, account 
 		fail(w, err)
 		return
 	}
-	redirect(w, r, "/account?saved=language")
+	redirect(w, r, accountAppearancePath+"?saved=language")
 }

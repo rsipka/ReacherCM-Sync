@@ -85,5 +85,7 @@ func (p *Portal) allowAccountEmailChange(w http.ResponseWriter, r *http.Request,
 }
 
 func (p *Portal) accountEmailError(w http.ResponseWriter, r *http.Request, account store.Account, status int, email, message string) {
-	p.render(w, r, status, page{Title: "Account", View: "account", Session: account.Username, Email: email, Error: message})
+	data := accountSettingsPage(account, "profile")
+	data.Email, data.Error = email, message
+	p.render(w, r, status, data)
 }

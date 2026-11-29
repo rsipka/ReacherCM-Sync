@@ -80,7 +80,6 @@
       {{else}}
         <p>{{$.T "Email codes are unavailable on this server."}}</p>
       {{end}}
-      <p><a href="/account">{{$.T "Back to account"}}</a></p>
     {{end}}
   {{else}}
     <p>{{$.T "Two-factor authentication is enabled using"}} {{if eq .MFA.Method "totp"}}{{$.T "an authenticator app"}}{{else}}{{$.T "email codes"}}{{end}}.</p>
@@ -96,7 +95,6 @@
       </div>
       <button class="button secondary" type="submit">{{if .MFA.ServerAdmin}}{{$.T "Remove or replace authenticator"}}{{else}}{{$.T "Disable two-factor authentication"}}{{end}}</button>
     </form>
-    <p><a href="/account">{{$.T "Back to account"}}</a></p>
   {{end}}
   {{if or .MFA.NeedsVerification .MFA.NeedsEnrollment}}
     <form class="actions" action="/sign-out" method="post">
