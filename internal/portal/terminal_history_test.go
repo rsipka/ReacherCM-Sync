@@ -11,11 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
 
 func TestTerminalHistoryRelay(t *testing.T) {
-	db, _ := testStore(t)
+	db, databaseURL := testStore(t)
 	ctx := t.Context()
 	grant, err := db.IssueGrant(ctx, "setup", "", time.Minute)
 	if err != nil {
@@ -73,23 +74,23 @@ func TestTerminalHistoryRelay(t *testing.T) {
 		res, err := server.Client().Do(req)
 		return checkResponse(t, res, err, status)
 	}
-	get := func(token string, after int64) store.TerminalHistoryPage {
+	get := func(token string, after store.TerminalHistoryCursor) store.TerminalHistoryPage {
 		t.Helper()
 		var page store.TerminalHistoryPage
-		body := call("GET", fmt.Sprintf("%s?after=%d", path, after), token, nil, http.StatusOK)
+		body := call("GET", fmt.Sprintf("%s?after=%d&anchor=%s", path, after.Revision, after.Anchor), token, nil, http.StatusOK)
 		if err := json.Unmarshal([]byte(body), &page); err != nil {
 			t.Fatal(err)
 		}
 		return page
 	}
-	post := func(token string, cursor int64, records []store.TerminalHistoryRecord, status int) int64 {
+	post := func(token string, cursor store.TerminalHistoryCursor, records []store.TerminalHistoryRecord, status int) store.TerminalHistoryCursor {
 		t.Helper()
 		data, err := json.Marshal(map[string]any{"cursor": cursor, "records": records})
 		if err != nil {
 			t.Fatal(err)
 		}
 		body := call("POST", path, token, data, status)
-		var response struct{ Cursor int64 }
+		var response struct{ Cursor store.TerminalHistoryCursor }
 		if err := json.Unmarshal([]byte(body), &response); err != nil {
 			t.Fatal(err)
 		}
@@ -108,6 +109,7 @@ func TestTerminalHistoryRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	var zero store.TerminalHistoryCursor
 	const run = "ac000000000000000000000000000001"
 	records := make([]store.TerminalHistoryRecord, store.TerminalHistoryPageSize)
 	for i := range records {
@@ -115,18 +117,18 @@ func TestTerminalHistoryRelay(t *testing.T) {
 	}
 	call("GET", path, "", nil, http.StatusUnauthorized)
 	call("GET", path+"?after=-1", a.Access, nil, http.StatusBadRequest)
-	post(a.Access, 0, records[:0], http.StatusBadRequest)
-	first := post(a.Access, 0, records, http.StatusOK)
-	if first != int64(len(records)) || post(a.Access, first, records, http.StatusOK) != first {
+	post(a.Access, zero, records[:0], http.StatusBadRequest)
+	first := post(a.Access, zero, records, http.StatusOK)
+	if first.Revision != int64(len(records)) || !first.Valid() || post(a.Access, first, records, http.StatusOK) != first {
 		t.Fatal("an unchanged retry advanced the cursor")
 	}
-	if post(a.Access, 0, records, http.StatusConflict) != first {
+	if post(a.Access, zero, records, http.StatusConflict) != first {
 		t.Fatal("a stale retry did not report the committed cursor")
 	}
 
 	additional := store.TerminalHistoryRecord{ID: "dd000000000000000000000000000001", RunID: run, Ciphertext: []byte{0xAB}}
 	last := post(b.Access, first, []store.TerminalHistoryRecord{additional}, http.StatusOK)
-	page := get(b.Access, 0)
+	page := get(b.Access, zero)
 	if len(page.Records) != len(records) || !page.HasMore || page.Cursor != first {
 		t.Fatal("first history page has the wrong size or cursor")
 	}
@@ -134,7 +136,7 @@ func TestTerminalHistoryRelay(t *testing.T) {
 	if len(page.Records) != 1 || page.Records[0].ID != additional.ID || page.HasMore || page.Cursor != last {
 		t.Fatal("catch-up page did not contain the final record")
 	}
-	if page := get(outsider.Access, 0); len(page.Records) != 0 || page.Cursor != 0 {
+	if page := get(outsider.Access, zero); len(page.Records) != 0 || page.Cursor != zero {
 		t.Fatal("history crossed the account boundary")
 	}
 
@@ -148,7 +150,7 @@ func TestTerminalHistoryRelay(t *testing.T) {
 	if post(b.Access, deleted, records, http.StatusOK) != deleted {
 		t.Fatal("replaying a child changed a deleted run")
 	}
-	page = get(b.Access, 0)
+	page = get(b.Access, zero)
 	if len(page.Records) != 2 || !page.Records[0].Deleted || !page.Records[1].Deleted || page.Cursor != deleted {
 		t.Fatal("deleted records retained their live ciphertext")
 	}
@@ -181,6 +183,38 @@ func TestTerminalHistoryRelay(t *testing.T) {
 	if successes != 1 || conflicts != 1 || len(get(a.Access, deleted).Records) != 1 {
 		t.Fatal("concurrent writers did not serialize on the cursor")
 	}
+
+	// Restore the stream to the previous head and publish a different
+	// record at the same numeric revision.
+	original := get(a.Access, deleted).Cursor
+	conn, err := pgx.Connect(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, `WITH removed AS (
+        DELETE FROM terminal_history_records WHERE account_id=$1 AND revision=$2 RETURNING octet_length(ciphertext)
+    ) UPDATE terminal_history_streams SET revision=revision-1,
+        storage_bytes=storage_bytes-(SELECT octet_length + 128 FROM removed) WHERE account_id=$1`,
+		owner.ID, original.Revision); err != nil {
+		t.Fatal(err)
+	}
+	replacement := store.TerminalHistoryRecord{ID: "ff000000000000000000000000000092",
+		RunID: "ee000000000000000000000000000001", Ciphertext: []byte{0xFE}}
+	rebuilt := post(b.Access, deleted, []store.TerminalHistoryRecord{replacement}, http.StatusOK)
+	if rebuilt.Revision != original.Revision || rebuilt.Anchor == original.Anchor {
+		t.Fatal("the restored stream reused the original cursor")
+	}
+	call("GET", fmt.Sprintf("%s?after=%d&anchor=%s", path, original.Revision, original.Anchor), a.Access, nil, http.StatusConflict)
+	if post(a.Access, original, []store.TerminalHistoryRecord{replacement}, http.StatusConflict) != rebuilt {
+		t.Fatal("the original cursor still permits mutations")
+	}
+	if page := get(a.Access, deleted); len(page.Records) != 1 || page.Records[0].ID != replacement.ID {
+		t.Fatal("a verified cursor could not fetch the replacement record")
+	}
+	// The old live record used for the first page was removed by a run
+	// deletion, so it can no longer prove the client's position.
+	call("GET", fmt.Sprintf("%s?after=%d&anchor=%s", path, first.Revision, first.Anchor), a.Access, nil, http.StatusConflict)
 
 	if err := db.RevokeDevice(ctx, owner.ID, b.DeviceID); err != nil {
 		t.Fatal(err)
