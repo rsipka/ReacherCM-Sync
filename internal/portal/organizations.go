@@ -19,12 +19,12 @@ func (p *Portal) organizations(w http.ResponseWriter, r *http.Request, account s
 		var err error
 		offset, err = strconv.Atoi(raw)
 		if err != nil || offset < 0 || offset > 1_000_000 {
-			http.Error(w, "Invalid page offset.", http.StatusBadRequest)
+			localizedError(w, r, "Invalid page offset.", http.StatusBadRequest)
 			return
 		}
 	}
 	if data.OrganizationQuery != "" && !validLabel(data.OrganizationQuery) {
-		http.Error(w, "Search is limited to 64 characters.", http.StatusBadRequest)
+		localizedError(w, r, "Search is limited to 64 characters.", http.StatusBadRequest)
 		return
 	}
 	if account.ServerAdmin && r.URL.Query().Get("saved") == "deleted" {
@@ -97,7 +97,7 @@ func (p *Portal) renderOrganization(w http.ResponseWriter, r *http.Request, acco
 		data.AdminOrganization = &summary
 		org.Name = summary.Name
 	}
-	data.Title, data.View, data.Session = org.Name, "organization", account.Username
+	data.TitleName, data.View, data.Session = org.Name, "organization", account.Username
 	data.Organization, data.OrgMembers = org, members
 	p.render(w, r, status, data)
 }
@@ -113,7 +113,7 @@ func (p *Portal) issueOrganizationInvite(w http.ResponseWriter, r *http.Request,
 	}
 	username := Username(r.PostForm.Get("username"))
 	if !usernamePattern.MatchString(username) {
-		http.Error(w, "Enter a valid recipient username.", http.StatusBadRequest)
+		localizedError(w, r, "Enter a valid recipient username.", http.StatusBadRequest)
 		return
 	}
 	token, err := p.store.IssueOrganizationInvite(r.Context(), id, account.ID, username)
@@ -182,7 +182,7 @@ func (p *Portal) joinOrganization(w http.ResponseWriter, r *http.Request) {
 		defer func() { <-p.passwordSlots }()
 		passwordHash = hashPassword(password)
 	} else if !p.allowAttempt(r, username) {
-		http.Error(w, "Too many requests. Try again shortly.", http.StatusTooManyRequests)
+		localizedError(w, r, "Too many requests. Try again shortly.", http.StatusTooManyRequests)
 		return
 	}
 	id, err := p.store.RedeemOrganizationInvite(r.Context(), token, username, email, passwordHash, account.ID)
@@ -211,7 +211,7 @@ func (p *Portal) changeOrganizationMember(w http.ResponseWriter, r *http.Request
 	}
 	username, role := Username(r.PostForm.Get("username")), r.PostForm.Get("role")
 	if !usernamePattern.MatchString(username) || (role != "member" && role != "admin" && role != "remove") {
-		http.Error(w, "Invalid organization member change.", http.StatusBadRequest)
+		localizedError(w, r, "Invalid organization member change.", http.StatusBadRequest)
 		return
 	}
 	if role == "remove" {
@@ -229,11 +229,11 @@ func organizationPageError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, store.ErrOrganization):
 		http.NotFound(w, r)
 	case errors.Is(err, store.ErrOrganizationRole):
-		http.Error(w, "You do not have permission for this organization action.", http.StatusForbidden)
+		localizedError(w, r, "You do not have permission for this organization action.", http.StatusForbidden)
 	case errors.Is(err, store.ErrOrganizationOwner):
-		http.Error(w, "The organization owner cannot be removed.", http.StatusConflict)
+		localizedError(w, r, "The organization owner cannot be removed.", http.StatusConflict)
 	case errors.Is(err, store.ErrOrganizationVaultOwner):
-		http.Error(w, "Transfer the member's shared vaults before removing them.", http.StatusConflict)
+		localizedError(w, r, "Transfer the member's shared vaults before removing them.", http.StatusConflict)
 	default:
 		fail(w, err)
 	}
@@ -250,7 +250,7 @@ func (p *Portal) organizationAudit(w http.ResponseWriter, r *http.Request, accou
 		var err error
 		before, err = strconv.ParseInt(cursor, 10, 64)
 		if err != nil || before <= 0 {
-			http.Error(w, "Invalid audit page cursor.", http.StatusBadRequest)
+			localizedError(w, r, "Invalid audit page cursor.", http.StatusBadRequest)
 			return
 		}
 	}
@@ -259,6 +259,6 @@ func (p *Portal) organizationAudit(w http.ResponseWriter, r *http.Request, accou
 		organizationPageError(w, r, err)
 		return
 	}
-	p.render(w, r, http.StatusOK, page{Title: name + " audit log", View: "organization-audit",
+	p.render(w, r, http.StatusOK, page{Title: "{0} audit log", TitleName: name, View: "organization-audit",
 		Session: account.Username, Organization: store.Organization{ID: org}, AuditEvents: events, AuditNext: next})
 }

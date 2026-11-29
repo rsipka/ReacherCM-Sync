@@ -24,7 +24,10 @@ import (
 //go:embed templates/*.html static/*
 var assets embed.FS
 
-var pages = template.Must(template.New("portal").Funcs(template.FuncMap{"deviceTime": deviceTime, "bundleSize": bundleSize}).ParseFS(assets, "templates/*.html"))
+var pages = template.Must(template.New("portal").Funcs(template.FuncMap{
+	"deviceTime": deviceTime, "bundleSize": bundleSize, "localizedVault": localizeVault,
+	"emphasis": emphasis, "codeText": codeText, "portalLink": portalLink,
+}).ParseFS(assets, "templates/*.html"))
 var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{2,31}$`)
 var serverBuild = buildinfo.Read()
 
@@ -78,6 +81,7 @@ type page struct {
 	PairCode          string
 	PairQR            template.URL
 	InviteURL         string
+	TitleName         string
 	Title             string
 	View              string
 	CSRF              string
@@ -88,6 +92,7 @@ type page struct {
 	EmailCodeActive   bool
 	EmailCanSend      bool
 	EmailMFAEnabled   bool
+	ErrorArgs         []any
 	Error             string
 	Message           string
 	Host              string
@@ -107,6 +112,8 @@ type page struct {
 	OrganizationQuery     string
 	OrganizationNext      int
 
+	Locale            string
+	PortalLanguage    string
 	Theme             string
 	PreferenceGroups  []preferenceGroup
 	EditorRevision    int64
@@ -222,6 +229,7 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("POST /account/email", p.signedIn(p.changeEmail))
 	mux.HandleFunc("POST /account/email/verify", p.signedIn(p.verifyEmail))
 	mux.HandleFunc("POST /account/theme", p.signedIn(p.changeTheme))
+	mux.HandleFunc("POST /account/language", p.signedIn(p.changeLanguage))
 	mux.HandleFunc("POST /account/password", p.signedIn(p.changePassword))
 	mux.HandleFunc("GET /api/v1/me", p.me)
 	mux.HandleFunc("GET /api/v1/device-vault-policy", p.deviceVaultPolicy)
@@ -326,6 +334,10 @@ func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data
 	data.SuggestMFA = data.View == "devices" && account.ID != 0 && account.MFAMethod == "" &&
 		(p.settings.key != nil || requestSettings(r).smtp.Enabled && smtpMailbox(account.Email))
 	data.Build = serverBuild
+	if data.PortalLanguage == "" {
+		data.PortalLanguage = account.PortalLanguage
+	}
+	data.Locale = resolveLanguage(data.PortalLanguage, browserLanguages(r))
 	data.Theme = "system"
 	if account.PortalTheme != "" {
 		data.Theme = account.PortalTheme
@@ -368,11 +380,13 @@ func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data
 		p.setCookie(w, "csrf", data.CSRF, sessionLifetime)
 	}
 	var output bytes.Buffer
-	if err := pages.ExecuteTemplate(&output, "layout", data); err != nil {
+	if err := pages.ExecuteTemplate(&output, "layout", &data); err != nil {
 		fail(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Language", data.Locale)
+	w.Header().Add("Vary", "Accept-Language")
 	w.WriteHeader(status)
 	_, _ = output.WriteTo(w)
 }
@@ -384,11 +398,11 @@ func (p *Portal) parseForm(w http.ResponseWriter, r *http.Request) bool {
 func (p *Portal) parseLimitedForm(w http.ResponseWriter, r *http.Request, limit int64) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Invalid form", http.StatusBadRequest)
+		localizedError(w, r, "Invalid form", http.StatusBadRequest)
 		return false
 	}
 	if !p.validCSRF(r, r.PostForm.Get("csrf")) {
-		http.Error(w, "Form expired. Reload the page and try again.", http.StatusForbidden)
+		localizedError(w, r, "Form expired. Reload the page and try again.", http.StatusForbidden)
 		return false
 	}
 	return true
@@ -421,7 +435,7 @@ func (p *Portal) signedIn(handler func(http.ResponseWriter, *http.Request, store
 func (p *Portal) serverAdmin(handler func(http.ResponseWriter, *http.Request, store.Account)) http.HandlerFunc {
 	return p.signedIn(func(w http.ResponseWriter, r *http.Request, account store.Account) {
 		if !account.ServerAdmin {
-			http.Error(w, "Server administrator access required.", http.StatusForbidden)
+			localizedError(w, r, "Server administrator access required.", http.StatusForbidden)
 			return
 		}
 		handler(w, r, account)
@@ -454,7 +468,7 @@ func errorType(err error) string {
 func (p *Portal) allowPasswordWork(w http.ResponseWriter, r *http.Request, username string) bool {
 	if !p.allowAttempt(r, username) {
 		w.Header().Set("Retry-After", "60")
-		http.Error(w, "Too many requests. Try again shortly.", http.StatusTooManyRequests)
+		localizedError(w, r, "Too many requests. Try again shortly.", http.StatusTooManyRequests)
 		return false
 	}
 	select {
@@ -462,7 +476,7 @@ func (p *Portal) allowPasswordWork(w http.ResponseWriter, r *http.Request, usern
 		return true
 	default:
 		w.Header().Set("Retry-After", "1")
-		http.Error(w, "The server is busy. Try again shortly.", http.StatusServiceUnavailable)
+		localizedError(w, r, "The server is busy. Try again shortly.", http.StatusServiceUnavailable)
 		return false
 	}
 }

@@ -145,7 +145,7 @@ func (p *Portal) changeServerSettings(w http.ResponseWriter, r *http.Request, ac
 		case errors.Is(err, store.ErrSettingsChanged):
 			p.settingsConflict(w, r, account, settingsSection)
 		case errors.Is(err, store.ErrServerAdmin):
-			http.Error(w, "Server administrator access and current password required.", http.StatusForbidden)
+			localizedError(w, r, "Server administrator access and current password required.", http.StatusForbidden)
 		default:
 			fail(w, err)
 		}

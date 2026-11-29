@@ -3,32 +3,32 @@
     {{template "csrf" .}}
     {{template "request" .}}
     <p class="notice error" role="alert" hidden></p>
-    <button class="button secondary" type="submit">Sign in with a passkey</button>
+    <button class="button secondary" type="submit">{{$.T "Sign in with a passkey"}}</button>
   </form>
 {{end}}
 
 {{define "account-passkeys"}}
   <section class="settings-section" aria-labelledby="passkeys-title">
-    <h2 id="passkeys-title">Passkeys</h2>
+    <h2 id="passkeys-title">{{$.T "Passkeys"}}</h2>
     {{if .Passkeys}}
       <ul class="device-list">
         {{range .Passkeys}}
           <li>
             <h3>{{.Label}}</h3>
             <dl class="device-meta">
-              <div><dt>Added</dt><dd>{{deviceTime .CreatedAt}}</dd></div>
-              <div><dt>Last used</dt><dd>{{if .LastUsedAt}}{{deviceTime .LastUsedAt}}{{else}}Never{{end}}</dd></div>
+              <div><dt>{{$.T "Added"}}</dt><dd>{{deviceTime .CreatedAt}}</dd></div>
+              <div><dt>{{$.T "Last used"}}</dt><dd>{{if .LastUsedAt}}{{deviceTime .LastUsedAt}}{{else}}{{$.T "Never"}}{{end}}</dd></div>
             </dl>
             <details>
-              <summary>Remove passkey</summary>
+              <summary>{{$.T "Remove passkey"}}</summary>
               <form class="fields account-form" action="/account/passkeys/remove" method="post">
                 {{template "csrf" $}}
                 <input type="hidden" name="id" value="{{.ID}}">
                 <div>
-                  <label for="remove-passkey-password-{{.ID}}">Your current password</label>
+                  <label for="remove-passkey-password-{{.ID}}">{{$.T "Your current password"}}</label>
                   <input id="remove-passkey-password-{{.ID}}" type="password" name="current_password" autocomplete="current-password" required maxlength="1024">
                 </div>
-                <button class="button danger" type="submit">Remove passkey</button>
+                <button class="button danger" type="submit">{{$.T "Remove passkey"}}</button>
               </form>
             </details>
           </li>
@@ -39,14 +39,14 @@
       {{template "csrf" .}}
       <p class="notice error" role="alert" hidden></p>
       <div>
-        <label for="passkey-label">Passkey name</label>
-        <input id="passkey-label" name="label" placeholder="Personal laptop" maxlength="64" required>
+        <label for="passkey-label">{{$.T "Passkey name"}}</label>
+        <input id="passkey-label" name="label" placeholder="{{$.T "Personal laptop"}}" maxlength="64" required>
       </div>
       <div>
-        <label for="add-passkey-password">Your current password</label>
+        <label for="add-passkey-password">{{$.T "Your current password"}}</label>
         <input id="add-passkey-password" type="password" name="current_password" autocomplete="current-password" required maxlength="1024">
       </div>
-      <button class="button secondary" type="submit">Add passkey</button>
+      <button class="button secondary" type="submit">{{$.T "Add passkey"}}</button>
     </form>
   </section>
 {{end}}

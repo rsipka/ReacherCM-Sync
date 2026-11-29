@@ -1,9 +1,9 @@
 {{define "preferences"}}
-  <p>Edit the same account values you sync from the Reacher CM app. Changes apply to every device that syncs that setting.</p>
+  <p>{{$.T "Edit the same account values you sync from the Reacher CM app. Changes apply to every device that syncs that setting."}}</p>
   {{with .DevicePreferences}}
     <form class="preference-picker" method="get" action="/account/preferences">
       <div>
-        <label for="preference-device">Device to compare</label>
+        <label for="preference-device">{{$.T "Device to compare"}}</label>
         <select id="preference-device" name="device">
           {{$device := .ID}}
           {{range $.Devices}}
@@ -11,16 +11,16 @@
           {{end}}
         </select>
       </div>
-      <button class="button secondary" type="submit">Show device</button>
+      <button class="button secondary" type="submit">{{$.T "Show device"}}</button>
     </form>
     {{if .Report}}
-      <p class="hint">Last reported {{deviceTime .ReportedAt}} · Preference sync {{if .Report.SyncEnabled}}on{{else}}off{{end}} · Local value sharing {{if .Report.ShareLocalValues}}on for selected settings{{else}}off{{end}}.</p>
-      <p class="hint">Change this device’s sync choices and local value sharing in Reacher CM under <strong>Settings → Sync</strong>.</p>
+      <p class="hint">{{$.T "Last reported {0}" (deviceTime .ReportedAt)}} · {{if .Report.SyncEnabled}}{{$.T "Preference sync is on"}}{{else}}{{$.T "Preference sync is off"}}{{end}} · {{if .Report.ShareLocalValues}}{{$.T "Sharing local values for selected settings"}}{{else}}{{$.T "Local value sharing is off"}}{{end}}.</p>
+      <p class="hint">{{$.Rich "Change this device’s sync choices and local value sharing in Reacher CM under {0}." (emphasis ($.T "Settings → Sync"))}}</p>
     {{else}}
-      <p class="hint">No report yet. Open an up-to-date Reacher CM app on this device while it’s online.</p>
+      <p class="hint">{{$.T "No report yet. Open an up-to-date Reacher CM app on this device while it’s online."}}</p>
     {{end}}
   {{else}}
-    <p class="hint">Enrolled devices will appear here when you <a href="/devices/add">add a device</a>.</p>
+    <p class="hint">{{$.Rich "Enrolled devices will appear here when you {0}." (portalLink "/devices/add" ($.T "add a device"))}}</p>
   {{end}}
   {{range .PreferenceGroups}}
     <details class="preference-section"{{if .Open}} open{{end}}>
@@ -28,9 +28,9 @@
       <table class="preference-table{{if $.DevicePreferences}} has-device{{end}}" aria-labelledby="preference-group-{{.Key}}">
         <thead>
           <tr>
-            <th scope="col">Setting</th>
-            <th scope="col">Account value</th>
-            {{if $.DevicePreferences}}<th scope="col">Device sync</th><th scope="col">Local value</th>{{end}}
+            <th scope="col">{{$.T "Setting"}}</th>
+            <th scope="col">{{$.T "Account value"}}</th>
+            {{if $.DevicePreferences}}<th scope="col">{{$.T "Device sync"}}</th><th scope="col">{{$.T "Local value"}}</th>{{end}}
           </tr>
         </thead>
         <tbody>
@@ -38,12 +38,12 @@
             <tr id="preference-{{.Key}}">
               <th scope="row">{{.Name}}</th>
               <td class="preference-account">
-                <span class="preference-mobile-label" aria-hidden="true">Account value</span>
+                <span class="preference-mobile-label" aria-hidden="true">{{$.T "Account value"}}</span>
                 {{if eq .Kind "local"}}
-                  <span class="muted">Set in app</span>
+                  <span class="muted">{{$.T "Set in app"}}</span>
                 {{else}}
                   <details class="preference-editor"{{if .Editing}} open{{end}}>
-                    <summary><span class="preference-value{{if not .Present}} muted{{end}}">{{.AccountValue}}</span><span class="preference-edit-label">Edit</span></summary>
+                    <summary><span class="preference-value{{if not .Present}} muted{{end}}">{{.AccountValue}}</span><span class="preference-edit-label">{{$.T "Edit"}}</span></summary>
                     <form action="/account/preferences/{{.Key}}" method="post" class="fields preference-form">
                       {{template "csrf" $}}
                       <input type="hidden" name="device" value="{{with $.DevicePreferences}}{{.ID}}{{end}}">
@@ -51,31 +51,31 @@
                       <input type="hidden" name="original" value="{{.Fingerprint}}">
                       {{if .Options}}
                         {{$selected := .Value}}
-                        <select id="value-{{.Key}}" name="value" required aria-label="Account value for {{.Name}}"{{if .Help}} aria-describedby="help-{{.Key}}"{{end}}>
-                          <option value="" disabled{{if not .Present}} selected{{end}}>Choose a value</option>
+                        <select id="value-{{.Key}}" name="value" required aria-label="{{$.T "Account value for {0}" .Name}}"{{if .Help}} aria-describedby="help-{{.Key}}"{{end}}>
+                          <option value="" disabled{{if not .Present}} selected{{end}}>{{$.T "Choose a value"}}</option>
                           {{range .Options}}
                             <option value="{{.Value}}"{{if eq .Value $selected}} selected{{end}}>{{.Label}}</option>
                           {{end}}
                         </select>
                       {{else if or (eq .Kind "integer") (eq .Kind "number")}}
                         <input id="value-{{.Key}}" name="value" type="number" value="{{.Value}}" min="{{.Min}}" max="{{.Max}}"
-                          step="{{if eq .Kind "integer"}}1{{else}}any{{end}}" required aria-label="Account value for {{.Name}}"{{if .Help}} aria-describedby="help-{{.Key}}"{{end}}>
+                          step="{{if eq .Kind "integer"}}1{{else}}any{{end}}" required aria-label="{{$.T "Account value for {0}" .Name}}"{{if .Help}} aria-describedby="help-{{.Key}}"{{end}}>
                       {{else}}
                         <textarea id="value-{{.Key}}" name="value" rows="{{if or (eq .Kind "list") (eq .Kind "nullableList") (eq .Kind "shortcuts") (ge .MaxBytes 16384)}}3{{else}}1{{end}}"
-                          spellcheck="false" aria-label="Account value for {{.Name}}"{{if .Help}} aria-describedby="help-{{.Key}}"{{end}}>{{.Value}}</textarea>
+                          spellcheck="false" aria-label="{{$.T "Account value for {0}" .Name}}"{{if .Help}} aria-describedby="help-{{.Key}}"{{end}}>{{.Value}}</textarea>
                       {{end}}
                       {{if .Help}}<p class="hint" id="help-{{.Key}}">{{.Help}}</p>{{end}}
                       <div class="actions">
-                        <button class="button primary compact" name="action" value="save" type="submit" aria-label="Save account value for {{.Name}}">Save</button>
-                        {{if .Present}}<button class="button secondary compact" name="action" value="clear" type="submit" formnovalidate aria-label="Clear account value for {{.Name}}">Clear</button>{{end}}
+                        <button class="button primary compact" name="action" value="save" type="submit" aria-label="{{$.T "Save account value for {0}" .Name}}">{{$.T "Save"}}</button>
+                        {{if .Present}}<button class="button secondary compact" name="action" value="clear" type="submit" formnovalidate aria-label="{{$.T "Clear account value for {0}" .Name}}">{{$.T "Clear"}}</button>{{end}}
                       </div>
                     </form>
                   </details>
                 {{end}}
               </td>
               {{if $.DevicePreferences}}
-                <td><span class="preference-mobile-label" aria-hidden="true">Device sync</span>{{if .DeviceStatus}}{{.DeviceStatus}}{{else}}<span class="muted">—</span>{{end}}</td>
-                <td><span class="preference-mobile-label" aria-hidden="true">Local value</span>{{if .LocalValue}}{{.LocalValue}}{{else}}<span class="muted">—</span>{{end}}</td>
+                <td><span class="preference-mobile-label" aria-hidden="true">{{$.T "Device sync"}}</span>{{if .DeviceStatus}}{{.DeviceStatus}}{{else}}<span class="muted">—</span>{{end}}</td>
+                <td><span class="preference-mobile-label" aria-hidden="true">{{$.T "Local value"}}</span>{{if .LocalValue}}{{.LocalValue}}{{else}}<span class="muted">—</span>{{end}}</td>
               {{end}}
             </tr>
           {{end}}

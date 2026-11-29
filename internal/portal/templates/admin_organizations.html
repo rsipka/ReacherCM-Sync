@@ -1,33 +1,33 @@
 {{define "organization-server-administration"}}
   <hr>
-  <h2>Server administration</h2>
+  <h2>{{$.T "Server administration"}}</h2>
   {{with .AdminOrganization}}
     <dl class="device-meta">
-      <div><dt>Organization ID</dt><dd><code>{{.ID}}</code></dd></div>
-      <div><dt>Owner</dt><dd>{{if .Owner}}<a href="/admin/users/{{.Owner}}">{{.Owner}}</a>{{else}}—{{end}}</dd></div>
-      <div><dt>Created</dt><dd>{{.CreatedAt.UTC.Format "02 Jan 2006"}}</dd></div>
-      <div><dt>Members</dt><dd>{{.Members}}</dd></div>
-      <div><dt>Shared vaults</dt><dd>{{.Vaults}} ({{.SyncedVaults}} synced)</dd></div>
+      <div><dt>{{$.T "Organization ID"}}</dt><dd><code>{{.ID}}</code></dd></div>
+      <div><dt>{{$.T "Owner"}}</dt><dd>{{if .Owner}}<a href="/admin/users/{{.Owner}}">{{.Owner}}</a>{{else}}—{{end}}</dd></div>
+      <div><dt>{{$.T "Created"}}</dt><dd>{{.CreatedAt.UTC.Format "02 Jan 2006"}}</dd></div>
+      <div><dt>{{$.T "Members"}}</dt><dd>{{.Members}}</dd></div>
+      <div><dt>{{$.T "Shared vaults"}}</dt><dd>{{$.T "{0} ({1} synced)" .Vaults .SyncedVaults}}</dd></div>
     </dl>
     <section class="settings-section">
-      <h3>Rename organization</h3>
+      <h3>{{$.T "Rename organization"}}</h3>
       <form class="fields account-form" action="/admin/organizations/{{.ID}}/rename" method="post">
         {{template "csrf" $}}
-        <div><label for="organization-name">Organization name</label><input id="organization-name" name="name" value="{{.Name}}" maxlength="64" required></div>
-        <div><label for="rename-password">Your current password</label><input id="rename-password" name="current_password" type="password" autocomplete="current-password" required maxlength="1024"></div>
-        <button class="button secondary" type="submit">Save name</button>
+        <div><label for="organization-name">{{$.T "Organization name"}}</label><input id="organization-name" name="name" value="{{.Name}}" maxlength="64" required></div>
+        <div><label for="rename-password">{{$.T "Your current password"}}</label><input id="rename-password" name="current_password" type="password" autocomplete="current-password" required maxlength="1024"></div>
+        <button class="button secondary" type="submit">{{$.T "Save name"}}</button>
       </form>
     </section>
     <section class="settings-section">
-      <h3>Delete organization</h3>
-      <p class="notice warning">This permanently deletes the organization’s server data, including its shared vaults, snapshots, memberships, and invitations. Copies already saved on devices can remain there.</p>
+      <h3>{{$.T "Delete organization"}}</h3>
+      <p class="notice warning">{{$.T "This permanently deletes the organization’s server data, including its shared vaults, snapshots, memberships, and invitations. Copies already saved on devices can remain there."}}</p>
       <form class="fields account-form" action="/admin/organizations/{{.ID}}/delete" method="post">
         {{template "csrf" $}}
         <input type="hidden" name="members" value="{{.Members}}">
         <input type="hidden" name="vaults" value="{{.Vaults}}">
-        <div><label for="organization-delete-name">Type {{.Name}} to confirm</label><input id="organization-delete-name" name="confirm_name" maxlength="64" required></div>
-        <div><label for="delete-password">Your current password</label><input id="delete-password" name="current_password" type="password" autocomplete="current-password" required maxlength="1024"></div>
-        <button class="button danger" type="submit">Delete organization permanently</button>
+        <div><label for="organization-delete-name">{{$.T "Type {0} to confirm" .Name}}</label><input id="organization-delete-name" name="confirm_name" maxlength="64" required></div>
+        <div><label for="delete-password">{{$.T "Your current password"}}</label><input id="delete-password" name="current_password" type="password" autocomplete="current-password" required maxlength="1024"></div>
+        <button class="button danger" type="submit">{{$.T "Delete organization permanently"}}</button>
       </form>
     </section>
   {{end}}

@@ -7,7 +7,7 @@
   <form class="actions" action="/account/security/start" method="post">
     {{template "mfa-request" .}}
     <input type="hidden" name="method" value="email">
-    <button class="button secondary" type="submit">{{if eq .MFA.Challenge "email"}}Send another email code{{else}}Send an email code{{end}}</button>
+    <button class="button secondary" type="submit">{{if eq .MFA.Challenge "email"}}{{$.T "Send another email code"}}{{else}}{{$.T "Send an email code"}}{{end}}</button>
   </form>
 {{end}}
 
@@ -16,100 +16,100 @@
     {{template "mfa-request" .}}
     <input type="hidden" name="method" value="{{if .MFA.NeedsVerification}}{{.MFA.Method}}{{else}}{{.MFA.Challenge}}{{end}}">
     <div>
-      <label for="mfa-code">Six-digit verification code</label>
+      <label for="mfa-code">{{$.T "Six-digit verification code"}}</label>
       <input id="mfa-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
     </div>
-    <button class="button primary" type="submit">{{if .MFA.NeedsVerification}}Verify and sign in{{else}}Enable two-factor authentication{{end}}</button>
+    <button class="button primary" type="submit">{{if .MFA.NeedsVerification}}{{$.T "Verify and sign in"}}{{else}}{{$.T "Enable two-factor authentication"}}{{end}}</button>
   </form>
 {{end}}
 
 {{define "mfa"}}
   {{if .MFA.NeedsVerification}}
     {{if eq .MFA.Method "totp"}}
-      <p>Enter the current code from your authenticator app.</p>
-      {{if .MFA.TOTPAvailable}}{{template "mfa-code" .}}{{else}}<p>The authenticator key is unavailable. Use a recovery code or contact the server operator.</p>{{end}}
+      <p>{{$.T "Enter the current code from your authenticator app."}}</p>
+      {{if .MFA.TOTPAvailable}}{{template "mfa-code" .}}{{else}}<p>{{$.T "The authenticator key is unavailable. Use a recovery code or contact the server operator."}}</p>{{end}}
     {{else}}
       {{if .MFA.EmailAvailable}}
-        <p>Request a verification code at <strong>{{.MFA.Email}}</strong>.</p>
+        <p>{{$.Rich "Request a verification code at {0}." (emphasis .MFA.Email)}}</p>
         {{template "mfa-send" .}}
       {{else}}
-        <p>Email delivery is unavailable. Use a recovery code or contact the server operator.</p>
+        <p>{{$.T "Email delivery is unavailable. Use a recovery code or contact the server operator."}}</p>
       {{end}}
       {{if eq .MFA.Challenge "email"}}{{template "mfa-code" .}}{{end}}
     {{end}}
     <details>
-      <summary>Use a recovery code</summary>
+      <summary>{{$.T "Use a recovery code"}}</summary>
       <form class="fields account-form" action="/account/security/verify" method="post">
         {{template "mfa-request" .}}
         <input type="hidden" name="method" value="{{.MFA.Method}}">
         <input type="hidden" name="recovery" value="1">
         <div>
-          <label for="mfa-recovery">Recovery code</label>
+          <label for="mfa-recovery">{{$.T "Recovery code"}}</label>
           <input id="mfa-recovery" name="code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="43" required>
         </div>
-        <button class="button secondary" type="submit">Use recovery code</button>
+        <button class="button secondary" type="submit">{{$.T "Use recovery code"}}</button>
       </form>
     </details>
   {{else if or .MFA.NeedsEnrollment (eq .MFA.Method "")}}
     {{if .MFA.NeedsEnrollment}}
-      <p>Server administrators must set up an authenticator app to continue.</p>
+      <p>{{$.T "Server administrators must set up an authenticator app to continue."}}</p>
     {{else}}
-      <p>Add a second step to protect your portal account.</p>
+      <p>{{$.T "Add a second step to protect your portal account."}}</p>
     {{end}}
     {{if .MFA.SetupKey}}
-      <p>Scan this QR code with your authenticator app or enter the setup key manually.</p>
-      <img src="/account/security/qr" width="220" height="220" alt="Authenticator setup QR code">
-      <p>Setup key <code>{{.MFA.SetupKey}}</code></p>
+      <p>{{$.T "Scan this QR code with your authenticator app or enter the setup key manually."}}</p>
+      <img src="/account/security/qr" width="220" height="220" alt="{{$.T "Authenticator setup QR code"}}">
+      <p>{{$.T "Setup key"}} <code>{{.MFA.SetupKey}}</code></p>
       {{template "mfa-code" .}}
     {{else if .MFA.TOTPAvailable}}
       <form class="actions" action="/account/security/start" method="post">
         {{template "mfa-request" .}}
         <input type="hidden" name="method" value="totp">
-        <button class="button primary" type="submit">Set up authenticator app</button>
+        <button class="button primary" type="submit">{{$.T "Set up authenticator app"}}</button>
       </form>
     {{else}}
-      <p>Authenticator setup requires the server's settings encryption key.</p>
+      <p>{{$.T "Authenticator setup requires the server's settings encryption key."}}</p>
     {{end}}
     {{if not .MFA.ServerAdmin}}
       {{if .MFA.EmailAvailable}}
-        <p>You can also receive a verification code at <strong>{{.MFA.Email}}</strong>.</p>
+        <p>{{$.Rich "You can also receive a verification code at {0}." (emphasis .MFA.Email)}}</p>
         {{template "mfa-send" .}}
         {{if eq .MFA.Challenge "email"}}{{template "mfa-code" .}}{{end}}
       {{else if not .MFA.Email}}
-        <p>Email codes require a verified email address in your account and SMTP on the server.</p>
+        <p>{{$.T "Email codes require a verified email address in your account and SMTP on the server."}}</p>
       {{else}}
-        <p>Email codes are unavailable on this server.</p>
+        <p>{{$.T "Email codes are unavailable on this server."}}</p>
       {{end}}
-      <p><a href="/account">Back to account</a></p>
+      <p><a href="/account">{{$.T "Back to account"}}</a></p>
     {{end}}
   {{else}}
-    <p>Two-factor authentication is enabled using {{if eq .MFA.Method "totp"}}an authenticator app{{else}}email codes{{end}}.</p>
-    <p>Keep your recovery codes somewhere safe. Each code works once.</p>
+    <p>{{$.T "Two-factor authentication is enabled using"}} {{if eq .MFA.Method "totp"}}{{$.T "an authenticator app"}}{{else}}{{$.T "email codes"}}{{end}}.</p>
+    <p>{{$.T "Keep your recovery codes somewhere safe. Each code works once."}}</p>
     {{if .MFA.ServerAdmin}}
-      <p>Removing your authenticator signs you out of all browser sessions and invalidates your recovery codes. You’ll need to set up an authenticator app the next time you sign in.</p>
+      <p>{{$.T "Removing your authenticator signs you out of all browser sessions and invalidates your recovery codes. You’ll need to set up an authenticator app the next time you sign in."}}</p>
     {{end}}
     <form class="fields account-form" action="/account/security/remove" method="post">
       {{template "csrf" .}}
       <div>
-        <label for="mfa-password">Current password</label>
+        <label for="mfa-password">{{$.T "Current password"}}</label>
         <input id="mfa-password" name="password" type="password" autocomplete="current-password" maxlength="1024" required>
       </div>
-      <button class="button secondary" type="submit">{{if .MFA.ServerAdmin}}Remove or replace authenticator{{else}}Disable two-factor authentication{{end}}</button>
+      <button class="button secondary" type="submit">{{if .MFA.ServerAdmin}}{{$.T "Remove or replace authenticator"}}{{else}}{{$.T "Disable two-factor authentication"}}{{end}}</button>
     </form>
-    <p><a href="/account">Back to account</a></p>
+    <p><a href="/account">{{$.T "Back to account"}}</a></p>
   {{end}}
   {{if or .MFA.NeedsVerification .MFA.NeedsEnrollment}}
     <form class="actions" action="/sign-out" method="post">
       {{template "csrf" .}}
-      <button class="button secondary" type="submit">Sign out</button>
+      <button class="button secondary" type="submit">{{$.T "Sign out"}}</button>
     </form>
   {{end}}
 {{end}}
 
 {{define "mfa-recovery"}}
-  <p>Store these codes somewhere safe. Each code can replace your verification code once. This is the only time they are displayed.</p>
+  <p>{{$.T "Store these codes somewhere safe. Each code can replace your verification code once. This is the only time they are displayed."}}</p>
   <ul>
     {{range .MFA.RecoveryCodes}}<li><code>{{.}}</code></li>{{end}}
   </ul>
-  <p><a class="button primary" href="{{.MFA.Next}}">Continue</a></p>
+  <p><a class="button primary" href="{{.MFA.Next}}">{{$.T "Continue"}}</a></p>
 {{end}}

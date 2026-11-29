@@ -158,7 +158,7 @@ func (p *Portal) beginOIDCLink(w http.ResponseWriter, r *http.Request, account s
 func (p *Portal) beginOIDC(w http.ResponseWriter, r *http.Request, flow store.OIDCFlow) {
 	provider := requestSettings(r).provider
 	if !p.allowAttempt(r, "") {
-		http.Error(w, "Too many requests. Try again shortly.", http.StatusTooManyRequests)
+		localizedError(w, r, "Too many requests. Try again shortly.", http.StatusTooManyRequests)
 		return
 	}
 	state, browser := store.NewToken(), store.NewToken()
@@ -176,14 +176,14 @@ func (p *Portal) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	provider := requestSettings(r).provider
 	query := r.URL.Query()
 	if len(query["state"]) != 1 {
-		http.Error(w, "This sign-in request expired or could not be verified. Start again.", http.StatusBadRequest)
+		localizedError(w, r, "This sign-in request expired or could not be verified. Start again.", http.StatusBadRequest)
 		return
 	}
 	session := p.cookie(r, "session")
 	flow, err := p.store.ConsumeOIDCFlow(r.Context(), provider.issuer, provider.oauth.ClientID,
 		query.Get("state"), p.cookie(r, "oidc_flow"), session)
 	if errors.Is(err, store.ErrGrant) {
-		http.Error(w, "This sign-in request expired or could not be verified. Start again.", http.StatusBadRequest)
+		localizedError(w, r, "This sign-in request expired or could not be verified. Start again.", http.StatusBadRequest)
 		return
 	}
 	if err != nil {

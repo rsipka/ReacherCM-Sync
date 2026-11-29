@@ -43,7 +43,7 @@ func browserMFA(ctx context.Context, db mfaQuerier, session string) (BrowserMFA,
 	// An incomplete sign-in lasts ten minutes. Old pre-MFA sessions can access
 	// this state only while they still qualify as fully signed in.
 	err := db.QueryRow(ctx, `SELECT a.id,a.username,COALESCE(a.email,''),a.server_admin,
-		a.portal_theme,a.mfa_method,s.mfa_verified,a.mfa_secret,a.mfa_last_step,
+		a.portal_theme,a.portal_language,a.mfa_method,s.mfa_verified,a.mfa_secret,a.mfa_last_step,
 		CASE WHEN c.active THEN s.mfa_challenge ELSE '' END,
 		CASE WHEN c.active THEN s.mfa_challenge_secret END
 		FROM browser_sessions s JOIN accounts a ON a.id=s.account_id
@@ -51,7 +51,7 @@ func browserMFA(ctx context.Context, db mfaQuerier, session string) (BrowserMFA,
 		  AND (s.mfa_challenge <> 'email' OR s.mfa_challenge_email=a.email) AS active) c
 		WHERE s.token_digest=$1 AND s.expires_at>now() AND a.suspended_at IS NULL
 		AND (s.primary_at>now()-interval '10 minutes' OR `+browserMFAAllowed+`)`, digest(session)).
-		Scan(&m.ID, &m.Username, &m.Email, &m.ServerAdmin, &m.PortalTheme, &m.Method, &m.Verified, &m.Secret, &m.LastStep, &m.Challenge, &m.ChallengeSecret)
+		Scan(&m.ID, &m.Username, &m.Email, &m.ServerAdmin, &m.PortalTheme, &m.PortalLanguage, &m.Method, &m.Verified, &m.Secret, &m.LastStep, &m.Challenge, &m.ChallengeSecret)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrAccount
 	}

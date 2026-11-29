@@ -71,71 +71,74 @@ func preferenceFingerprint(value string, present bool) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func preferenceChoiceLabel(key, value string) string {
+func preferenceChoiceLabel(locale, key, value string) string {
 	switch key {
 	case "locale":
-		return map[string]string{"en": "English", "cs": "Čeština", "de": "Deutsch", "es": "Español", "fr": "Français", "el": "Ελληνικά", "it": "Italiano", "bg": "Български", "ru": "Русский", "zh": "中文"}[value]
+		for _, language := range portalLanguages {
+			if value == language.Code {
+				return language.Name
+			}
+		}
 	case "systemNotifications":
 		if value == "background" {
-			return "In the background"
+			return translate(locale, "In the background")
 		}
 	}
 	switch value {
 	case "true":
-		return "On"
+		return translate(locale, "On")
 	case "false":
-		return "Off"
+		return translate(locale, "Off")
 	}
 	if value == "" {
-		return "Empty"
+		return translate(locale, "Empty")
 	}
-	return strings.ToUpper(value[:1]) + strings.ReplaceAll(value[1:], "-", " ")
+	return translate(locale, strings.ToUpper(value[:1])+strings.ReplaceAll(value[1:], "-", " "))
 }
 
-func preferenceHelp(key, kind string, choices []string) string {
+func preferenceHelp(locale, key, kind string, choices []string) string {
 	switch key {
 	case "themeId", "themeLight", "themeDark", "terminalThemeId":
-		return "Enter a theme ID. The device must have that theme installed. An empty value uses the built-in selection."
+		return translate(locale, "Enter a theme ID. The device must have that theme installed. An empty value uses the built-in selection.")
 	case "fontFamily":
-		return "Enter a font family available on your devices."
+		return translate(locale, "Enter a font family available on your devices.")
 	case "uiZoom":
-		return "1 is 100%."
+		return translate(locale, "1 is 100%.")
 	case "terminalScrollback":
-		return "Number of lines. Use 0 for unlimited. Phones and tablets cap scrollback at 50,000 lines."
+		return translate(locale, "Number of lines. Use 0 for unlimited. Phones and tablets cap scrollback at 50,000 lines.")
 	case "sessionLogFolder":
-		return "Use a folder that exists on each device that syncs this setting. Leave empty for the app's default folder."
+		return translate(locale, "Use a folder that exists on each device that syncs this setting. Leave empty for the app's default folder.")
 	}
 	switch kind {
 	case "list", "nullableList":
-		hint := "Enter a JSON list of quoted keys in the order you want. Available keys: " + strings.Join(choices, ", ") + "."
 		if kind == "nullableList" {
-			hint += " Enter null for the built-in selection."
+			return translate(locale, "Enter a JSON list of quoted keys in the order you want. Available keys: {0}. Enter null for the built-in selection.", strings.Join(choices, ", "))
 		}
-		return hint
+		return translate(locale, "Enter a JSON list of quoted keys in the order you want. Available keys: {0}.", strings.Join(choices, ", "))
 	case "point":
-		return `Enter a position such as {"x":0.9,"y":0.1}, with both coordinates between 0 and 1. Enter null for the built-in position.`
+		return translate(locale, `Enter a position such as {"x":0.9,"y":0.1}, with both coordinates between 0 and 1. Enter null for the built-in position.`)
 	case "shortcuts":
-		return `Enter shortcuts by action ID, for example {"zoom.in":["Mod+="]}.`
+		return translate(locale, `Enter shortcuts by action ID, for example {"zoom.in":["Mod+="]}.`)
 	}
 	return ""
 }
 
-func preferenceGroups(values map[string]string, report *store.DevicePreferenceReport, edit preferenceEditorState) []preferenceGroup {
+func preferenceGroups(locale string, values map[string]string, report *store.DevicePreferenceReport, edit preferenceEditorState) []preferenceGroup {
 	groups := make([]preferenceGroup, 0, len(preferenceSections))
 	for _, section := range preferenceSections {
-		group := preferenceGroup{Key: section.key, Name: preferenceLabels[section.label], Open: edit.key == "" && section.key == "general"}
+		group := preferenceGroup{Key: section.key, Name: translate(locale, preferenceLabels[section.label]), Open: edit.key == "" && section.key == "general"}
 		for key, definition := range preferenceCatalog {
 			if definition.Group != section.key {
 				continue
 			}
-			row := preferenceRow{preferenceDefinition: definition, Key: key, Name: preferenceLabels[definition.Label]}
+			row := preferenceRow{preferenceDefinition: definition, Key: key, Name: translate(locale, preferenceLabels[definition.Label])}
 			row.Value, row.Present = values[key]
 			row.Fingerprint = preferenceFingerprint(row.Value, row.Present)
-			row.AccountValue = "Not set"
+			row.AccountValue = translate(locale, "Not set")
 			if row.Present {
 				row.AccountValue = row.Value
 				if definition.Kind == "boolean" || definition.Kind == "enum" || row.Value == "" {
-					row.AccountValue = preferenceChoiceLabel(key, row.Value)
+					row.AccountValue = preferenceChoiceLabel(locale, key, row.Value)
 				}
 			}
 			if key == edit.key {
@@ -144,35 +147,38 @@ func preferenceGroups(values map[string]string, report *store.DevicePreferenceRe
 					row.Value = *edit.draft
 				}
 			}
-			row.Help = preferenceHelp(key, definition.Kind, definition.Choices)
+			row.Help = preferenceHelp(locale, key, definition.Kind, definition.Choices)
 			choices := definition.Choices
 			if definition.Kind == "boolean" {
 				choices = []string{"true", "false"}
 			}
 			if definition.Kind == "enum" || definition.Kind == "boolean" {
 				for _, choice := range choices {
-					row.Options = append(row.Options, preferenceChoice{choice, preferenceChoiceLabel(key, choice)})
+					row.Options = append(row.Options, preferenceChoice{choice, preferenceChoiceLabel(locale, key, choice)})
 				}
 			}
 
 			if report != nil {
 				if value, present := report.LocalValues[key]; present {
-					row.LocalValue = preferenceChoiceLabel(key, value)
+					row.LocalValue = preferenceChoiceLabel("en", key, value)
+					if definition.Kind == "enum" || definition.Kind == "boolean" || value == "" {
+						row.LocalValue = preferenceChoiceLabel(locale, key, value)
+					}
 				}
 				switch report.Modes[key] {
 				case "sync":
-					row.DeviceStatus = "Syncs with account"
+					row.DeviceStatus = translate(locale, "Syncs with account")
 					if !report.SyncEnabled {
-						row.DeviceStatus = "Sync paused"
+						row.DeviceStatus = translate(locale, "Sync paused")
 					}
 				case "keep_local":
-					row.DeviceStatus = "Keep local"
+					row.DeviceStatus = translate(locale, "Keep local")
 				case "device_only":
-					row.DeviceStatus = "Device only"
+					row.DeviceStatus = translate(locale, "Device only")
 				case "unavailable":
-					row.DeviceStatus = "Unavailable"
+					row.DeviceStatus = translate(locale, "Unavailable")
 				default:
-					row.DeviceStatus = "No report for this setting"
+					row.DeviceStatus = translate(locale, "No report for this setting")
 				}
 			}
 			group.Open = group.Open || key == edit.key
@@ -262,7 +268,7 @@ func (p *Portal) renderAccountPreferences(w http.ResponseWriter, r *http.Request
 	if data.DevicePreferences != nil {
 		report = data.DevicePreferences.Report
 	}
-	data.PreferenceGroups = preferenceGroups(snapshot.Values, report, edit)
+	data.PreferenceGroups = preferenceGroups(requestLanguage(r), snapshot.Values, report, edit)
 	p.render(w, r, status, data)
 }
 
@@ -278,7 +284,7 @@ func (p *Portal) saveAccountPreference(w http.ResponseWriter, r *http.Request, a
 	}
 	revision, err := strconv.ParseInt(r.PostForm.Get("revision"), 10, 64)
 	if err != nil || revision < 0 {
-		http.Error(w, "Invalid preference revision.", http.StatusBadRequest)
+		localizedError(w, r, "Invalid preference revision.", http.StatusBadRequest)
 		return
 	}
 	deviceID := r.PostForm.Get("device")
@@ -293,7 +299,7 @@ func (p *Portal) saveAccountPreference(w http.ResponseWriter, r *http.Request, a
 		input := r.PostForm.Get("value")
 		value = &input
 	} else if action != "clear" {
-		http.Error(w, "Invalid preference action.", http.StatusBadRequest)
+		localizedError(w, r, "Invalid preference action.", http.StatusBadRequest)
 		return
 	}
 	if value != nil && !definition.accepts(*value) {
@@ -302,7 +308,9 @@ func (p *Portal) saveAccountPreference(w http.ResponseWriter, r *http.Request, a
 			fail(w, err)
 			return
 		}
-		data.Error = "Check the value for " + preferenceLabels[definition.Label] + "."
+		data.Error = "Check the value for {0}."
+		locale := requestLanguage(r)
+		data.ErrorArgs = []any{translate(locale, preferenceLabels[definition.Label])}
 		p.renderAccountPreferences(w, r, http.StatusBadRequest, data, snapshot, preferenceEditorState{key: key, draft: value, editing: true})
 		return
 	}

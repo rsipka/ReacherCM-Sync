@@ -103,6 +103,9 @@ var portalThemeMigration string
 //go:embed migrations/026_verified_account_email.sql
 var verifiedAccountEmailMigration string
 
+//go:embed migrations/027_portal_language.sql
+var portalLanguageMigration string
+
 type Account struct {
 	ID              int64
 	Username        string
@@ -112,6 +115,7 @@ type Account struct {
 	ServerAdmin     bool   `json:"-"`
 	MFAMethod       string `json:"-"`
 	PortalTheme     string `json:"-"`
+	PortalLanguage  string `json:"-"`
 }
 
 type Store struct {
@@ -142,7 +146,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)`); err != nil {
 			return err
 		}
-		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration, portalManagementMigration, oidcMigration, serverSettingsMigration, backupsMigration, passkeysMigration, accountAccessMigration, managedVaultAccessMigration, personalVaultHistoryMigration, sharedVaultHistoryMigration, portalOrganizationAdminMigration, accountDeletionMigration, vaultDeviceLinksMigration, devicePreferencesMigration, browserMFAMigration, portalThemeMigration, verifiedAccountEmailMigration} {
+		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration, portalManagementMigration, oidcMigration, serverSettingsMigration, backupsMigration, passkeysMigration, accountAccessMigration, managedVaultAccessMigration, personalVaultHistoryMigration, sharedVaultHistoryMigration, portalOrganizationAdminMigration, accountDeletionMigration, vaultDeviceLinksMigration, devicePreferencesMigration, browserMFAMigration, portalThemeMigration, verifiedAccountEmailMigration, portalLanguageMigration} {
 			version := index + 1
 			var applied bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied); err != nil {
@@ -414,10 +418,10 @@ func (s *Store) Session(ctx context.Context, token string) (Account, error) {
 		return Account{}, ErrAccount
 	}
 	var account Account
-	err := s.pool.QueryRow(ctx, `SELECT a.id, a.username, COALESCE(a.email, ''), a.server_admin, a.mfa_method, a.portal_theme,
+	err := s.pool.QueryRow(ctx, `SELECT a.id, a.username, COALESCE(a.email, ''), a.server_admin, a.mfa_method, a.portal_theme, a.portal_language,
 		COALESCE(a.pending_email, ''), COALESCE(a.email_verification_expires_at > now(), false) FROM browser_sessions AS s
 		JOIN accounts AS a ON a.id = s.account_id WHERE s.token_digest = $1 AND s.expires_at > now() AND a.suspended_at IS NULL AND `+browserMFAAllowed,
-		digest(token)).Scan(&account.ID, &account.Username, &account.Email, &account.ServerAdmin, &account.MFAMethod, &account.PortalTheme, &account.PendingEmail, &account.EmailCodeActive)
+		digest(token)).Scan(&account.ID, &account.Username, &account.Email, &account.ServerAdmin, &account.MFAMethod, &account.PortalTheme, &account.PortalLanguage, &account.PendingEmail, &account.EmailCodeActive)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrAccount
 	}
@@ -426,6 +430,14 @@ func (s *Store) Session(ctx context.Context, token string) (Account, error) {
 
 func (s *Store) UpdatePortalTheme(ctx context.Context, accountID int64, theme string) error {
 	result, err := s.pool.Exec(ctx, `UPDATE accounts SET portal_theme=$2 WHERE id=$1 AND suspended_at IS NULL`, accountID, theme)
+	if err == nil && result.RowsAffected() == 0 {
+		return ErrAccount
+	}
+	return err
+}
+
+func (s *Store) UpdatePortalLanguage(ctx context.Context, accountID int64, locale string) error {
+	result, err := s.pool.Exec(ctx, `UPDATE accounts SET portal_language=$2 WHERE id=$1 AND suspended_at IS NULL`, accountID, locale)
 	if err == nil && result.RowsAffected() == 0 {
 		return ErrAccount
 	}

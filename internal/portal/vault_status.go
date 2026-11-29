@@ -11,14 +11,14 @@ import (
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
 
-func bundleSize(size int64) string {
+func bundleSize(locale string, size int64) string {
 	switch {
 	case size >= 1<<20:
 		return fmt.Sprintf("%.1f MiB", float64(size)/(1<<20))
 	case size >= 1<<10:
 		return fmt.Sprintf("%.1f KiB", float64(size)/(1<<10))
 	default:
-		return fmt.Sprintf("%d bytes", size)
+		return translate(locale, "{0} bytes", size)
 	}
 }
 

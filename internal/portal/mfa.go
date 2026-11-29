@@ -88,7 +88,7 @@ func (p *Portal) renderMFA(w http.ResponseWriter, r *http.Request, m store.Brows
 		}
 		data.SetupKey = totpEncoding.EncodeToString(secret)
 	}
-	view := page{Title: "Two-factor authentication", View: "mfa", MFA: data, Request: request, Message: message, Error: problem}
+	view := page{Title: "Two-factor authentication", View: "mfa", PortalLanguage: m.PortalLanguage, MFA: data, Request: request, Message: message, Error: problem}
 	if !m.NeedsVerification() && !m.NeedsEnrollment() {
 		r = r.WithContext(context.WithValue(r.Context(), signedInAccountContextKey{}, m.Account))
 		view.Session = m.Username
@@ -132,7 +132,7 @@ func (p *Portal) beginMFA(w http.ResponseWriter, r *http.Request) {
 		email, code = m.Email, fmt.Sprintf("%06d", random.Int64())
 		secret = emailCodeDigest(session, code)
 	default:
-		http.Error(w, "Unknown verification method.", http.StatusBadRequest)
+		localizedError(w, r, "Unknown verification method.", http.StatusBadRequest)
 		return
 	}
 	saved, err := p.store.StartMFAChallenge(r.Context(), session, method, email, secret)
@@ -171,7 +171,7 @@ func (p *Portal) verifyMFA(w http.ResponseWriter, r *http.Request) {
 	var recoveryCodes []string
 	if recovery {
 		if !m.NeedsVerification() {
-			http.Error(w, "Recovery codes are for sign-in.", http.StatusBadRequest)
+			localizedError(w, r, "Recovery codes are for sign-in.", http.StatusBadRequest)
 			return
 		}
 		recoveryCode = code
@@ -223,7 +223,7 @@ func (p *Portal) verifyMFA(w http.ResponseWriter, r *http.Request) {
 	default:
 		p.setSignInCookies(w, token)
 		if len(recoveryCodes) != 0 {
-			p.render(w, r, http.StatusOK, page{Title: "Save your recovery codes", View: "mfa-recovery",
+			p.render(w, r, http.StatusOK, page{Title: "Save your recovery codes", View: "mfa-recovery", PortalLanguage: m.PortalLanguage,
 				MFA: &mfaPage{RecoveryCodes: recoveryCodes, Next: signedInPath(request)}})
 			return
 		}
@@ -267,7 +267,7 @@ func (p *Portal) removeMFA(w http.ResponseWriter, r *http.Request, account store
 	}
 	password := r.PostForm.Get("password")
 	if len(password) > 1024 {
-		http.Error(w, "Two-factor authentication could not be reset.", http.StatusForbidden)
+		localizedError(w, r, "Two-factor authentication could not be reset.", http.StatusForbidden)
 		return
 	}
 	if !p.allowPasswordWork(w, r, account.Username) {
