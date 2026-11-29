@@ -33,7 +33,7 @@ Repository visibility and package visibility are separate. Start with the reposi
 
 1. In the repository's **Settings → General → Danger Zone**, make ReacherCM-Sync public.
 2. Open **Package settings → Danger Zone → Change visibility** separately for `reachercm-sync` and `reachercm-sync-backup`. Set both to **Public**. GitHub does not let you return a public package to private.
-3. Pull both images using a new empty Docker config to verify anonymous access. Use the public release's exact tag. Check `edge` too if the launch release is a prerelease.
+3. Pull both images using a new empty Docker config to verify anonymous access. Use the public release's exact tag. Check `latest` for the latest stable release, or `edge` for a prerelease.
 
 ```sh
 tag=REPLACE_WITH_PUBLIC_RELEASE_TAG
@@ -42,7 +42,15 @@ docker --config "$anonymous_config" pull --platform linux/amd64 "ghcr.io/rsipka/
 docker --config "$anonymous_config" pull --platform linux/amd64 "ghcr.io/rsipka/reachercm-sync-backup:$tag"
 ```
 
+To repair or initialize `latest` for both images, run **Actions → Build and release → Run workflow** and select **stable**. This copies the two images from the latest stable GitHub release.
+
 [GitHub repository visibility](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility) · [GHCR package visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
+
+## Nightly images
+
+GitHub Actions checks `main` daily at **03:17 Europe/Prague**. It skips builds and image pushes when both nightly aliases already point to that commit. To check immediately, use **Actions → Build and release → Run workflow** and select **nightly**.
+
+The app and backup worker each publish one nightly package version with two tags, `nightly` and `nightly-<commit>`. The commit tag lets the workflow identify versions that belong to this channel. After both new aliases are available, the workflow deletes older versions that carry only nightly commit tags. Stable versions and prereleases keep their own tags and retention. GitHub can reject deletion of a heavily downloaded package version. If cleanup fails, the workflow reports the error and can retry without rebuilding the current images.
 
 ## Configure public contribution controls
 
