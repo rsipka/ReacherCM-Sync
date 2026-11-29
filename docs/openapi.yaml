@@ -820,8 +820,12 @@ paths:
       parameters:
         - name: after
           in: query
-          description: Last cursor committed locally. A new device starts at zero.
-          schema: {$ref: '#/components/schemas/TerminalHistoryCursor'}
+          description: Revision of the last cursor committed locally. A new device starts at zero.
+          schema: {type: integer, format: int64, minimum: 0}
+        - name: anchor
+          in: query
+          description: Required for a nonzero revision. Omit when reading from zero.
+          schema: {$ref: '#/components/schemas/TerminalHistoryAnchor'}
       responses:
         '200':
           description: The next page in revision order.
@@ -1610,10 +1614,19 @@ paths:
         '503': {$ref: '#/components/responses/Unavailable'}
 components:
   schemas:
+    TerminalHistoryAnchor:
+      type: string
+      pattern: '^[0-9a-f]{32}$'
     TerminalHistoryCursor:
-      type: integer
-      format: int64
-      minimum: 0
+      type: object
+      required: [revision, anchor]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        anchor:
+          description: Empty at revision zero. All other revisions have an opaque anchor.
+          oneOf:
+            - {const: ''}
+            - {$ref: '#/components/schemas/TerminalHistoryAnchor'}
     TerminalHistoryRecord:
       type: object
       required: [id, deleted, ciphertext]
@@ -2068,7 +2081,7 @@ components:
       schema: {$ref: '#/components/schemas/OpaqueToken'}
   responses:
     TerminalHistoryCursorChanged:
-      description: The server cursor differs from the write precondition, or the read cursor is ahead of the server.
+      description: The server cursor differs from the write precondition, or the server cannot verify the read cursor.
       content:
         application/json:
           schema:

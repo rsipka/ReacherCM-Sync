@@ -39,6 +39,10 @@ func Run(ctx context.Context, db *store.Store, directory string) error {
 	_ = os.Remove(probe.Name())
 
 	return db.WithBackupWorker(ctx, func(ctx context.Context) error {
+		recovered, err := recoverPublishedBackup(ctx, db, directory)
+		if err != nil {
+			return err
+		}
 		if err := db.ForfeitInterruptedBackups(ctx); err != nil {
 			return err
 		}
@@ -78,6 +82,11 @@ func Run(ctx context.Context, db *store.Store, directory string) error {
 				}
 			}
 		}
+		if recovered {
+			if err := prune(ctx, db, directory); err != nil {
+				slog.Warn("Backup recovered; retention cleanup failed")
+			}
+		}
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
 		for {
@@ -99,9 +108,35 @@ func Run(ctx context.Context, db *store.Store, directory string) error {
 	})
 }
 
+// A matching final file was validated before the rename. The staged record
+// links it to this run even if the worker stopped before recording success.
+func recoverPublishedBackup(ctx context.Context, db *store.Store, directory string) (bool, error) {
+	archive, err := db.PendingBackupArchive(ctx)
+	if err != nil || archive == nil {
+		return false, err
+	}
+	if !ValidArchiveName(archive.Filename) {
+		return false, nil
+	}
+	info, err := os.Lstat(filepath.Join(directory, archive.Filename))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !info.Mode().IsRegular() || info.Size() != archive.Size || archive.Size <= 0 {
+		return false, nil
+	}
+	err = db.FinishBackup(ctx, archive.ID, archive.Filename, archive.Size, "")
+	return err == nil, err
+}
+
 func runJob(ctx context.Context, db *store.Store, directory string, id int64) error {
 	dumpContext, cancel := context.WithTimeout(ctx, 2*time.Hour)
-	name, size, failure := dump(dumpContext, directory, id)
+	name, size, failure := dump(dumpContext, directory, id, func(name string, size int64) error {
+		return db.StageBackupArchive(dumpContext, id, name, size)
+	})
 	cancel()
 	if ctx.Err() != nil {
 		return nil
@@ -121,7 +156,7 @@ func runJob(ctx context.Context, db *store.Store, directory string, id int64) er
 	return db.TrimBackupHistory(ctx)
 }
 
-func dump(ctx context.Context, directory string, id int64) (string, int64, error) {
+func dump(ctx context.Context, directory string, id int64, stage func(string, int64) error) (string, int64, error) {
 	file, err := os.CreateTemp(directory, ".reacher-sync-*.part")
 	if err != nil {
 		return "", 0, errors.New("Could not create a temporary archive in the backup directory.")
@@ -159,6 +194,9 @@ func dump(ctx context.Context, directory string, id int64) (string, int64, error
 		return "", 0, errors.New("Could not set archive permissions.")
 	}
 	filename := fmt.Sprintf("reacher-sync-%s-%019d.dump", time.Now().UTC().Format("20060102T150405.000000000Z"), id)
+	if err := stage(filename, info.Size()); err != nil {
+		return "", 0, errors.New("Could not record the verified archive before publishing it.")
+	}
 	if err := os.Rename(file.Name(), filepath.Join(directory, filename)); err != nil {
 		return "", 0, errors.New("Could not publish the verified archive.")
 	}

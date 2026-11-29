@@ -3,7 +3,10 @@ package store
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"regexp"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -28,8 +31,21 @@ type TerminalHistoryRecord struct {
 	Ciphertext []byte `json:"ciphertext"`
 }
 
+// TerminalHistoryCursor identifies a revision and its position in this
+// stream's history. A restored database may reuse a revision number.
+type TerminalHistoryCursor struct {
+	Revision int64  `json:"revision"`
+	Anchor   string `json:"anchor"`
+}
+
+var terminalHistoryAnchor = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+func (c TerminalHistoryCursor) Valid() bool {
+	return (c.Revision == 0 && c.Anchor == "") || (c.Revision > 0 && terminalHistoryAnchor.MatchString(c.Anchor))
+}
+
 type TerminalHistoryPage struct {
-	Cursor  int64                   `json:"cursor"`
+	Cursor  TerminalHistoryCursor   `json:"cursor"`
 	Records []TerminalHistoryRecord `json:"records"`
 	HasMore bool                    `json:"has_more"`
 }
@@ -49,7 +65,7 @@ func terminalHistoryOwner(ctx context.Context, tx pgx.Tx, token, vaultID string)
 	return accountID, err
 }
 
-func (s *Store) TerminalHistory(ctx context.Context, token, vaultID string, after int64) (TerminalHistoryPage, error) {
+func (s *Store) TerminalHistory(ctx context.Context, token, vaultID string, after TerminalHistoryCursor) (TerminalHistoryPage, error) {
 	page := TerminalHistoryPage{Records: []TerminalHistoryRecord{}}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		account, err := terminalHistoryOwner(ctx, tx, token, vaultID)
@@ -64,28 +80,44 @@ func (s *Store) TerminalHistory(ctx context.Context, token, vaultID string, afte
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		page.Cursor = head
-		if after > head {
+		page.Cursor, err = terminalHistoryCursor(ctx, tx, account, head)
+		if err != nil {
+			return err
+		}
+		if after.Revision > head {
 			return ErrTerminalHistoryCursor
 		}
-		if head == after {
+		known := page.Cursor
+		if after.Revision != head {
+			known, err = terminalHistoryCursor(ctx, tx, account, after.Revision)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrTerminalHistoryCursor
+			}
+			if err != nil {
+				return err
+			}
+		}
+		if known != after {
+			return ErrTerminalHistoryCursor
+		}
+		if head == after.Revision {
 			return nil
 		}
-		rows, err := tx.Query(ctx, `SELECT id,COALESCE(run_id,''),deleted,ciphertext,revision
+		rows, err := tx.Query(ctx, `SELECT id,COALESCE(run_id,''),deleted,ciphertext,revision,anchor
 			FROM terminal_history_records WHERE account_id=$1 AND revision>$2
-			ORDER BY revision LIMIT $3`, account, after, TerminalHistoryPageSize+1)
+			ORDER BY revision LIMIT $3`, account, after.Revision, TerminalHistoryPageSize+1)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
-		var last int64
+		var last TerminalHistoryCursor
 		for rows.Next() {
 			if len(page.Records) == TerminalHistoryPageSize {
 				page.Cursor, page.HasMore = last, true
 				break
 			}
 			var record TerminalHistoryRecord
-			if err := rows.Scan(&record.ID, &record.RunID, &record.Deleted, &record.Ciphertext, &last); err != nil {
+			if err := rows.Scan(&record.ID, &record.RunID, &record.Deleted, &record.Ciphertext, &last.Revision, &last.Anchor); err != nil {
 				return err
 			}
 			page.Records = append(page.Records, record)
@@ -95,53 +127,72 @@ func (s *Store) TerminalHistory(ctx context.Context, token, vaultID string, afte
 	return page, err
 }
 
-func (s *Store) WriteTerminalHistory(ctx context.Context, token, vaultID string, expected int64, records []TerminalHistoryRecord) (int64, error) {
-	var revision int64
+// Only still-retained revisions can certify a cursor. If its row was
+// superseded, a client can safely replay from zero.
+func terminalHistoryCursor(ctx context.Context, tx pgx.Tx, account, revision int64) (TerminalHistoryCursor, error) {
+	cursor := TerminalHistoryCursor{Revision: revision}
+	if revision == 0 {
+		return cursor, nil
+	}
+	err := tx.QueryRow(ctx, `SELECT anchor FROM terminal_history_records
+        WHERE account_id=$1 AND revision=$2`, account, revision).Scan(&cursor.Anchor)
+	return cursor, err
+}
+
+func (s *Store) WriteTerminalHistory(ctx context.Context, token, vaultID string, expected TerminalHistoryCursor, records []TerminalHistoryRecord) (TerminalHistoryCursor, error) {
+	var cursor TerminalHistoryCursor
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		account, err := terminalHistoryOwner(ctx, tx, token, vaultID)
 		if err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO terminal_history_streams(account_id,vault_id)
-			VALUES ($1,$2) ON CONFLICT(account_id) DO NOTHING`, account, vaultID); err != nil {
+            VALUES ($1,$2) ON CONFLICT(account_id) DO NOTHING`, account, vaultID); err != nil {
 			return err
 		}
-		var used int64
+		var head, used int64
 		if err := tx.QueryRow(ctx, `SELECT revision,storage_bytes FROM terminal_history_streams
-			WHERE account_id=$1 FOR UPDATE`, account).Scan(&revision, &used); err != nil {
+            WHERE account_id=$1 FOR UPDATE`, account).Scan(&head, &used); err != nil {
 			return err
 		}
-		if revision != expected {
+		cursor, err = terminalHistoryCursor(ctx, tx, account, head)
+		if err != nil {
+			return err
+		}
+		if cursor != expected {
 			return ErrTerminalHistoryCursor
 		}
-		next := revision
+		next := cursor
 		for _, record := range records {
-			delta, changed, err := changeTerminalHistory(ctx, tx, account, next+1, record)
+			var random [16]byte
+			rand.Read(random[:])
+			candidate := TerminalHistoryCursor{Revision: next.Revision + 1, Anchor: hex.EncodeToString(random[:])}
+			delta, changed, err := changeTerminalHistory(ctx, tx, account, candidate, record)
 			if err != nil {
 				return err
 			}
 			if changed {
 				used += delta
-				next++
+				next = candidate
 			}
 		}
 		if used > TerminalHistoryStorageBytes {
 			return ErrTerminalHistoryQuota
 		}
-		if next == revision {
+		if next == cursor {
 			return nil
 		}
 		_, err = tx.Exec(ctx, `UPDATE terminal_history_streams SET revision=$2,storage_bytes=$3
-			WHERE account_id=$1`, account, next, used)
+            WHERE account_id=$1`, account, next.Revision, used)
 		if err == nil {
-			revision = next
+			cursor = next
 		}
 		return err
 	})
-	return revision, err
+	return cursor, err
 }
 
-func changeTerminalHistory(ctx context.Context, tx pgx.Tx, account, revision int64, record TerminalHistoryRecord) (int64, bool, error) {
+func changeTerminalHistory(ctx context.Context, tx pgx.Tx, account int64, cursor TerminalHistoryCursor, record TerminalHistoryRecord) (int64, bool, error) {
 	var prior TerminalHistoryRecord
 	err := tx.QueryRow(ctx, `SELECT COALESCE(run_id,''),deleted,ciphertext
 		FROM terminal_history_records WHERE account_id=$1 AND id=$2`, account, record.ID).
@@ -186,10 +237,10 @@ func changeTerminalHistory(ctx context.Context, tx pgx.Tx, account, revision int
 		}
 	}
 
-	_, err = tx.Exec(ctx, `INSERT INTO terminal_history_records(account_id,id,run_id,deleted,ciphertext,revision)
-		VALUES ($1,$2,NULLIF($3,''),$4,$5,$6)
+	_, err = tx.Exec(ctx, `INSERT INTO terminal_history_records(account_id,id,run_id,deleted,ciphertext,revision,anchor)
+		VALUES ($1,$2,NULLIF($3,''),$4,$5,$6,$7)
 		ON CONFLICT(account_id,id) DO UPDATE SET
-			run_id=EXCLUDED.run_id,deleted=EXCLUDED.deleted,ciphertext=EXCLUDED.ciphertext,revision=EXCLUDED.revision`,
-		account, record.ID, record.RunID, record.Deleted, record.Ciphertext, revision)
+			run_id=EXCLUDED.run_id,deleted=EXCLUDED.deleted,ciphertext=EXCLUDED.ciphertext,revision=EXCLUDED.revision,anchor=EXCLUDED.anchor`,
+		account, record.ID, record.RunID, record.Deleted, record.Ciphertext, cursor.Revision, cursor.Anchor)
 	return delta, err == nil, err
 }

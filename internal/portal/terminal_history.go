@@ -20,14 +20,15 @@ func (p *Portal) getTerminalHistory(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var after int64
-	if r.URL.Query().Has("after") {
-		var err error
-		after, err = strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
-		if err != nil || after < 0 {
-			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_terminal_history_cursor"})
-			return
-		}
+	query := r.URL.Query()
+	after := store.TerminalHistoryCursor{Anchor: query.Get("anchor")}
+	var err error
+	if query.Has("after") {
+		after.Revision, err = strconv.ParseInt(query.Get("after"), 10, 64)
+	}
+	if err != nil || !after.Valid() {
+		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_terminal_history_cursor"})
+		return
 	}
 	if !p.bundleSlot(w) {
 		return
@@ -49,12 +50,12 @@ func (p *Portal) postTerminalHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { <-p.bundleSlots }()
-	if _, _, err := p.store.DeviceAccount(r.Context(), token); terminalHistoryError(w, err, 0) {
+	if _, _, err := p.store.DeviceAccount(r.Context(), token); terminalHistoryError(w, err, store.TerminalHistoryCursor{}) {
 		return
 	}
 
 	var input struct {
-		Cursor  *int64                        `json:"cursor"`
+		Cursor  *store.TerminalHistoryCursor  `json:"cursor"`
 		Records []store.TerminalHistoryRecord `json:"records"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxTerminalHistoryRequestBytes)
@@ -74,7 +75,7 @@ func (p *Portal) postTerminalHistory(w http.ResponseWriter, r *http.Request) {
 		jsonResponse(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "terminal_history_batch_too_large"})
 		return
 	}
-	if err != nil || input.Cursor == nil || *input.Cursor < 0 || !validTerminalHistoryRecords(input.Records) {
+	if err != nil || input.Cursor == nil || !input.Cursor.Valid() || !validTerminalHistoryRecords(input.Records) {
 		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_terminal_history_batch"})
 		return
 	}
@@ -82,7 +83,7 @@ func (p *Portal) postTerminalHistory(w http.ResponseWriter, r *http.Request) {
 	if terminalHistoryError(w, err, cursor) {
 		return
 	}
-	jsonResponse(w, http.StatusOK, map[string]int64{"cursor": cursor})
+	jsonResponse(w, http.StatusOK, map[string]store.TerminalHistoryCursor{"cursor": cursor})
 }
 
 func validTerminalHistoryRecords(records []store.TerminalHistoryRecord) bool {
@@ -108,7 +109,7 @@ func validTerminalHistoryRecords(records []store.TerminalHistoryRecord) bool {
 }
 
 // terminalHistoryError reports whether it wrote an error response.
-func terminalHistoryError(w http.ResponseWriter, err error, cursor int64) bool {
+func terminalHistoryError(w http.ResponseWriter, err error, cursor store.TerminalHistoryCursor) bool {
 	switch {
 	case err == nil:
 		return false
@@ -118,8 +119,8 @@ func terminalHistoryError(w http.ResponseWriter, err error, cursor int64) bool {
 		jsonResponse(w, http.StatusNotFound, map[string]string{"error": "personal_vault_not_found"})
 	case errors.Is(err, store.ErrTerminalHistoryCursor):
 		jsonResponse(w, http.StatusConflict, struct {
-			Error  string `json:"error"`
-			Cursor int64  `json:"cursor"`
+			Error  string                      `json:"error"`
+			Cursor store.TerminalHistoryCursor `json:"cursor"`
 		}{"terminal_history_cursor_changed", cursor})
 	case errors.Is(err, store.ErrTerminalHistoryQuota):
 		jsonResponse(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "terminal_history_storage_limit"})
