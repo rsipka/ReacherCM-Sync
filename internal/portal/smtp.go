@@ -1,13 +1,19 @@
 package portal
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
+	"mime"
+	"mime/multipart"
+	"mime/quotedprintable"
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +27,8 @@ type SMTPConfig struct {
 	From     string
 	Username string
 	Password string
+
+	mailDelivery func(context.Context, string, []byte) error
 }
 
 func (c SMTPConfig) validate() error {
@@ -82,6 +90,63 @@ func (c SMTPConfig) sendTest(ctx context.Context, recipient string) error {
 }
 
 func (c SMTPConfig) deliver(ctx context.Context, recipient, subject, body string) error {
+	return c.deliverMessage(ctx, recipient, smtpMessage{subject: subject, text: body})
+}
+
+type smtpMessage struct {
+	subject, text, html string
+}
+
+func (m smtpMessage) write(w io.Writer, from, recipient string) error {
+	if _, err := fmt.Fprintf(w, "From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\n",
+		from, recipient, mime.QEncoding.Encode("UTF-8", m.subject)); err != nil {
+		return err
+	}
+	if m.html == "" {
+		if _, err := io.WriteString(w, "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n"); err != nil {
+			return err
+		}
+		return writeSMTPText(w, m.text)
+	}
+
+	parts := multipart.NewWriter(w)
+	contentType := mime.FormatMediaType("multipart/alternative", map[string]string{"boundary": parts.Boundary()})
+	if _, err := fmt.Fprintf(w, "Content-Type: %s\r\n\r\n", contentType); err != nil {
+		return err
+	}
+	for _, part := range []struct{ mediaType, body string }{
+		{"text/plain", m.text}, {"text/html", m.html},
+	} {
+		writer, err := parts.CreatePart(textproto.MIMEHeader{
+			"Content-Type":              {part.mediaType + "; charset=utf-8"},
+			"Content-Transfer-Encoding": {"quoted-printable"},
+		})
+		if err != nil {
+			return err
+		}
+		if err := writeSMTPText(writer, part.body); err != nil {
+			return err
+		}
+	}
+	return parts.Close()
+}
+
+func writeSMTPText(w io.Writer, body string) error {
+	qp := quotedprintable.NewWriter(w)
+	if _, err := io.WriteString(qp, body); err != nil {
+		return err
+	}
+	return qp.Close()
+}
+
+func (c SMTPConfig) deliverMessage(ctx context.Context, recipient string, message smtpMessage) error {
+	var wire bytes.Buffer
+	if err := message.write(&wire, c.From, recipient); err != nil {
+		return err
+	}
+	if c.mailDelivery != nil {
+		return c.mailDelivery(ctx, recipient, wire.Bytes())
+	}
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	dialer := net.Dialer{}
@@ -126,9 +191,7 @@ func (c SMTPConfig) deliver(ctx context.Context, recipient, subject, body string
 	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(writer, "From: %s\r\nTo: %s\r\nSubject: %s\r\n"+
-		"MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n"+
-		"%s\r\n", c.From, recipient, subject, body); err != nil {
+	if _, err := wire.WriteTo(writer); err != nil {
 		return err
 	}
 	if err := writer.Close(); err != nil {

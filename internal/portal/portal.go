@@ -33,18 +33,19 @@ const sessionLifetime = 12 * time.Hour
 const pagePolicy = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 type Portal struct {
-	passkeys             *webauthn.WebAuthn
-	settings             *serverSettings
-	bundleSlots          chan struct{}
-	vaultMaxBytes        int64
-	store                *store.Store
-	publicURL            *url.URL
-	dummyHash            string
-	passwordSlots        chan struct{}
-	signInAttempts       attemptLimiter
-	refreshAttempts      attemptLimiter
-	mobileRedeemAttempts attemptLimiter
-	mobileRedeemSlots    chan struct{}
+	passkeys                  *webauthn.WebAuthn
+	settings                  *serverSettings
+	bundleSlots               chan struct{}
+	vaultMaxBytes             int64
+	store                     *store.Store
+	publicURL                 *url.URL
+	dummyHash                 string
+	passwordSlots             chan struct{}
+	signInAttempts            attemptLimiter
+	refreshAttempts           attemptLimiter
+	mobileRedeemAttempts      attemptLimiter
+	emailVerificationAttempts attemptLimiter
+	mobileRedeemSlots         chan struct{}
 }
 
 type signedInAccountContextKey struct{}
@@ -232,6 +233,8 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("POST /account/security/remove", p.signedIn(p.removeMFA))
 	mux.HandleFunc("POST /account/email", p.signedIn(p.changeEmail))
 	mux.HandleFunc("POST /account/email/verify", p.signedIn(p.verifyEmail))
+	mux.HandleFunc("GET /verify-email", p.verifyEmailLinkPage)
+	mux.HandleFunc("POST /verify-email", p.verifyEmailLink)
 	mux.HandleFunc("POST /account/theme", p.signedIn(p.changeTheme))
 	mux.HandleFunc("POST /account/language", p.signedIn(p.changeLanguage))
 	mux.HandleFunc("POST /account/password", p.signedIn(p.changePassword))

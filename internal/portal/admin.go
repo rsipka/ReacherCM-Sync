@@ -3,15 +3,16 @@ package portal
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
 
 func (p *Portal) adminUsers(w http.ResponseWriter, r *http.Request, account store.Account) {
-	p.renderAdminUsers(w, r, account, "", "")
+	p.renderAdminUsers(w, r, account, http.StatusOK, page{})
 }
 
-func (p *Portal) renderAdminUsers(w http.ResponseWriter, r *http.Request, account store.Account, link, resetUser string) {
+func (p *Portal) renderAdminUsers(w http.ResponseWriter, r *http.Request, account store.Account, status int, data page) {
 	query, after := Username(r.URL.Query().Get("q")), Username(r.URL.Query().Get("after"))
 	if len(query) > 32 || len(after) > 32 {
 		localizedError(w, r, "User search is limited to 32 characters.", http.StatusBadRequest)
@@ -22,10 +23,11 @@ func (p *Portal) renderAdminUsers(w http.ResponseWriter, r *http.Request, accoun
 		fail(w, err)
 		return
 	}
-	data := page{
-		Title: "Users", View: "admin-users", Session: account.Username, Users: users,
-		UserQuery: query, AdminLink: link, AdminResetUser: resetUser, AllowRegistration: requestSettings(r).registration == "open",
-	}
+	settings := requestSettings(r)
+	data.Title, data.View, data.Session = "Users", "admin-users", account.Username
+	data.Users, data.UserQuery = users, query
+	data.AllowRegistration = settings.registration == "open"
+	data.EmailCanSend = settings.smtp.Enabled && settings.smtp.validate() == nil
 	if r.URL.Query().Get("access") == "deleted" {
 		data.Message = "Account deleted."
 	}
@@ -33,7 +35,7 @@ func (p *Portal) renderAdminUsers(w http.ResponseWriter, r *http.Request, accoun
 		data.Users = users[:store.AdminUserPageSize]
 		data.UserNext = data.Users[len(data.Users)-1].Username
 	}
-	p.render(w, r, http.StatusOK, data)
+	p.render(w, r, status, data)
 }
 
 func (p *Portal) issueAdminLink(w http.ResponseWriter, r *http.Request, account store.Account) {
@@ -53,8 +55,29 @@ func (p *Portal) issueAdminLink(w http.ResponseWriter, r *http.Request, account 
 		localizedError(w, r, "Too many requests. Try again shortly.", http.StatusTooManyRequests)
 		return
 	}
-	token, err := p.store.IssueAdminGrant(r.Context(), account.ID, username)
+	smtp := requestSettings(r).smtp
+	var recipient string
+	emailReset := username != "" && r.PostForm.Get("delivery") == "email"
+	if username == "" {
+		recipient = strings.TrimSpace(r.PostForm.Get("email"))
+		if recipient != "" && !smtpMailbox(recipient) {
+			p.renderAdminUsers(w, r, account, http.StatusBadRequest, page{Error: "Enter a valid email address."})
+			return
+		}
+	}
+	send := emailReset || recipient != ""
+	if send && (!smtp.Enabled || smtp.validate() != nil) {
+		p.renderAdminUsers(w, r, account, http.StatusServiceUnavailable, page{Error: "Email delivery is unavailable. Check the SMTP settings."})
+		return
+	}
+	token, verifiedEmail, err := p.store.IssueAdminGrant(r.Context(), account.ID, p.cookie(r, "session"), username, emailReset)
 	switch {
+	case errors.Is(err, store.ErrSession):
+		redirect(w, r, "/sign-in")
+		return
+	case errors.Is(err, store.ErrResetEmail):
+		p.renderAdminUsers(w, r, account, http.StatusConflict, page{Error: "This account needs a verified email address to receive a password reset link."})
+		return
 	case errors.Is(err, store.ErrAccount):
 		http.NotFound(w, r)
 		return
@@ -66,12 +89,34 @@ func (p *Portal) issueAdminLink(w http.ResponseWriter, r *http.Request, account 
 		return
 	}
 	link := *p.publicURL
-	link.Path = "/register"
+	link.Path, link.Fragment = "/register", token
+	email := accountLinkEmail{
+		Subject: "Reacher CM Sync invitation",
+		Action:  "Create account",
+		Intro:   "You have been invited to create a Reacher CM Sync account. This link expires in 24 hours and can only be used once.",
+	}
+	message := "Invitation email sent."
 	if username != "" {
 		link.Path = "/reset-password"
+		email.Subject = "Reacher CM Sync password reset"
+		email.Action = "Reset password"
+		email.Intro = "A password reset was issued for your Reacher CM Sync account (" + username + "). This link expires in 30 minutes and can only be used once."
+		message = "Password reset email sent."
+		if emailReset {
+			recipient = verifiedEmail
+		}
 	}
-	link.Fragment = token
-	p.renderAdminUsers(w, r, account, link.String(), username)
+	data := page{AdminLink: link.String(), AdminResetUser: username}
+	if send {
+		email.URL = data.AdminLink
+		if !smtpMailbox(recipient) || smtp.sendAccountLink(r.Context(), recipient, email) != nil {
+			data.Error = "Email could not be sent. You can share the link privately."
+			p.renderAdminUsers(w, r, account, http.StatusServiceUnavailable, data)
+			return
+		}
+		data.AdminLink, data.Message = "", message
+	}
+	p.renderAdminUsers(w, r, account, http.StatusOK, data)
 }
 
 func (p *Portal) adminUser(w http.ResponseWriter, r *http.Request, account store.Account) {

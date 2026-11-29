@@ -283,7 +283,7 @@ func TestAccountPortal(t *testing.T) {
 		t.Fatal("an address was changed while verification was unavailable")
 	}
 	code := store.NewToken()
-	if err := db.BeginAccountEmailVerification(ctx, member.ID, "changed@example.com", code); err != nil {
+	if err := db.BeginAccountEmailVerification(ctx, member.ID, testBrowserSession(t, db, member), "changed@example.com", code); err != nil {
 		t.Fatal(err)
 	}
 	if body := get("/account", http.StatusOK); !strings.Contains(body, "Awaiting verification: <strong>changed@example.com</strong>") ||
@@ -303,6 +303,7 @@ func TestAccountPortal(t *testing.T) {
 		t.Fatal("profile email appeared in the sync identity API")
 	}
 	emailForm.Set("remove", "1")
+	emailForm.Set("current_password", testPassword)
 	submit("/account/email", emailForm, http.StatusSeeOther)
 	if strings.Contains(get("/account", http.StatusOK), "changed@example.com") {
 		t.Fatal("email was not removed")

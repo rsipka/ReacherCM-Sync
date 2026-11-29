@@ -244,7 +244,7 @@ func TestPortalMFA(t *testing.T) {
 		t.Fatal(err)
 	}
 	addressCode := store.NewToken()
-	if err := db.BeginAccountEmailVerification(ctx, memberAccount.ID, "member@example.test", addressCode); err != nil {
+	if err := db.BeginAccountEmailVerification(ctx, memberAccount.ID, testBrowserSession(t, db, memberAccount), "member@example.test", addressCode); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.VerifyAccountEmail(ctx, memberAccount.ID, addressCode); err != nil {

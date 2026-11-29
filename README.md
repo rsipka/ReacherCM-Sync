@@ -6,7 +6,7 @@ See the [Compose quickstart](docs/self-hosting.md#install-from-ghcr) to install 
 
 Read the [web sync backend plan](docs/web-sync-plan.md) for the architecture, API, and milestones.
 
-Users can add an optional email address during registration or edit it in the portal under **Account**. Remove it by clearing the field and saving. The address is stored in the server database and shown on the user's Account page. Usernames still identify accounts for sign-in and organization invitations. Password recovery uses operator-issued reset links.
+Users can verify an email address under **Account Settings → Profile** using the emailed link or backup code. With SMTP configured, administrators can email account invitations and send one-time password reset links to verified addresses.
 
 Read the [web UI plan](docs/web-ui-plan.md) for the account portal, device enrollment, and browser session roadmap.
 

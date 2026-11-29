@@ -263,7 +263,7 @@ func (p *Portal) accountSettings(section string) func(http.ResponseWriter, *http
 				}
 			case "email-sent":
 				if account.EmailCodeActive {
-					data.Message = "Verification code sent. Enter it below to verify your email address."
+					data.Message = "Verification email sent. Open the link or enter the backup code below."
 				}
 			case "email-removed":
 				data.Message = "Email address removed."
