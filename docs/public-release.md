@@ -6,6 +6,12 @@
 2. Review the existing release tags and package versions before exposing them. Older archives and images remain as originally built. For versions you intend to distribute publicly, provide their exact source and license notices alongside the existing binaries, or keep legacy packages private and distribute prepared builds through separate public packages.
 3. Verify that the portal's **Source code** link points to the repository and exact commit of the running build. For a modified build from a fork, pass the fork's URL as `BUILD_SOURCE_URL` and supply its exact revision using `BUILD_COMMIT`. Publish the corresponding source for that build alongside the distribution.
 
+To build the standalone server offline, extract `reachersync-source.tar.gz`, install the Go toolchain listed in its `go.mod`, and run this from the extracted source directory:
+
+```sh
+CGO_ENABLED=0 GOPROXY=off go build -buildvcs=false -mod=vendor -trimpath ./cmd/reachersync
+```
+
 When preparing materials for an older tag, use a separate checkout of that tag and run these scripts from its root. Set `release_tools` to the absolute `scripts` directory in the prepared release checkout. Use the Go version specified in the old tag's `go.mod`.
 
 ```sh

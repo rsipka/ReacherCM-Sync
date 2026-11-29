@@ -60,8 +60,9 @@ jobs:
         if: github.ref_type != 'tag'
         run: |
           bash scripts/release-source.sh "$RUNNER_TEMP/reachersync-source.tar.gz"
-          tar -tzf "$RUNNER_TEMP/reachersync-source.tar.gz" > "$RUNNER_TEMP/reachersync-source-files.txt"
-          grep -Fx 'reachersync-source/vendor/modules.txt' "$RUNNER_TEMP/reachersync-source-files.txt"
+          tar -xzf "$RUNNER_TEMP/reachersync-source.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/reachersync-source"
+          CGO_ENABLED=0 GOPROXY=off go build -buildvcs=false -mod=vendor -trimpath -o "$RUNNER_TEMP/reachersync-from-source" ./cmd/reachersync
 
       - name: Build container images
         if: github.ref_type != 'tag'
