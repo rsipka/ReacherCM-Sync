@@ -114,11 +114,10 @@
       {{end}}
     </section>
   </main>
-  {{if .Session}}
-    <footer class="portal-footer">
-      Reacher CM Sync {{.Build.Version}} · {{$.T "Commit"}} <code title="{{.Build.Commit}}">{{.Build.ShortCommit}}</code>
-    </footer>
-  {{end}}
+  <footer class="portal-footer">
+    {{if .Session}}Reacher CM Sync {{.Build.Version}} · {{$.T "Commit"}} <code title="{{.Build.Commit}}">{{.Build.ShortCommit}}</code> · {{end}}
+    <a href="{{.Build.SourceURL}}">{{$.T "Source code"}}</a>
+  </footer>
 </body>
 </html>
 {{end}}

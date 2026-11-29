@@ -6,6 +6,7 @@ services:
       args:
         BUILD_VERSION: ${BUILD_VERSION:-}
         BUILD_COMMIT: ${BUILD_COMMIT:-}
+        BUILD_SOURCE_URL: ${BUILD_SOURCE_URL:-https://github.com/rsipka/ReacherCM-Sync}
     environment:
       PGHOST: db
       PGUSER: reachersync
@@ -59,6 +60,7 @@ services:
       args:
         BUILD_VERSION: ${BUILD_VERSION:-}
         BUILD_COMMIT: ${BUILD_COMMIT:-}
+        BUILD_SOURCE_URL: ${BUILD_SOURCE_URL:-https://github.com/rsipka/ReacherCM-Sync}
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]

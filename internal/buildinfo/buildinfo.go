@@ -1,9 +1,14 @@
 package buildinfo
 
-import "runtime/debug"
+import (
+	"net/url"
+	"runtime/debug"
+	"strings"
+)
 
 // Release and container builds set these values through the linker.
 var version, commit string
+var source = "https://github.com/rsipka/ReacherCM-Sync"
 
 type Info struct {
 	Version string
@@ -32,6 +37,13 @@ func Read() Info {
 		info.Commit = "unknown"
 	}
 	return info
+}
+
+func (info Info) SourceURL() string {
+	if info.Commit == "" || info.Commit == "unknown" {
+		return source
+	}
+	return strings.TrimRight(source, "/") + "/tree/" + url.PathEscape(info.Commit)
 }
 
 func (info Info) ShortCommit() string {
