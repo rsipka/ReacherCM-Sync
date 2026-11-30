@@ -24,7 +24,7 @@ cp "$goroot/LICENSE" "$goroot/PATENTS" "$out/go/"
   printf 'Go modules linked into the Reacher CM Sync executable\n'
 } > "$out/COMPONENTS.txt"
 
-modules=$(go list -mod=readonly -deps \
+modules=$(go list -buildvcs=false -mod=readonly -deps \
   -f '{{with .Module}}{{if not .Main}}{{.Path}}{{"\t"}}{{.Version}}{{"\t"}}{{.Dir}}{{end}}{{end}}' \
   ./cmd/reachersync | LC_ALL=C sort -u)
 shopt -s nullglob
