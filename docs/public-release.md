@@ -2,7 +2,7 @@
 
 ## Prepare the release
 
-1. Merge and test the release changes. Use a new version tag for the first public build. Check that the release has `reachersync-linux-amd64.tar.gz`, `reachersync-source.tar.gz`, and `SHA256SUMS`. The Linux archive contains the AGPL license and dependency notices, and the source archive contains vendored Go modules. Both container images include the Sync notices under `/licenses`.
+1. Merge and test the release changes. Use a new version tag for the first public build. Check that the release has `reachersync-linux-amd64.tar.gz`, `reachersync-source.tar.gz`, `SHA256SUMS`, and `IMAGE-DIGESTS`. The Linux archive contains the AGPL license and dependency notices, and the source archive contains vendored Go modules. Both container images include the Sync notices under `/licenses`.
 2. Review the existing release tags and package versions before exposing them. Older archives and images remain as originally built. For versions you intend to distribute publicly, provide their exact source and license notices alongside the existing binaries, or keep legacy packages private and distribute prepared builds through separate public packages.
 3. Verify that the portal's **Source code** link points to the repository and exact commit of the running build. For a modified build from a fork, pass the fork's URL as `BUILD_SOURCE_URL` and supply its exact revision using `BUILD_COMMIT`. Publish the corresponding source for that build alongside the distribution.
 
@@ -26,6 +26,21 @@ tar -czf "$output/reachersync-license-notices.tar.gz" -C "$output" licenses
 ```
 
 Attach these files to the matching historical GitHub release before distributing its existing build. Keep the original binary, image digest, and checksum intact.
+
+## Reproduce a published build
+
+Use an x86-64 Linux host with Docker, Buildx, Git, and jq. In a checkout of the release repository, substitute the version tag you want to verify.
+
+```bash
+tag=v1.2.3
+git switch --detach "$tag"
+output=$(mktemp -d)
+bash scripts/build-release.sh "$tag" https://github.com/rsipka/ReacherCM-Sync "$output"
+```
+
+Compare the generated `SHA256SUMS` and `IMAGE-DIGESTS` with the files attached to that GitHub release. The image digest next to `app` identifies the `reachercm-sync` manifest. The digest next to `backup` identifies the `reachercm-sync-backup` manifest. The build also exports both OCI layouts locally. It creates a fresh builder using pinned BuildKit, Go, and PostgreSQL images, uses the checked-out commit's timestamp, and exports only the committed source.
+
+The release workflow builds twice and compares the two archives and OCI manifests before publishing. It copies the verified image layouts to GHCR with their digests preserved. For reproducibility, use the version tag and exact source revision. The `latest`, `edge`, and `nightly` tags can point to different revisions over time.
 
 ## Switch GitHub and GHCR visibility
 

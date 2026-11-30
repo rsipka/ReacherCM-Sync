@@ -17,16 +17,16 @@ Use [the security policy](SECURITY.md) to report security issues privately. The 
 
 GitHub Actions verifies Go modules, runs tests, and compiles the server on branch pushes, pull requests, and release tags. Branch and pull request checks also build the app and backup-worker images. Dependabot checks Go modules, GitHub Actions, Dockerfile images, and Docker Compose images weekly. Its pull requests run the same build checks.
 
-Push a version tag such as `v1.2.3` to publish a GitHub release with the Linux x86-64 server archive and its SHA-256 checksum. The workflow also pushes the corresponding images to GHCR. The latest published stable release also updates `:latest` for both images. Prerelease tags such as `v1.2.3-dev.1` or `v1.2.3-rc.1` update `:edge`. Both images also have a `:nightly` tag built from changed `main` commits at 03:17 Prague time. Only the most recent nightly version of each image is retained.
+Push a version tag such as `v1.2.3` to publish a GitHub release with the Linux x86-64 server and corresponding source archives, their SHA-256 checksums, and the two OCI image digests. The workflow also pushes the corresponding images to GHCR. The latest published stable release also updates `:latest` for both images. Prerelease tags such as `v1.2.3-dev.1` or `v1.2.3-rc.1` update `:edge`. Both images also have a `:nightly` tag built from changed `main` commits at 03:17 Prague time. Only the most recent nightly version of each image is retained.
 
 - App image `ghcr.io/rsipka/reachercm-sync:v1.2.3`
 - Backup worker image `ghcr.io/rsipka/reachercm-sync-backup:v1.2.3`
 
-GitHub repository visibility and GHCR package visibility are configured separately. See the [public release runbook](docs/public-release.md) for publishing, verification, and contribution settings. The [installation guide](docs/self-hosting.md#install-from-ghcr) covers authenticated pulls when the packages are private.
+GitHub repository visibility and GHCR package visibility are configured separately. See the [public release runbook](docs/public-release.md) for publishing and contribution settings, and [reproduce a published build](docs/public-release.md#reproduce-a-published-build) to verify its checksums and image digests. The [installation guide](docs/self-hosting.md#install-from-ghcr) covers authenticated pulls when the packages are private.
 
 ### Use your own GitHub Actions runner
 
-GitHub-hosted runners are the default. For a trusted private repository that needs a dedicated runner, register a Linux x86-64 runner with the custom label `reachercm-sync`. It needs Docker and GitHub CLI (`gh`) on its PATH, access to the Docker daemon, and outbound access to GitHub, Go modules, Docker Hub, and GHCR.
+GitHub-hosted runners are the default. For a trusted private repository that needs a dedicated runner, register a Linux x86-64 runner with the custom label `reachercm-sync`. It needs Docker with Buildx, GitHub CLI (`gh`), jq, and Skopeo on its PATH, access to the Docker daemon, and outbound access to GitHub, Go modules, Docker Hub, and GHCR.
 
 Set the repository variable `SELF_HOSTED_RUNNER` to `true` under **Settings → Secrets and variables → Actions → Variables** to use that runner for pushes to `main` and release tags. Pull requests and feature branches use GitHub-hosted runners. Public repository jobs always use GitHub-hosted runners.
 
