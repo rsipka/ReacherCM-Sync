@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rsipka/ReacherCM-Sync/internal/buildinfo"
 	"github.com/rsipka/ReacherCM-Sync/internal/portal"
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
@@ -157,6 +158,8 @@ func run(args []string) error {
 			return fmt.Errorf("VAULT_MAX_BYTES must be between 1 and %d", portal.MaxVaultBytes)
 		}
 	}
+	defaults.ReleaseCheck = buildinfo.NewReleaseCheck(ctx, os.Getenv("REACHERSYNC_IMAGE_TAG"),
+		os.Getenv("REACHERSYNC_GHCR_USERNAME"), os.Getenv("REACHERSYNC_GHCR_TOKEN"))
 	handler, err := portal.NewWithSettings(startupContext, s, publicURL, vaultMaxBytes, defaults, key)
 	if err != nil {
 		return err

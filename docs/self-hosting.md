@@ -44,6 +44,14 @@ Open the URL printed by the setup command, create an account, and sign in. The l
 
 Follow [Upgrade and roll back](#upgrade-and-roll-back) before changing the installed version.
 
+### Check the running release
+
+Signed-in system administrators see a portal notification when the running server differs from the release selected by `REACHERSYNC_IMAGE_TAG`. Open **Settings → Server release** for the running version, configured tag, and check status.
+
+A pinned tag is compared directly with the running version. With `edge`, the server checks GitHub Container Registry at startup and every 15 minutes, comparing the published image's version and commit with the running build. The portal displays the result on the next page load. The source-build Compose setup leaves release checks disabled.
+
+Public images can be checked anonymously. To check a private `edge` image, set `REACHERSYNC_GHCR_USERNAME` and `REACHERSYNC_GHCR_TOKEN` in `.env` and recreate the app container. Use a GitHub username and a classic personal access token with `read:packages` access to the app image. These credentials are used for the portal check. The Docker host still uses its own registry login to pull the images.
+
 ### Build from source
 
 Clone the repository, select the source revision you want to run, and copy `.env.example` to `.env`. Set a generated `POSTGRES_PASSWORD` and leave the registry override disabled. Run `docker compose up -d --build --wait`, then run `docker compose exec app /reachersync setup` for a fresh database.

@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/rsipka/ReacherCM-Sync/internal/buildinfo"
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
 
@@ -30,6 +31,7 @@ type SettingsDefaults struct {
 	BackupRoot string
 
 	// Deployment-only policies. Web settings cannot override them.
+	ReleaseCheck                  *buildinfo.ReleaseCheck
 	AllowImmediateAccountDeletion bool
 	TrustedProxies                []netip.Prefix
 }
