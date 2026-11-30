@@ -43,6 +43,7 @@ type Portal struct {
 	passwordSlots             chan struct{}
 	signInAttempts            attemptLimiter
 	refreshAttempts           attemptLimiter
+	pairingClaimAttempts      attemptLimiter
 	mobileRedeemAttempts      attemptLimiter
 	emailVerificationAttempts attemptLimiter
 	mobileRedeemSlots         chan struct{}

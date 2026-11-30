@@ -114,6 +114,43 @@ func TestMobilePairingApprovalAndSingleUse(t *testing.T) {
 	}
 	post(phone, api+"redeem", redeem, http.StatusGone)
 
+	t.Run("ClaimIndependentOfBrowserLoginTraffic", func(t *testing.T) {
+		_, pairingSecret := begin()
+		fields := url.Values{"secret": {pairingSecret}, "proof": {store.NewToken()}, "device_name": {"Tablet"}, "platform": {"iOS"}}
+		r := httptest.NewRequest(http.MethodPost, api+"claim", strings.NewReader(fields.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.SetPathValue("step", "claim")
+		portal := &Portal{store: db, settings: &serverSettings{}}
+		source := portal.clientAddress(r)
+		for range 60 {
+			portal.signInAttempts.allow(source, "")
+		}
+		w := httptest.NewRecorder()
+		portal.mobilePairing(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("QR claim after unrelated login traffic: HTTP %d", w.Code)
+		}
+	})
+	t.Run("RecoverLostRefreshResponse", func(t *testing.T) {
+		fields := url.Values{"client_id": {desktopClient}, "grant_type": {"refresh_token"}, "refresh_token": {tokens.Refresh}, "retry_secret": {store.NewToken()}}
+		rotate := func() store.DeviceTokens {
+			var value store.DeviceTokens
+			if err := json.Unmarshal([]byte(post(phone, "/oauth/token", fields, 200)), &value); err != nil {
+				t.Fatal(err)
+			}
+			return value
+		}
+		first := rotate()
+		recovered := rotate()
+		if recovered != first || first.Refresh == tokens.Refresh {
+			t.Fatal("identical refresh retry failed to recover the rotated credentials")
+		}
+		fields.Set("retry_secret", store.NewToken())
+		post(phone, "/oauth/token", fields, http.StatusBadRequest)
+		if _, _, err := db.DeviceAccount(t.Context(), first.Access); err != store.ErrDeviceToken {
+			t.Fatal("mismatched retry did not revoke the device")
+		}
+	})
 	path, secret = begin()
 	claim.Set("secret", secret)
 	post(phone, api+"claim", claim, 200)

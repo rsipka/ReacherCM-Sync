@@ -205,7 +205,7 @@ func (p *Portal) token(w http.ResponseWriter, r *http.Request) {
 		sum := sha256.Sum256([]byte(verifier))
 		value, err = p.store.ExchangeAuthorization(r.Context(), form.Get("code"), callback, base64.RawURLEncoding.EncodeToString(sum[:]))
 	case "refresh_token":
-		value, err = p.store.RefreshDevice(r.Context(), form.Get("refresh_token"))
+		value, err = p.store.RefreshDeviceWithRetry(r.Context(), form.Get("refresh_token"), form.Get("retry_secret"))
 	default:
 		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "unsupported_grant_type"})
 		return

@@ -51,6 +51,7 @@ func (p *Portal) putVaultRotation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { <-p.bundleSlots }()
+	bundleDeadline(w, true, r.ContentLength)
 	r.Body = http.MaxBytesReader(w, r.Body, p.vaultMaxBytes+maxRotationMetadata+4)
 	var size uint32
 	if binary.Read(r.Body, binary.BigEndian, &size) != nil || size == 0 || size > maxRotationMetadata {
