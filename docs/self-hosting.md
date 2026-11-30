@@ -123,6 +123,8 @@ The **Vaults** inventory shows the size of the current encrypted bundle for each
 
 ## Serve over HTTPS
 
+If you use a web application firewall, see the [Sync WAF policy and NPMplus examples](waf.md).
+
 Use a dedicated hostname. Point its DNS at your reverse proxy and set the exact public origin in `.env`.
 
 ```dotenv
