@@ -144,6 +144,9 @@ func (s *Store) RotateSharedVault(ctx context.Context, token, org, vault, revisi
 				return err
 			}
 		}
+		if err := checkVaultStorage(ctx, tx, 0, org); err != nil {
+			return err
+		}
 		return recordOrganizationEvent(ctx, tx, org, owner.ID, "Vault key rotated", "", vault, "")
 	})
 }

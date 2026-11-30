@@ -269,6 +269,9 @@ func (s *Store) WriteSharedVault(ctx context.Context, token, org, vault, expecte
 			if err != nil {
 				return err
 			}
+			if err := checkVaultStorage(ctx, tx, 0, org); err != nil {
+				return err
+			}
 			return recordOrganizationEvent(ctx, tx, org, account.ID, "Vault created", "", vault, "")
 		}
 		var current string
@@ -298,6 +301,9 @@ func (s *Store) WriteSharedVault(ctx context.Context, token, org, vault, expecte
 			org, vault, expected, bundle.ETag, bundle.Bytes, epoch, bundle.DisplayName)
 		if err == nil && result.RowsAffected() == 0 {
 			return ErrVaultRevision
+		}
+		if err == nil {
+			return checkVaultStorage(ctx, tx, 0, org)
 		}
 		return err
 	})

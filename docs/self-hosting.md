@@ -452,3 +452,7 @@ docker compose exec -T db pg_dump -U reachersync -d reachersync -Fc > reachersyn
 ## Development checks
 
 With Go 1.27 available, run `go test ./...` and `go vet ./...`. To include the PostgreSQL portal integration test, set `REACHERSYNC_TEST_DATABASE_URL` to a disposable, empty database before running the tests.
+
+## Vault storage quotas
+
+An account can own eight organizations. Its default 1 GiB vault quota includes its personal vault and all vaults in organizations it owns, including retained snapshots. Uploads, restorations, and rotations exceeding this limit return HTTP 507 and roll back. Existing vaults remain readable. Operators can adjust an account’s limit using its PostgreSQL `accounts.vault_quota_bytes` column. Terminal history has its own quota.

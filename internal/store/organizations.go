@@ -31,6 +31,13 @@ func (s *Store) CreateOrganization(ctx context.Context, accountID int64, name st
 		if err := checkOrganizationName(ctx, tx, name, ""); err != nil {
 			return err
 		}
+		var count int
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM organization_members WHERE account_id=$1 AND role='owner'", accountID).Scan(&count); err != nil {
+			return err
+		}
+		if count >= ownedOrganizationLimit {
+			return ErrOrganizationLimit
+		}
 		if err := tx.QueryRow(ctx, `INSERT INTO organizations (name) VALUES ($1) RETURNING id::text`, name).Scan(&org.ID); err != nil {
 			return err
 		}
