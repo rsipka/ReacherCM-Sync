@@ -52,6 +52,7 @@ type signedInAccountContextKey struct{}
 
 type page struct {
 	Build             buildinfo.Info
+	Release           buildinfo.ReleaseStatus
 	MFA               *mfaPage
 	SuggestMFA        bool
 	PasskeysEnabled   bool
@@ -346,6 +347,9 @@ func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data
 	data.SuggestMFA = data.View == "devices" && account.ID != 0 && account.MFAMethod == "" &&
 		(p.settings.key != nil || requestSettings(r).smtp.Enabled && smtpMailbox(account.Email))
 	data.Build = serverBuild
+	if data.ServerAdmin && data.Session != "" {
+		data.Release = p.settings.defaults.ReleaseCheck.Status(data.Build)
+	}
 	if data.PortalLanguage == "" {
 		data.PortalLanguage = account.PortalLanguage
 	}

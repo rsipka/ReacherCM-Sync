@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rsipka/ReacherCM-Sync/internal/buildinfo"
 )
 
 func TestAdminServerSettings(t *testing.T) {
@@ -19,6 +21,9 @@ func TestAdminServerSettings(t *testing.T) {
 		Registration: "invite", OIDC: OIDCConfig{Name: "OpenID Connect"},
 		SMTP: SMTPConfig{Port: 587, TLS: "starttls"},
 	}
+	const configuredRelease = "v9999.1.2"
+	const releaseNotice = "Server release differs from deployment settings."
+	defaults.ReleaseCheck = buildinfo.NewReleaseCheck(t.Context(), configuredRelease, "", "")
 	key := bytes.Repeat([]byte{1}, 32)
 	start := func() *httptest.Server {
 		t.Helper()
@@ -80,8 +85,16 @@ func TestAdminServerSettings(t *testing.T) {
 
 	get(guest, "/admin/settings", http.StatusSeeOther)
 	get(member, "/admin/settings", http.StatusForbidden)
-	if strings.Contains(get(member, "/devices", http.StatusOK), "/admin/settings") {
-		t.Fatal("settings link shown to regular user")
+	memberDevices := get(member, "/devices", http.StatusOK)
+	if strings.Contains(memberDevices, "/admin/settings") || strings.Contains(memberDevices, releaseNotice) {
+		t.Fatal("administrator settings or release notice shown to regular user")
+	}
+	if strings.Contains(get(guest, "/sign-in", http.StatusOK), releaseNotice) {
+		t.Fatal("release notice shown to a signed-out visitor")
+	}
+	if body := get(admin, "/devices", http.StatusOK); !strings.Contains(body, releaseNotice) ||
+		!strings.Contains(body, `href="/admin/settings/release"`) {
+		t.Fatal("release notice or its settings link missing for administrator")
 	}
 	post(member, "/admin/settings/registration", nil, http.StatusForbidden)
 	sections := []struct {
@@ -92,6 +105,7 @@ func TestAdminServerSettings(t *testing.T) {
 		{"/admin/settings/oidc", `id="oidc-issuer"`},
 		{"/admin/settings/smtp", `id="smtp-host"`},
 		{backupsPath, `id="backup-schedule-title"`},
+		{"/admin/settings/release", `id="server-release-title"`},
 	}
 	checkTab := func(body, activePath string) {
 		t.Helper()
@@ -121,6 +135,9 @@ func TestAdminServerSettings(t *testing.T) {
 		get(member, section.path, http.StatusForbidden)
 	}
 	get(admin, "/admin/settings/unknown", http.StatusNotFound)
+	if body := get(admin, "/admin/settings/release", http.StatusOK); !strings.Contains(body, "Configured image tag <code>"+configuredRelease+"</code>") {
+		t.Fatal("administrator settings do not show the configured release")
+	}
 	settingsCSRF := csrf(defaultPage)
 	form := func(revision int) url.Values {
 		return url.Values{"csrf": {settingsCSRF}, "current_password": {testPassword}, "revision": {strconv.Itoa(revision)}}
@@ -262,6 +279,42 @@ func TestSMTPBlankPassword(t *testing.T) {
 						t.Fatal("resolved SMTP password did not match the expected behavior")
 					}
 				})
+			}
+		})
+	}
+}
+
+func TestReleaseNoticeTemplate(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		session    string
+		admin      bool
+		different  bool
+		wantNotice bool
+	}{
+		{name: "signed out"},
+		{name: "regular member", session: "member", different: true},
+		{name: "administrator on configured release", session: "owner", admin: true},
+		{name: "administrator with available build", session: "owner", admin: true, different: true, wantNotice: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var output bytes.Buffer
+			data := page{
+				Session:     test.session,
+				ServerAdmin: test.admin,
+				Build:       buildinfo.Info{Version: "v1.2.3-dev.4", Commit: "running-commit"},
+				Release: buildinfo.ReleaseStatus{
+					Tag: "edge", Target: buildinfo.Info{Version: "v1.2.3-dev.5", Commit: "target-commit"},
+					Different: test.different,
+				},
+			}
+			if err := pages.ExecuteTemplate(&output, "layout", &data); err != nil {
+				t.Fatal(err)
+			}
+			notice := strings.Contains(output.String(), "Edge build available.")
+			target := strings.Contains(output.String(), "v1.2.3-dev.5")
+			if notice != test.wantNotice || target != test.wantNotice {
+				t.Fatalf("notice visible: %t, target visible: %t, want both %t", notice, target, test.wantNotice)
 			}
 		})
 	}

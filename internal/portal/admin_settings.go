@@ -41,6 +41,7 @@ func (p *Portal) adminSettings(w http.ResponseWriter, r *http.Request, account s
 	saved := r.URL.Query().Get("saved")
 	var message string
 	switch section {
+	case "release":
 	case "registration":
 		if saved == section {
 			message = "Registration settings saved."
