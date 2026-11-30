@@ -2,7 +2,7 @@
 
 ## Prepare the release
 
-1. Merge and test the release changes. Use a new version tag for the first public build. Check that the release has `reachersync-linux-amd64.tar.gz`, `reachersync-source.tar.gz`, `SHA256SUMS`, and `IMAGE-DIGESTS`. The Linux archive contains the AGPL license and dependency notices, and the source archive contains vendored Go modules. Both container images include the Sync notices under `/licenses`.
+1. Merge and test the release changes. Use a new version tag for the first public build. Check that the release has `reachersync-linux-amd64.tar.gz`, `reachersync-source.tar.gz`, `SHA256SUMS`, and `IMAGE-DIGESTS`. Also check for the three CycloneDX SBOMs below. The Linux archive contains the AGPL license and dependency notices, and the source archive contains vendored Go modules. Both container images include the Sync notices under `/licenses`.
 2. Review the existing release tags and package versions before exposing them. Older archives and images remain as originally built. For versions you intend to distribute publicly, provide their exact source and license notices alongside the existing binaries, or keep legacy packages private and distribute prepared builds through separate public packages.
 3. Verify that the portal's **Source code** link points to the repository and exact commit of the running build. For a modified build from a fork, pass the fork's URL as `BUILD_SOURCE_URL` and supply its exact revision using `BUILD_COMMIT`. Publish the corresponding source for that build alongside the distribution.
 
@@ -41,6 +41,24 @@ bash scripts/build-release.sh "$tag" https://github.com/rsipka/ReacherCM-Sync "$
 Compare the generated `SHA256SUMS` and `IMAGE-DIGESTS` with the files attached to that GitHub release. The image digest next to `app` identifies the `reachercm-sync` manifest. The digest next to `backup` identifies the `reachercm-sync-backup` manifest. The build also exports both OCI layouts locally. It creates a fresh builder using pinned BuildKit, Go, and PostgreSQL images, uses the checked-out commit's timestamp, and exports only the committed source.
 
 The release workflow builds twice and compares the two archives and OCI manifests before publishing. It copies the verified image layouts to GHCR with their digests preserved. For reproducibility, use the version tag and exact source revision. The `latest`, `edge`, and `nightly` tags can point to different revisions over time.
+
+## Software bills of materials
+
+Download the CycloneDX JSON SBOMs from the same GitHub release as the artifacts.
+
+| File | Inventory | Digest to check |
+| --- | --- | --- |
+| `reachersync-linux-amd64.cdx.json` | Standalone Linux server binary | The Linux archive's SHA-256 in `SHA256SUMS` |
+| `reachercm-sync.cdx.json` | App container image | `app` in `IMAGE-DIGESTS` |
+| `reachercm-sync-backup.cdx.json` | Backup worker image, including its Debian packages | `backup` in `IMAGE-DIGESTS` |
+
+Each SBOM records its distribution artifact digest in the `org.reachercm.distribution.sha256` metadata property. To regenerate the SBOMs after rebuilding a tagged release, run:
+
+```bash
+bash scripts/release-sbom.sh "$tag" "$output"
+```
+
+The workflow scans the finished artifacts with a pinned Syft image. It publishes the SBOMs as separate release downloads so the image manifests and archive checksums remain reproducible.
 
 ## Switch GitHub and GHCR visibility
 

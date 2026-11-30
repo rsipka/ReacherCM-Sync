@@ -17,7 +17,7 @@ Use [the security policy](SECURITY.md) to report security issues privately. The 
 
 GitHub Actions verifies Go modules, runs tests, and compiles the server on branch pushes, pull requests, and release tags. Branch and pull request checks also build the app and backup-worker images. Dependabot checks Go modules, GitHub Actions, Dockerfile images, and Docker Compose images weekly. Its pull requests run the same build checks.
 
-Push a version tag such as `v1.2.3` to publish a GitHub release with the Linux x86-64 server and corresponding source archives, their SHA-256 checksums, and the two OCI image digests. The workflow also pushes the corresponding images to GHCR. The latest published stable release also updates `:latest` for both images. Prerelease tags such as `v1.2.3-dev.1` or `v1.2.3-rc.1` update `:edge`. Both images also have a `:nightly` tag built from changed `main` commits at 03:17 Prague time. Only the most recent nightly version of each image is retained.
+Push a version tag such as `v1.2.3` to publish a GitHub release with the Linux x86-64 server and corresponding source archives, their SHA-256 checksums, the two OCI image digests, and CycloneDX SBOMs for the binary and both images. The workflow also pushes the corresponding images to GHCR. The latest published stable release also updates `:latest` for both images. Prerelease tags such as `v1.2.3-dev.1` or `v1.2.3-rc.1` update `:edge`. Both images also have a `:nightly` tag built from changed `main` commits at 03:17 Prague time. Only the most recent nightly version of each image is retained.
 
 - App image `ghcr.io/rsipka/reachercm-sync:v1.2.3`
 - Backup worker image `ghcr.io/rsipka/reachercm-sync-backup:v1.2.3`

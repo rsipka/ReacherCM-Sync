@@ -79,6 +79,15 @@ jobs:
           cd "$RUNNER_TEMP/reachersync-source"
           CGO_ENABLED=0 GOPROXY=off go build -buildvcs=false -mod=vendor -trimpath -o "$RUNNER_TEMP/reachersync-from-source" ./cmd/reachersync
 
+      - name: Verify release SBOMs
+        if: github.ref_type != 'tag'
+        run: |
+          bash scripts/release-sbom.sh development "$RUNNER_TEMP/rebuild-a"
+          bash scripts/release-sbom.sh development "$RUNNER_TEMP/rebuild-b"
+          for sbom in "$RUNNER_TEMP/rebuild-a/"*.cdx.json; do
+            diff -u "$sbom" "$RUNNER_TEMP/rebuild-b/${sbom##*/}"
+          done
+
   release:
     name: Publish release and images
     needs: build
@@ -116,6 +125,9 @@ jobs:
           diff -u "$RUNNER_TEMP/"{release,rebuild}/SHA256SUMS
           diff -u "$RUNNER_TEMP/"{release,rebuild}/IMAGE-DIGESTS
 
+      - name: Generate release SBOMs
+        run: bash scripts/release-sbom.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/release"
+
       - name: Install Skopeo
         if: runner.environment == 'github-hosted'
         run: |
@@ -141,7 +153,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         working-directory: ${{ runner.temp }}/release
         run: |
-          assets=(reachersync-linux-amd64.tar.gz reachersync-source.tar.gz SHA256SUMS IMAGE-DIGESTS)
+          assets=(
+            reachersync-linux-amd64.tar.gz reachersync-source.tar.gz SHA256SUMS IMAGE-DIGESTS
+            reachersync-linux-amd64.cdx.json reachercm-sync.cdx.json reachercm-sync-backup.cdx.json
+          )
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             release_args=()
             if [[ "$GITHUB_REF_NAME" == *-* ]]; then
