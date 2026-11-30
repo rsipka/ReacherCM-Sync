@@ -209,12 +209,12 @@ func (s *Store) pruneDeviceTokens(ctx context.Context) error {
 }
 
 func issueDeviceTokens(ctx context.Context, tx pgx.Tx, device string) (DeviceTokens, error) {
-	return issueRotatedTokens(ctx, tx, device, NewToken(), NewToken())
+	return issueRotatedTokens(ctx, tx, device, NewToken())
 }
 
-func issueRotatedTokens(ctx context.Context, tx pgx.Tx, device, access, refresh string) (DeviceTokens, error) {
+func issueRotatedTokens(ctx context.Context, tx pgx.Tx, device, refresh string) (DeviceTokens, error) {
 	t := DeviceTokens{
-		Access: access, Refresh: refresh, DeviceID: device,
+		Access: NewToken(), Refresh: refresh, DeviceID: device,
 		ExpiresIn: int(AccessLifetime.Seconds()), TokenType: "Bearer",
 	}
 	now := time.Now()
@@ -259,22 +259,18 @@ func (s *Store) RefreshDeviceWithRetry(ctx context.Context, token, retry string)
 			return err
 		}
 		// Both secrets are needed to recover the same successor after a lost response.
-		var successor, access string
+		var successor string
 		if retry != "" {
 			mac := hmac.New(sha256.New, []byte(retry))
 			mac.Write([]byte("reachercm-refresh-v1:" + token))
 			successor = base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
-			mac.Reset()
-			mac.Write([]byte("reachercm-access-v1:" + token))
-			access = base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 		}
 		if used && successor != "" {
-			result = DeviceTokens{Access: access, Refresh: successor, DeviceID: device, ExpiresIn: int(AccessLifetime.Seconds()), TokenType: "Bearer"}
+			result = DeviceTokens{Access: NewToken(), Refresh: successor, DeviceID: device, ExpiresIn: int(AccessLifetime.Seconds()), TokenType: "Bearer"}
 			issued, err := tx.Exec(ctx, `INSERT INTO device_tokens(token_digest,device_id,purpose,expires_at)
                 SELECT $1,device_id,'access',$4 FROM device_tokens
-                WHERE device_id=$2 AND token_digest=$3 AND purpose='refresh' AND used_at IS NULL AND expires_at>now()
-                ON CONFLICT(token_digest) DO UPDATE SET expires_at=EXCLUDED.expires_at`,
-				digest(access), device, digest(successor), time.Now().Add(AccessLifetime))
+                WHERE device_id=$2 AND token_digest=$3 AND purpose='refresh' AND used_at IS NULL AND expires_at>now()`,
+				digest(result.Access), device, digest(successor), time.Now().Add(AccessLifetime))
 			if err != nil || issued.RowsAffected() == 1 {
 				return err
 			}
@@ -288,9 +284,9 @@ func (s *Store) RefreshDeviceWithRetry(ctx context.Context, token, retry string)
 			return err
 		}
 		if successor == "" {
-			access, successor = NewToken(), NewToken()
+			successor = NewToken()
 		}
-		result, err = issueRotatedTokens(ctx, tx, device, access, successor)
+		result, err = issueRotatedTokens(ctx, tx, device, successor)
 		return err
 	})
 	if err == nil && replay {

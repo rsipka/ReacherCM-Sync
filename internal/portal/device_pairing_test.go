@@ -142,7 +142,7 @@ func TestMobilePairingApprovalAndSingleUse(t *testing.T) {
 		}
 		first := rotate()
 		recovered := rotate()
-		if recovered != first || first.Refresh == tokens.Refresh {
+		if recovered.Refresh != first.Refresh || recovered.DeviceID != first.DeviceID || first.Refresh == tokens.Refresh {
 			t.Fatal("identical refresh retry failed to recover the rotated credentials")
 		}
 		fields.Set("retry_secret", store.NewToken())
