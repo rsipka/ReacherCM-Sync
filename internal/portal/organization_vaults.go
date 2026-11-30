@@ -12,6 +12,8 @@ import (
 
 func sharedVaultError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, store.ErrVaultStorageLimit):
+		jsonResponse(w, http.StatusInsufficientStorage, map[string]string{"error": "account_vault_storage_limit"})
 	case errors.Is(err, store.ErrDeviceToken):
 		vaultUnauthorized(w)
 	case errors.Is(err, store.ErrVaultRestorePending):

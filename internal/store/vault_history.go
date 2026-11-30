@@ -179,6 +179,9 @@ func (s *Store) CompletePersonalVaultRestore(ctx context.Context, bearer, vault,
 		if result.RowsAffected() == 0 {
 			return ErrVaultRevision
 		}
-		return replacePersonalVault(ctx, tx, account.ID, vault, bundle, true)
+		if err := replacePersonalVault(ctx, tx, account.ID, vault, bundle, true); err != nil {
+			return err
+		}
+		return checkVaultStorage(ctx, tx, account.ID, "")
 	})
 }

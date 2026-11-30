@@ -169,6 +169,9 @@ func (s *Store) CompleteSharedVaultRestore(ctx context.Context, token, org, vaul
 			WHERE organization_id=$1 AND vault_id=$2`, org, vault, bundle.ETag, bundle.Bytes, bundle.DisplayName); err != nil {
 			return err
 		}
+		if err := checkVaultStorage(ctx, tx, 0, org); err != nil {
+			return err
+		}
 		return recordOrganizationEvent(ctx, tx, org, owner.ID, "Vault restored", "", vault, "")
 	})
 }

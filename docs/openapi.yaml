@@ -805,6 +805,7 @@ paths:
                     type: string
                     enum: [personal_vault_exists]
         '412': {$ref: '#/components/responses/VaultChanged'}
+        '507': {description: The account vault storage quota would be exceeded.}
         '413': {$ref: '#/components/responses/VaultTooLarge'}
         '423': {$ref: '#/components/responses/VaultRestorePending'}
         '426': {$ref: '#/components/responses/VaultUpgrade'}
@@ -991,6 +992,7 @@ paths:
                 type: string
         '404': {$ref: '#/components/responses/NotFound'}
         '412': {$ref: '#/components/responses/VaultChanged'}
+        '507': {description: The account vault storage quota would be exceeded.}
         '413': {$ref: '#/components/responses/VaultTooLarge'}
         '503': {$ref: '#/components/responses/VaultBusy'}
   /api/v1/organizations/{org}/vaults/{id}/bundle:
@@ -1065,6 +1067,7 @@ paths:
                       - vault_rotation_required_or_changed
                       - organization_vault_limit
         '412': {$ref: '#/components/responses/VaultChanged'}
+        '507': {description: The account vault storage quota would be exceeded.}
         '413': {$ref: '#/components/responses/VaultTooLarge'}
         '423': {$ref: '#/components/responses/VaultRestorePending'}
         '426': {$ref: '#/components/responses/VaultUpgrade'}
@@ -1182,6 +1185,7 @@ paths:
         '403': {$ref: '#/components/responses/InsufficientRole'}
         '404': {$ref: '#/components/responses/OrganizationNotFound'}
         '412': {$ref: '#/components/responses/VaultChanged'}
+        '507': {description: The account vault storage quota would be exceeded.}
         '413': {$ref: '#/components/responses/VaultTooLarge'}
         '503': {$ref: '#/components/responses/VaultBusy'}
   /api/v1/organizations/{org}/vaults/{id}/members:
@@ -1352,6 +1356,7 @@ paths:
                     enum:
                       - vault_rotation_required_or_changed
         '412': {$ref: '#/components/responses/VaultChanged'}
+        '507': {description: The account vault storage quota would be exceeded.}
         '413': {$ref: '#/components/responses/VaultTooLarge'}
         '503': {$ref: '#/components/responses/VaultBusy'}
   /api/v1/vault-device-links:

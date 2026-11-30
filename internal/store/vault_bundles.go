@@ -85,11 +85,17 @@ func (s *Store) WriteVaultBundle(ctx context.Context, token, vault, expected str
 			if current == bundle.ETag {
 				return nil
 			}
-			return replacePersonalVault(ctx, tx, account.ID, vault, bundle, false)
+			if err := replacePersonalVault(ctx, tx, account.ID, vault, bundle, false); err != nil {
+				return err
+			}
+			return checkVaultStorage(ctx, tx, account.ID, "")
 		}
 		result, err := tx.Exec(ctx, `INSERT INTO personal_vault_bundles (account_id,vault_id,etag,bundle,display_name,uploaded_at)
 			VALUES ($1,$2,$3,$4,$5,clock_timestamp()) ON CONFLICT (account_id) DO NOTHING`, account.ID, vault, bundle.ETag, bundle.Bytes, bundle.DisplayName)
-		if err != nil || result.RowsAffected() == 1 {
+		if err == nil && result.RowsAffected() == 1 {
+			return checkVaultStorage(ctx, tx, account.ID, "")
+		}
+		if err != nil {
 			return err
 		}
 		var current string

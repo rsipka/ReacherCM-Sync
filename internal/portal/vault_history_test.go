@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,11 +15,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
 
 func TestPersonalVaultHistoryAndRestore(t *testing.T) {
-	db, _ := testStore(t)
+	db, databaseURL := testStore(t)
 	ctx := t.Context()
 	grant, err := db.IssueGrant(ctx, "setup", "", time.Minute)
 	if err != nil {
@@ -189,6 +191,66 @@ func TestPersonalVaultHistoryAndRestore(t *testing.T) {
 	if len(value.Snapshots) != 11 || !value.Snapshots[len(value.Snapshots)-1].BeforeRestore {
 		t.Fatal("history must retain ten ordinary snapshots and the separate safety snapshot")
 	}
+	t.Run("QuotaIncludesRetainedSnapshots", func(t *testing.T) {
+		conn, err := pgx.Connect(ctx, databaseURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close(ctx)
+		if _, err := conn.Exec(ctx, "UPDATE accounts SET vault_quota_bytes=40 WHERE id=$1", owner.ID); err != nil {
+			t.Fatal(err)
+		}
+		call("PUT", api+"/bundle", "", token, "small replacement", http.StatusInsufficientStorage, map[string]string{"If-Match": restored, "X-Reacher-Vault-History": "1"})
+		after := history()
+		if after.Revision != restored || len(after.Snapshots) != len(value.Snapshots) {
+			t.Fatal("rejected write changed vault history")
+		}
+	})
+	t.Run("ConcurrentOrganizationQuotas", func(t *testing.T) {
+		account, _, another := enroll(t, "outsider")
+		conn, err := pgx.Connect(ctx, databaseURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close(ctx)
+		if _, err := conn.Exec(ctx, "UPDATE accounts SET vault_quota_bytes=1 WHERE id=$1", account.ID); err != nil {
+			t.Fatal(err)
+		}
+		var organizations []store.Organization
+		for i := 0; i < 8; i++ {
+			org, err := db.CreateOrganization(ctx, account.ID, fmt.Sprintf("Quota test %d", i))
+			if err != nil {
+				t.Fatal(err)
+			}
+			organizations = append(organizations, org)
+		}
+		if _, err := db.CreateOrganization(ctx, account.ID, "One too many"); !errors.Is(err, store.ErrOrganizationLimit) {
+			t.Fatalf("organization limit: %v", err)
+		}
+		start := make(chan struct{})
+		results := make(chan error, 2)
+		for i, access := range []string{otherToken, another.Access} {
+			go func() {
+				<-start
+				results <- db.WriteSharedVault(ctx, access, organizations[i].ID, id, "", store.VaultBundle{ETag: bundleETag([]byte("x")), Bytes: []byte("x")}, 0, true)
+			}()
+		}
+		close(start)
+		accepted, rejected := 0, 0
+		for range 2 {
+			switch err := <-results; {
+			case err == nil:
+				accepted++
+			case errors.Is(err, store.ErrVaultStorageLimit):
+				rejected++
+			default:
+				t.Fatal(err)
+			}
+		}
+		if accepted != 1 || rejected != 1 {
+			t.Fatalf("accepted %d, rejected %d", accepted, rejected)
+		}
+	})
 	t.Run("NativeClients", func(t *testing.T) {
 		harness := os.Getenv("REACHER_NATIVE_SYNC_TEST_BIN")
 		if harness == "" {

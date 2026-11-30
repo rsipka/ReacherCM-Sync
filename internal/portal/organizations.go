@@ -58,6 +58,10 @@ func (p *Portal) createOrganization(w http.ResponseWriter, r *http.Request, acco
 		return
 	}
 	org, err := p.store.CreateOrganization(r.Context(), account.ID, name)
+	if errors.Is(err, store.ErrOrganizationLimit) {
+		p.renderOrganizations(w, r, account, http.StatusConflict, 0, page{Error: "Account organization limit reached."})
+		return
+	}
 	if errors.Is(err, store.ErrOrganizationName) {
 		p.renderOrganizations(w, r, account, http.StatusConflict, 0, page{Error: "An organization already uses that name."})
 		return
