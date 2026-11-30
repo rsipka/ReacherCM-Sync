@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
@@ -48,6 +49,21 @@ func (p *Portal) vaults(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonResponse(w, http.StatusOK, map[string][]string{"vault_ids": ids})
+}
+
+// Authenticated bundle transfers have a bounded allowance for slow links.
+func bundleDeadline(w http.ResponseWriter, upload bool, size int64) {
+	const maxDuration = 5 * time.Minute
+	duration := maxDuration
+	if size >= 0 {
+		duration = 15*time.Second + time.Duration(min(size, int64(MaxVaultBytes)+maxRotationMetadata+4)/(128<<10))*time.Second
+	}
+	deadline := time.Now().Add(min(duration, maxDuration))
+	controller := http.NewResponseController(w)
+	if upload {
+		_ = controller.SetReadDeadline(deadline)
+	}
+	_ = controller.SetWriteDeadline(deadline)
 }
 
 func (p *Portal) bundleSlot(w http.ResponseWriter) bool {
@@ -102,6 +118,7 @@ func (p *Portal) getVaultBundle(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
+	bundleDeadline(w, false, int64(len(bundle.Bytes)))
 	_, _ = w.Write(bundle.Bytes)
 }
 
@@ -141,6 +158,7 @@ func (p *Portal) putVaultBundle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { <-p.bundleSlots }()
+	bundleDeadline(w, true, r.ContentLength)
 	r.Body = http.MaxBytesReader(w, r.Body, p.vaultMaxBytes)
 	data, err := io.ReadAll(r.Body)
 	var oversized *http.MaxBytesError

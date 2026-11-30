@@ -99,7 +99,8 @@ func (p *Portal) mobilePairing(w http.ResponseWriter, r *http.Request) {
 			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_device"})
 			return
 		}
-		if !p.allowAttempt(r, "mobile-pair") {
+		if !p.pairingClaimAttempts.allow(p.clientAddress(r), "") {
+			w.Header().Set("Retry-After", "60")
 			jsonResponse(w, http.StatusTooManyRequests, map[string]string{"error": "too_many_requests"})
 			return
 		}

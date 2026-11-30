@@ -164,6 +164,7 @@ func (p *Portal) getPendingVaultRestore(w http.ResponseWriter, r *http.Request) 
 		w.Header().Set("ETag", restore.Snapshot.ETag)
 		w.Header().Set("Content-Type", "application/octet-stream")
 		if r.Method != http.MethodHead {
+			bundleDeadline(w, false, int64(len(restore.Snapshot.Bytes)))
 			_, _ = w.Write(restore.Snapshot.Bytes)
 		}
 	}
@@ -188,6 +189,7 @@ func (p *Portal) putPendingVaultRestore(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	defer func() { <-p.bundleSlots }()
+	bundleDeadline(w, true, r.ContentLength)
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, p.vaultMaxBytes))
 	var oversized *http.MaxBytesError
 	switch {

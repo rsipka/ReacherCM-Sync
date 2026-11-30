@@ -1715,6 +1715,9 @@ components:
         grant_type:
           type: string
           const: refresh_token
+        retry_secret:
+          type: string
+          description: Optional fresh 32-byte random secret in unpadded base64url. Persist before refresh and reuse only for retries of that rotation. Keep confidential like the refresh token.
         refresh_token: {$ref: '#/components/schemas/OpaqueToken'}
     Device:
       type: object

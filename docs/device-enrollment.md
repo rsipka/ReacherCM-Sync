@@ -76,3 +76,5 @@ Both mobile redemption endpoints share a per-client polling limit. Requests abov
 `GET /api/v1/device-vault-policy` accepts the installation's current, unused and unexpired refresh token as a bearer credential. It can return an explicit account suspension after ordinary API access has been revoked. It never issues tokens or returns vault data.
 
 A successful response identifies the device and username, declares policy version 1, and reports `active`, `suspended`, or `revoked`. Only an active device receives explicit shared-vault removal instructions. Each instruction identifies the organization, vault, and original grant generation. Clients that did not record that grant generation keep their local copy. An unavailable endpoint, expired credential, or failed request conveys no policy change.
+
+Updated clients persist a fresh random retry secret in the device keychain before each refresh. If a response is lost, the client can recover the same successor from an updated server while it is still active. Reuse of the old refresh token with a different secret still revokes the device. Deploy the server update first to enable recovery for updated clients.
