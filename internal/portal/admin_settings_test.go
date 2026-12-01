@@ -304,14 +304,17 @@ func TestReleaseNoticeTemplate(t *testing.T) {
 				ServerAdmin: test.admin,
 				Build:       buildinfo.Info{Version: "v1.2.3-dev.4", Commit: "running-commit"},
 				Release: buildinfo.ReleaseStatus{
-					Tag: "edge", Target: buildinfo.Info{Version: "v1.2.3-dev.5", Commit: "target-commit"},
+					Tag: "latest", Moving: true, Target: buildinfo.Info{Version: "v1.2.3-dev.5", Commit: "target-commit"},
 					Different: test.different,
 				},
 			}
 			if err := pages.ExecuteTemplate(&output, "layout", &data); err != nil {
 				t.Fatal(err)
 			}
-			notice := strings.Contains(output.String(), "Edge build available.")
+			notice := strings.Contains(output.String(), "The <code>latest</code> tag points to")
+			if strings.Contains(output.String(), "deployment is pinned") {
+				t.Fatal("moving tag was displayed as a pin")
+			}
 			target := strings.Contains(output.String(), "v1.2.3-dev.5")
 			if notice != test.wantNotice || target != test.wantNotice {
 				t.Fatalf("notice visible: %t, target visible: %t, want both %t", notice, target, test.wantNotice)

@@ -29,9 +29,9 @@
     {{if .Release.Tag}}
       <p>{{$.Rich "Configured image tag {0}." (codeText .Release.Tag)}}</p>
       {{if .Release.Unavailable}}
-        <p class="notice warning" role="status">{{$.T "The edge release check failed. For private images, verify the registry credentials."}}</p>
+        <p class="notice warning" role="status">{{$.T "The release check failed. For private images, verify the registry credentials."}}</p>
       {{else if not .Release.Target.Version}}
-        <p class="muted" role="status">{{$.T "Checking the edge release. Reload this page for the result."}}</p>
+        <p class="muted" role="status">{{$.T "Checking the configured release. Reload this page for the result."}}</p>
       {{else if .Release.Different}}
         <p>{{$.Rich "On the Compose host, run {0}, then {1} to apply the configured release." (codeText "docker compose pull") (codeText "docker compose up -d --no-build --wait")}}</p>
       {{else}}

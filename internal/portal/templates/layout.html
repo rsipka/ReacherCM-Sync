@@ -57,13 +57,11 @@
       {{if .Error}}<p id="form-error" class="notice error" role="alert">{{.DisplayError}}</p>{{end}}
       {{if and .Session .ServerAdmin .Release.Different}}
         <p class="notice warning" role="status">
-          {{if eq .Release.Tag "edge"}}
-            <strong>{{$.T "Edge build available."}}</strong>
-            {{$.Rich "Running {0} ({1})." (codeText .Build.Version) (codeText .Build.ShortCommit)}}
-            {{$.Rich "The edge tag points to {0} ({1})." (codeText .Release.Target.Version) (codeText .Release.Target.ShortCommit)}}
+          <strong>{{$.T "Server release differs from deployment settings."}}</strong>
+          {{$.Rich "Running {0} ({1})." (codeText .Build.Version) (codeText .Build.ShortCommit)}}
+          {{if .Release.Moving}}
+            {{$.Rich "The {0} tag points to {1} ({2})." (codeText .Release.Tag) (codeText .Release.Target.Version) (codeText .Release.Target.ShortCommit)}}
           {{else}}
-            <strong>{{$.T "Server release differs from deployment settings."}}</strong>
-            {{$.Rich "Running {0} ({1})." (codeText .Build.Version) (codeText .Build.ShortCommit)}}
             {{$.Rich "The deployment is pinned to {0}." (codeText .Release.Target.Version)}}
           {{end}}
           {{if ne .SettingsSection "release"}}<a href="/admin/settings/release">{{$.T "Release details"}}</a>{{end}}
