@@ -62,6 +62,7 @@
 	"sessionLogName": {"label": "settings.log_name", "group": "sessions", "kind": "text", "maxBytes": 4096},
 	"sessionLogAppend": {"label": "settings.log_append", "group": "sessions", "kind": "boolean"},
 	"sessionLogHeader": {"label": "settings.log_header", "group": "sessions", "kind": "boolean"},
+	"sessionLogMaskSecrets": {"label": "settings.log_mask_secrets", "group": "sessions", "kind": "boolean"},
 	"historyMode": {"label": "history.settings_mode", "group": "sessions", "kind": "enum", "choices": ["off", "commands", "output"]},
 	"historyOutputDays": {"label": "history.settings_output_days", "group": "sessions", "kind": "integer", "min": 0, "max": 9007199254740991},
 	"historyCommandDays": {"label": "history.settings_command_days", "group": "sessions", "kind": "integer", "min": 0, "max": 9007199254740991},

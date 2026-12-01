@@ -331,6 +331,7 @@
   "Manage vault": "Gestire il caveau",
   "Manual": "Manuale",
   "Manual backup": "Backup manuale",
+  "Mask secrets in text logs": "Maschera i segreti nei log di testo",
   "Member joined": "Membro ha aderito",
   "Member removed": "Membro rimosso",
   "Member role changed": "Il ruolo dei membri è cambiato",

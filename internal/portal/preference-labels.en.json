@@ -36,6 +36,7 @@
   "settings.line_numbers": "Line numbers",
   "settings.log_append": "Add to an existing file",
   "settings.log_folder": "Session log folder",
+  "settings.log_mask_secrets": "Mask secrets in text logs",
   "settings.log_header": "Start with a date line",
   "settings.log_mode": "Log terminal sessions to a file",
   "settings.log_name": "Session log file name",

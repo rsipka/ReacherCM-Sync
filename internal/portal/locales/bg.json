@@ -331,6 +331,7 @@
   "Manage vault": "Управление на трезора",
   "Manual": "Ръководство",
   "Manual backup": "Ръчно архивиране",
+  "Mask secrets in text logs": "Скриване на тайни в текстовите журнали",
   "Member joined": "Членът се присъедини",
   "Member removed": "Членът е премахнат",
   "Member role changed": "Ролята на член е променена",

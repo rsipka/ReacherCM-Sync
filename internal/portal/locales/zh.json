@@ -331,6 +331,7 @@
   "Manage vault": "管理保险库",
   "Manual": "手册",
   "Manual backup": "手动备份",
+  "Mask secrets in text logs": "在文本日志中遮盖敏感信息",
   "Member joined": "成员加入",
   "Member removed": "成员已移除",
   "Member role changed": "成员角色变更",

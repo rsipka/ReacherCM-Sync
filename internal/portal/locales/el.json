@@ -331,6 +331,7 @@
   "Manage vault": "Διαχείριση θησαυροφυλακίου",
   "Manual": "Χειρονομικό",
   "Manual backup": "Χειροτεχνικό backup",
+  "Mask secrets in text logs": "Απόκρυψη μυστικών στα αρχεία καταγραφής κειμένου",
   "Member joined": "Εντάχθηκε το μέλος",
   "Member removed": "Το μέλος αφαιρέθηκε",
   "Member role changed": "Αλλάζει ο ρόλος των μελών",

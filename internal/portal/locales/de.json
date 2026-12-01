@@ -331,6 +331,7 @@
   "Manage vault": "Vault verwalten",
   "Manual": "Manuelles",
   "Manual backup": "Manuelles Backup",
+  "Mask secrets in text logs": "Geheimnisse in Textprotokollen maskieren",
   "Member joined": "Mitglied beigetreten",
   "Member removed": "Mitglied entfernt",
   "Member role changed": "Die Rolle des Mitglieds wurde geändert",

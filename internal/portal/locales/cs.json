@@ -331,6 +331,7 @@
   "Manage vault": "Správa trezoru",
   "Manual": "Manuální",
   "Manual backup": "Ruční zálohování",
+  "Mask secrets in text logs": "Maskovat tajné údaje v textových protokolech",
   "Member joined": "Člen se připojil",
   "Member removed": "Člen byl odebrán",
   "Member role changed": "Členská role změněna",
