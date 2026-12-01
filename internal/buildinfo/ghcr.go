@@ -48,7 +48,7 @@ func ghcrClient() *http.Client {
 	}}
 }
 
-func (g ghcr) edgeBuild(ctx context.Context) (Info, error) {
+func (g ghcr) imageBuild(ctx context.Context, tag string) (Info, error) {
 	query := url.Values{"service": {"ghcr.io"}, "scope": {"repository:" + syncRepository + ":pull"}}
 	var auth struct {
 		Token string
@@ -62,7 +62,7 @@ func (g ghcr) edgeBuild(ctx context.Context) (Info, error) {
 
 	repository := "/v2/" + syncRepository
 	var manifest imageManifest
-	if err := g.get(ctx, repository+"/manifests/edge", manifestTypes, auth.Token, &manifest); err != nil {
+	if err := g.get(ctx, repository+"/manifests/"+url.PathEscape(tag), manifestTypes, auth.Token, &manifest); err != nil {
 		return Info{}, err
 	}
 	if len(manifest.Manifests) > 0 {

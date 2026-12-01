@@ -25,22 +25,28 @@ func TestReleaseStatus(t *testing.T) {
 		t.Fatalf("older pinned release returned %+v", status)
 	}
 
-	edge := &ReleaseCheck{tag: "edge"}
-	if status := edge.Status(running); status.Different || status.Unavailable || status.Target.Version != "" {
-		t.Fatalf("first check is still pending: %+v", status)
-	}
-	edge.edge.Store(&edgeResult{build: running})
-	if status := edge.Status(running); status.Different || status.Unavailable || status.Target != running {
-		t.Fatalf("matching edge build returned %+v", status)
-	}
-	newBuild := Info{Version: running.Version, Commit: "new"}
-	edge.edge.Store(&edgeResult{build: newBuild})
-	if status := edge.Status(running); !status.Different || status.Unavailable || status.Target != newBuild {
-		t.Fatalf("updated edge commit returned %+v", status)
-	}
-	edge.edge.Store(&edgeResult{unavailable: true})
-	if status := edge.Status(running); status.Different || !status.Unavailable {
-		t.Fatalf("failed lookup returned %+v", status)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel() // Supply registry results without starting network requests.
+	for _, tag := range []string{"latest", "edge", "nightly"} {
+		t.Run(tag, func(t *testing.T) {
+			check := NewReleaseCheck(ctx, tag, "", "")
+			if status := check.Status(running); !status.Moving || status.Different || status.Unavailable || status.Target.Version != "" {
+				t.Fatalf("first check should be pending: %+v", status)
+			}
+			check.published.Store(&releaseResult{build: running})
+			if status := check.Status(running); status.Different || status.Unavailable || status.Target != running {
+				t.Fatalf("matching build returned %+v", status)
+			}
+			newBuild := Info{Version: running.Version, Commit: "new"}
+			check.published.Store(&releaseResult{build: newBuild})
+			if status := check.Status(running); !status.Different || status.Unavailable || status.Target != newBuild {
+				t.Fatalf("updated commit returned %+v", status)
+			}
+			check.published.Store(&releaseResult{unavailable: true})
+			if status := check.Status(running); status.Different || !status.Unavailable {
+				t.Fatalf("failed lookup returned %+v", status)
+			}
+		})
 	}
 }
 
@@ -52,16 +58,18 @@ func (transport registryTransport) RoundTrip(request *http.Request) (*http.Respo
 	return response.Result(), nil
 }
 
-func TestGHCREdgeBuild(t *testing.T) {
+func TestGHCRImageBuild(t *testing.T) {
 	for _, test := range []struct {
 		name         string
+		tag          string
 		index        bool
 		private      bool
 		unauthorized bool
 	}{
-		{name: "public manifest"},
-		{name: "private index", index: true, private: true},
-		{name: "unauthorized", unauthorized: true},
+		{name: "public stable manifest", tag: "latest"},
+		{name: "public nightly manifest", tag: "nightly"},
+		{name: "private prerelease index", tag: "edge", index: true, private: true},
+		{name: "unauthorized", tag: "latest", unauthorized: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			const version = "v1.2.3-dev.5"
@@ -92,7 +100,7 @@ func TestGHCREdgeBuild(t *testing.T) {
 					t.Error("registry lookup did not accept registry and OCI manifests")
 				}
 				switch r.URL.Path {
-				case repository + "/manifests/edge":
+				case repository + "/manifests/" + test.tag:
 					if test.index {
 						_, _ = w.Write([]byte(`{"manifests":[{"digest":"ignored","platform":{"os":"unknown","architecture":"unknown"}},{"digest":"` + manifest + `","platform":{"os":"linux","architecture":"amd64"}}]}`))
 						return
@@ -112,7 +120,7 @@ func TestGHCREdgeBuild(t *testing.T) {
 			if test.private {
 				lookup.username, lookup.token = "test-user", "test-token"
 			}
-			build, err := lookup.edgeBuild(t.Context())
+			build, err := lookup.imageBuild(t.Context(), test.tag)
 			if test.unauthorized {
 				if err == nil {
 					t.Fatal("unauthorized lookup succeeded")
@@ -120,17 +128,17 @@ func TestGHCREdgeBuild(t *testing.T) {
 				return
 			}
 			if want := (Info{Version: version, Commit: commit}); err != nil || build != want {
-				t.Fatalf("edge lookup returned %+v, %v, want %+v", build, err, want)
+				t.Fatalf("image lookup returned %+v, %v, want %+v", build, err, want)
 			}
 		})
 	}
 }
 
-func TestEdgeWatcherPublishesAndStops(t *testing.T) {
+func TestReleaseWatcherPublishesAndStops(t *testing.T) {
 	check := &ReleaseCheck{tag: "edge"}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	check.watchEdge(ctx, func(context.Context) (Info, error) {
+	check.watch(ctx, func(context.Context) (Info, error) {
 		cancel()
 		return Info{}, errors.New("registry unavailable")
 	})
