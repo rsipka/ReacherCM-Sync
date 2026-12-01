@@ -327,6 +327,7 @@
   "Manage vault": "Gérer le coffre-fort",
   "Manual": "Manuel",
   "Manual backup": "Sauvegarde manuelle",
+  "Mask secrets in text logs": "Masquer les secrets dans les journaux texte",
   "Member joined": "Membre joint",
   "Member removed": "Membre retire",
   "Member role changed": "Le rôle de membre a changé",

@@ -327,6 +327,7 @@
   "Manage vault": "Administrar la bóveda",
   "Manual": "Manual",
   "Manual backup": "Copia de seguridad manual",
+  "Mask secrets in text logs": "Ocultar secretos en los registros de texto",
   "Member joined": "Miembro unido",
   "Member removed": "Miembro eliminado",
   "Member role changed": "El rol de miembro cambió",

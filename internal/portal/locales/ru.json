@@ -327,6 +327,7 @@
   "Manage vault": "Управление хранилищем",
   "Manual": "Ручная",
   "Manual backup": "Ручная резервная копия",
+  "Mask secrets in text logs": "Скрывать секреты в текстовых журналах",
   "Member joined": "Член присоединилась",
   "Member removed": "Член удален",
   "Member role changed": "Роль члена изменилась",
