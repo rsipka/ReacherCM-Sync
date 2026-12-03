@@ -16,6 +16,7 @@
   "history.settings_sync": "Sync history with your account",
   "phonekeys.show": "Show the extra-keys bar",
   "phonekeys.title": "Extra keys",
+  "pqc.setting": "Post-quantum status of SSH connections",
   "security.auto_lock": "Auto-lock",
   "security.lock_on_system_lock": "Lock when the computer locks",
   "security.unlock_keys_at_start": "Unlock credential keys at start",
