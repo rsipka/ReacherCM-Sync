@@ -80,6 +80,7 @@
 	"autoLockMinutes": {"label": "security.auto_lock", "group": "security", "kind": "integer", "min": 0, "max": 60},
 	"lockOnSystemLock": {"label": "security.lock_on_system_lock", "group": "security", "kind": "boolean"},
 	"unlockKeysAtStart": {"label": "security.unlock_keys_at_start", "group": "security", "kind": "boolean"},
+	"sshPqStatus": {"label": "pqc.setting", "group": "security", "kind": "enum", "choices": ["show", "warn", "off"]},
 	"unlockKeysWithBiometrics": {"label": "sync_account.preference_key_biometrics", "group": "security", "kind": "local"},
 	"devopsTools": {"label": "settings.page_devops_plugins", "group": "security", "kind": "local"}
 }
