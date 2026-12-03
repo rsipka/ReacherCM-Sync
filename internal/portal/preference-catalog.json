@@ -68,6 +68,7 @@
 	"historyCommandDays": {"label": "history.settings_command_days", "group": "sessions", "kind": "integer", "min": 0, "max": 9007199254740991},
 	"historyMaxMb": {"label": "history.settings_max_mb", "group": "sessions", "kind": "integer", "min": 0, "max": 9007199254740991},
 	"historyPatterns": {"label": "history.settings_patterns", "group": "sessions", "kind": "text", "maxBytes": 16384},
+	"historySync": {"label": "history.settings_sync", "group": "sessions", "kind": "boolean"},
 	"rdpHardwareRendering": {"label": "settings.rdp_hw_render", "group": "remote", "kind": "boolean"},
 	"rdpGraphicsPipeline": {"label": "settings.rdp_gfx", "group": "remote", "kind": "boolean"},
 	"rdpNewGraphicsFormats": {"label": "settings.rdp_gfx_new", "group": "remote", "kind": "boolean"},

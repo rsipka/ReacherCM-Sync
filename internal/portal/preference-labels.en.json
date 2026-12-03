@@ -11,6 +11,7 @@
   "history.settings_mode": "Save terminal history",
   "history.settings_output_days": "Output, days",
   "history.settings_patterns": "Additional history masking patterns",
+  "history.settings_sync": "Sync history with your account",
   "phonekeys.show": "Show the extra-keys bar",
   "phonekeys.title": "Extra keys",
   "security.auto_lock": "Auto-lock",
