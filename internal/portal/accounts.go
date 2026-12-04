@@ -371,11 +371,11 @@ func (p *Portal) me(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	response := map[string]string{"username": account.Username}
-	if device != "" {
-		response["device_id"] = device
-	}
-	jsonResponse(w, http.StatusOK, response)
+	jsonResponse(w, http.StatusOK, struct {
+		Username string     `json:"username"`
+		DeviceID string     `json:"device_id,omitempty"`
+		Server   serverInfo `json:"server"`
+	}{account.Username, device, currentServerInfo()})
 }
 
 func requestID(value string) string {

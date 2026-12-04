@@ -1742,6 +1742,26 @@ components:
         device_id:
           description: Present when authenticated with a device access token.
           $ref: '#/components/schemas/OpaqueToken'
+        server:
+          description: >-
+            The running server build and the sync features it serves. Servers before this field
+            existed omit it; apps treat its absence as an older server and warn that some sync
+            features may not work.
+          type: object
+          required: [version, commit, features]
+          properties:
+            version: {type: string, example: v0.1.0-dev.6}
+            commit: {type: string}
+            features:
+              type: array
+              description: >-
+                Feature names this server supports. New names are only ever added. Synced
+                preference keys are listed by the preferences response instead.
+              items:
+                type: string
+                enum: [preferences, device_preferences, personal_vaults, organization_vaults,
+                  key_rotation, vault_restore, applied_reports, managed_vault_removal,
+                  vault_device_links, mobile_sign_in, terminal_history]
     ManagedVaultRemoval:
       type: object
       required: [organization_id, vault_id, grant_id]
