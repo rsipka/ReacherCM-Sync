@@ -13,6 +13,7 @@
   "history.settings_picker": "Command picker",
   "history.settings_picker_server": "Server history in the picker",
   "history.settings_patterns": "Additional history masking patterns",
+  "heldkeys.setting": "Show held modifier keys",
   "history.settings_sync": "Sync history with your account",
   "phonekeys.show": "Show the extra-keys bar",
   "phonekeys.title": "Extra keys",
