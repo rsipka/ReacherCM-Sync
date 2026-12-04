@@ -18,6 +18,7 @@
 	"fontSize": {"label": "settings.font_size", "group": "appearance", "kind": "integer", "min": 8, "max": 32, "reportValue": true},
 	"uiZoom": {"label": "settings.ui_zoom", "group": "appearance", "kind": "number", "min": 0.67, "max": 2, "reportValue": true},
 	"compactLayout": {"label": "settings.compact_layout", "group": "appearance", "kind": "boolean", "reportValue": true},
+	"heldKeys": {"label": "heldkeys.setting", "group": "appearance", "kind": "boolean"},
 	"terminalCursorStyle": {"label": "cursor.style", "group": "terminal", "kind": "enum", "choices": ["block", "underline", "bar"], "reportValue": true},
 	"terminalCursorBlink": {"label": "cursor.blink", "group": "terminal", "kind": "boolean", "reportValue": true},
 	"terminalCursorInactive": {"label": "cursor.inactive", "group": "terminal", "kind": "enum", "choices": ["outline", "block", "bar", "underline", "none"]},
