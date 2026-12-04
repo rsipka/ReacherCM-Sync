@@ -71,7 +71,45 @@ docker compose up -d --build --wait
 3. Review the new tag's Compose files and environment settings. Keep the existing Compose project, `.env`, and persistent mounts. Set `REACHERSYNC_IMAGE_TAG` to the chosen release and run `docker compose pull` followed by `docker compose up -d --no-build --wait`. Build from the chosen source revision if you run your own images. The server applies database migrations when it starts.
 4. Check `docker compose ps`, the public `/healthz` endpoint, and the portal footer's version. Sign in, verify that an enrolled app can check its connection and sync a vault, and check the backup worker and a retained download if backups are enabled. Use `docker compose logs app db backup` to diagnose startup or backup problems.
 
-For a rollback after the database was migrated, use the previous server and worker build with the pre-upgrade dump and settings key. Restore into a fresh project first and verify it before routing users to it. Switching the image tag alone leaves the migrated schema in place. If PostgreSQL itself needs a major upgrade, plan and test that migration separately.
+For a rollback after the database was migrated, use the previous server and worker build with the pre-upgrade dump and settings key. Restore into a fresh project first and verify it before routing users to it. Switching the image tag alone leaves the migrated schema in place. To move PostgreSQL itself to a new major version, follow [Upgrade PostgreSQL](#upgrade-postgresql).
+
+## Upgrade PostgreSQL
+
+Compose runs PostgreSQL 18 by default and also supports 19. The PostgreSQL image keeps each major version's data in its own directory of the `postgres-data` volume and refuses to start a newer major on older data. Moving to a new major is a dump and restore, which takes the service offline for a few minutes. Test it on a copy of the deployment first if you can.
+
+1. Update the Sync server to a release whose backup image includes the new client tools. `docker compose exec backup ls /usr/lib/postgresql` must list `19`. The worker uses the client tools that match the running server.
+2. Take a dump with the current version and keep a copy outside the Compose host:
+
+   ```sh
+   docker compose exec -T db pg_dump -U reachersync -d reachersync -Fc > reachersync-pg18.dump
+   ```
+
+3. Stop the stack and move the old data directory aside. It stays in the volume for a rollback.
+
+   ```sh
+   docker compose stop
+   docker compose run --rm --no-deps --entrypoint mv db \
+     /var/lib/postgresql/18/docker /var/lib/postgresql/18/pre-upgrade
+   ```
+
+4. Set `POSTGRES_VERSION=19` in `.env`, start only the database, restore the dump, then start everything:
+
+   ```sh
+   docker compose up -d --wait db
+   docker compose exec -T db pg_restore -U reachersync -d reachersync \
+     --no-owner --no-privileges --single-transaction --exit-on-error < reachersync-pg18.dump
+   docker compose up -d --no-build --wait
+   ```
+
+   Do not start the app before the restore. It would create an empty schema and the restore would fail.
+
+5. Check `docker compose exec db psql -U reachersync -c 'select version()'`, sign in to the portal, sync a vault from an enrolled app, and run a backup from **Settings → Backups**.
+
+To roll back before anything important changed, run `docker compose stop`, set `POSTGRES_VERSION=18`, move `/var/lib/postgresql/18/pre-upgrade` back to `/var/lib/postgresql/18/docker` with the same `docker compose run` command, and start the stack. Changes made on the new version are lost. Once you are satisfied, free the space with `docker compose run --rm --no-deps --entrypoint rm db -rf /var/lib/postgresql/18`.
+
+Archives created on PostgreSQL 19 may not restore into PostgreSQL 18. Keep the pre-upgrade dump until you no longer need to go back.
+
+For a standalone installation, use `pg_upgrade` or a dump and restore as described in the PostgreSQL documentation, and install client tools for the new major for the backup worker.
 
 ## Change the portal theme
 
@@ -409,7 +447,7 @@ You can also export a completed archive from the Docker host using the filename 
 docker compose cp backup:/backups/ARCHIVE.dump ./reachersync.dump
 ```
 
-For a standalone installation, run `reachersync backup-worker` alongside the app with PostgreSQL client tools matching the server major version. Set `PGHOST`, `PGDATABASE`, `PGUSER` and the applicable connection and authentication environment variables. Set `BACKUP_ROOT` to a directory writable by the worker. It defaults to `/backups` for the worker. To enable portal downloads, set `BACKUP_ROOT` for the app as well and give its service account read access to the archive files and traverse access to the directory.
+For a standalone installation, run `reachersync backup-worker` alongside the app with PostgreSQL client tools matching the server major version. When several majors are installed under `/usr/lib/postgresql/<major>/bin`, the worker picks the one matching the server. Set `PGHOST`, `PGDATABASE`, `PGUSER` and the applicable connection and authentication environment variables. Set `BACKUP_ROOT` to a directory writable by the worker. It defaults to `/backups` for the worker. To enable portal downloads, set `BACKUP_ROOT` for the app as well and give its service account read access to the archive files and traverse access to the directory.
 
 ### Restore an archive
 

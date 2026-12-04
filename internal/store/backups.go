@@ -199,6 +199,13 @@ func (s *Store) TrimBackupHistory(ctx context.Context) error {
 }
 
 // Hold a session lock on the connection that reports the worker heartbeat.
+// ServerMajorVersion reports the connected server's major version, such as 18.
+func (s *Store) ServerMajorVersion(ctx context.Context) (int, error) {
+	var version int
+	err := s.pool.QueryRow(ctx, `SELECT current_setting('server_version_num')::int / 10000`).Scan(&version)
+	return version, err
+}
+
 func (s *Store) WithBackupWorker(ctx context.Context, run func(context.Context) error) error {
 	conn, err := pgx.ConnectConfig(ctx, s.pool.Config().ConnConfig)
 	if err != nil {
