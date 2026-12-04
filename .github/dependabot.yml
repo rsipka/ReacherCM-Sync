@@ -14,8 +14,18 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # A new PostgreSQL major needs a dump and restore of the data volume,
+      # and the db, backup worker and CI images must move together.
+      - dependency-name: "*postgres"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker-compose
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # A new PostgreSQL major needs a dump and restore of the data volume,
+      # and the db, backup worker and CI images must move together.
+      - dependency-name: "*postgres"
+        update-types: ["version-update:semver-major"]
