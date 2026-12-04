@@ -80,7 +80,7 @@ services:
     stop_grace_period: 20s
 
   db:
-    image: docker.io/library/postgres:18-trixie
+    image: docker.io/library/postgres:${POSTGRES_VERSION:-18}-trixie
     environment:
       POSTGRES_USER: reachersync
       POSTGRES_DB: reachersync

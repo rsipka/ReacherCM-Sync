@@ -20,6 +20,13 @@ RUN install -d -m 0700 -o 65532 -g 65532 /out/settings && touch /out/settings/.k
 FROM docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 AS backup
 COPY --from=build /out/reachersync /reachersync
 COPY --from=build /out/licenses /licenses
+# Client tools for the next PostgreSQL major let the worker keep backing up a
+# database upgraded to it. The worker uses the tools matching the server.
+RUN sed -i 's/ main 18$/ main 18 19/' /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-client-19 \
+    && rm -rf /var/lib/apt/lists/* \
+    && /usr/lib/postgresql/19/bin/pg_dump --version
 # The app joins the postgres group for read-only access to published archives.
 RUN test "$(id -u postgres):$(id -g postgres)" = "999:999" \
     && install -d -m 0750 -o postgres -g postgres /backups \

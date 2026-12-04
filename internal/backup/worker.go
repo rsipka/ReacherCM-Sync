@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
@@ -134,7 +135,13 @@ func recoverPublishedBackup(ctx context.Context, db *store.Store, directory stri
 
 func runJob(ctx context.Context, db *store.Store, directory string, id int64) error {
 	dumpContext, cancel := context.WithTimeout(ctx, 2*time.Hour)
-	name, size, failure := dump(dumpContext, directory, id, func(name string, size int64) error {
+	major := 0
+	if version, err := db.ServerMajorVersion(dumpContext); err == nil {
+		major = version
+	} else {
+		slog.Warn("Could not read the PostgreSQL server version; using client tools from PATH")
+	}
+	name, size, failure := dump(dumpContext, directory, id, major, func(name string, size int64) error {
 		return db.StageBackupArchive(dumpContext, id, name, size)
 	})
 	cancel()
@@ -156,7 +163,7 @@ func runJob(ctx context.Context, db *store.Store, directory string, id int64) er
 	return db.TrimBackupHistory(ctx)
 }
 
-func dump(ctx context.Context, directory string, id int64, stage func(string, int64) error) (string, int64, error) {
+func dump(ctx context.Context, directory string, id int64, major int, stage func(string, int64) error) (string, int64, error) {
 	file, err := os.CreateTemp(directory, ".reacher-sync-*.part")
 	if err != nil {
 		return "", 0, errors.New("Could not create a temporary archive in the backup directory.")
@@ -164,7 +171,7 @@ func dump(ctx context.Context, directory string, id int64, stage func(string, in
 	defer file.Close()
 	defer os.Remove(file.Name())
 
-	cmd := exec.CommandContext(ctx, "pg_dump", "--no-password", "--format=custom", "--no-privileges")
+	cmd := exec.CommandContext(ctx, clientTool("pg_dump", major), "--no-password", "--format=custom", "--no-privileges")
 	cmd.Stdout = file
 	if err := cmd.Run(); err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
@@ -182,7 +189,7 @@ func dump(ctx context.Context, directory string, id int64, stage func(string, in
 	if err := file.Close(); err != nil {
 		return "", 0, errors.New("Could not close the archive.")
 	}
-	check := exec.CommandContext(ctx, "pg_restore", "--list", file.Name())
+	check := exec.CommandContext(ctx, clientTool("pg_restore", major), "--list", file.Name())
 	check.Stdout = io.Discard
 	if err := check.Run(); err != nil {
 		return "", 0, errors.New("The archive did not pass the PostgreSQL catalog check.")
@@ -220,4 +227,20 @@ func prune(ctx context.Context, db *store.Store, directory string) error {
 		}
 	}
 	return nil
+}
+
+// clientRoot holds Debian-style versioned PostgreSQL client tools. The backup
+// image ships more than one major so the worker can follow a database upgrade.
+var clientRoot = "/usr/lib/postgresql"
+
+// clientTool prefers the client tools of the server's major version and falls
+// back to PATH. pg_dump refuses a server newer than itself.
+func clientTool(name string, major int) string {
+	if major > 0 {
+		path := filepath.Join(clientRoot, strconv.Itoa(major), "bin", name)
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
+			return path
+		}
+	}
+	return name
 }
