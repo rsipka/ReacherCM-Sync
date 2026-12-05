@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -158,9 +159,13 @@ func TestAccountPortal(t *testing.T) {
 		!strings.Contains(buildFooter, `title="`+serverBuild.Commit+`">`+serverBuild.ShortCommit()+`</code>`) {
 		t.Fatal("the signed-in portal footer is missing the server version or commit")
 	}
-	var me map[string]string
-	if err := json.Unmarshal([]byte(get("/api/v1/me", http.StatusOK)), &me); err != nil || me["username"] != "owner" {
-		t.Fatalf("unexpected account response: %v", me)
+	var me struct {
+		Username string     `json:"username"`
+		Server   serverInfo `json:"server"`
+	}
+	if err := json.Unmarshal([]byte(get("/api/v1/me", http.StatusOK)), &me); err != nil || me.Username != "owner" ||
+		me.Server.Version != serverBuild.Version || !slices.Contains(me.Server.Features, "preferences") {
+		t.Fatalf("unexpected account response: %+v", me)
 	}
 
 	if strings.Contains(get("/account", http.StatusOK), "User&#43;tag@example.com") {

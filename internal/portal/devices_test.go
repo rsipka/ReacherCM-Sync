@@ -8,6 +8,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -317,8 +318,13 @@ func TestDeviceEnrollment(t *testing.T) {
 		t.Fatal("simultaneous writes committed more than once")
 	}
 	body, _ := request(native, http.MethodGet, "/api/v1/me", nil, first.Access, http.StatusOK)
-	var identity map[string]string
-	if err := json.Unmarshal([]byte(body), &identity); err != nil || identity["device_id"] != first.DeviceID || identity["username"] != "operator" {
+	var identity struct {
+		Username string     `json:"username"`
+		DeviceID string     `json:"device_id"`
+		Server   serverInfo `json:"server"`
+	}
+	if err := json.Unmarshal([]byte(body), &identity); err != nil || identity.DeviceID != first.DeviceID ||
+		identity.Username != "operator" || !slices.Contains(identity.Server.Features, "terminal_history") {
 		t.Fatal("native identity endpoint returned the wrong account or device")
 	}
 	list, _ := request(browser, http.MethodGet, "/api/v1/devices", nil, "", http.StatusOK)

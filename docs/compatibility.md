@@ -12,4 +12,6 @@ Start with the latest available Reacher CM app and Sync server releases. The tab
 
 If mobile browser sign-in reports that the server needs an update, use the portal's [QR enrollment fallback](device-enrollment.md#pair-a-phone-or-tablet-from-an-older-server). QR enrollment and vault key transfer are separate steps. A green **Check connection** result verifies the account connection. The **Vaults** section in the app shows whether each vault has synced.
 
+Signed-in apps read the server build and its feature list from `GET /api/v1/me` (the `server` field), and the preferences response lists the preference keys the server accepts. When the server lacks a feature the app uses, or is older than that field, **Settings → Sync** in the app says which sync features may not work until the server is updated. Unsupported preferences stay on the device instead of being rejected.
+
 The server portal footer shows its running build and Git commit. Check that value when troubleshooting, especially if you deploy from `edge`. See [Upgrade and roll back](self-hosting.md#upgrade-and-roll-back) for deployments.
