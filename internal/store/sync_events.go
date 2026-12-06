@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type SyncChanges uint8
@@ -43,23 +44,64 @@ func (c SyncChanges) Names() []string {
 	return names
 }
 
+// Keep at most one exact vault per buffered notification. A burst across
+// several vaults collapses into an organization catch-up.
+type SyncEvent struct {
+	Changes SyncChanges
+	Org     string
+	Vault   string
+}
+
+func (e SyncEvent) merge(other SyncEvent) SyncEvent {
+	e.Changes |= other.Changes
+	if e.Changes&SyncOrganizationVaults != 0 ||
+		(e.Vault != "" && other.Vault != "" && (e.Org != other.Org || e.Vault != other.Vault)) {
+		e.Changes |= SyncOrganizationVaults
+		e.Org, e.Vault = "", ""
+	} else if e.Vault == "" {
+		e.Org, e.Vault = other.Org, other.Vault
+	}
+	return e
+}
+
+func (e SyncEvent) Names() []string {
+	names := e.Changes.Names()
+	if e.Vault != "" {
+		names = append(names, "organization_vault:"+e.Org+"/"+e.Vault)
+	}
+	return names
+}
+
+// The grant may have changed between the database commit and delivery.
+func (s *Store) CanReceiveVaultEvent(ctx context.Context, account int64, e SyncEvent) (bool, error) {
+	var allowed bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM organization_vaults v JOIN organization_members m
+		ON m.organization_id=v.organization_id AND m.account_id=$3
+		LEFT JOIN organization_vault_grants g ON g.organization_id=v.organization_id
+		AND g.vault_id=v.vault_id AND g.account_id=$3
+		WHERE v.organization_id=$1 AND v.vault_id=$2
+		AND (v.owner_account_id=$3 OR g.account_id IS NOT NULL))`, e.Org, e.Vault, account).Scan(&allowed)
+	return allowed, err
+}
+
 type syncEventHub struct {
 	mu          sync.Mutex
 	listening   bool
 	total       int
-	subscribers map[int64]map[chan SyncChanges]struct{}
+	subscribers map[int64]map[chan SyncEvent]struct{}
 }
 
-func (s *Store) SubscribeSyncEvents(account int64) (<-chan SyncChanges, func(), bool) {
+func (s *Store) SubscribeSyncEvents(account int64) (<-chan SyncEvent, func(), bool) {
 	hub := &s.syncEvents
 	hub.mu.Lock()
 	defer hub.mu.Unlock()
 	if !hub.listening || hub.total >= 1024 || len(hub.subscribers[account]) >= 16 {
 		return nil, nil, false
 	}
-	ch := make(chan SyncChanges, 1)
+	ch := make(chan SyncEvent, 1)
 	if hub.subscribers[account] == nil {
-		hub.subscribers[account] = make(map[chan SyncChanges]struct{})
+		hub.subscribers[account] = make(map[chan SyncEvent]struct{})
 	}
 	hub.subscribers[account][ch] = struct{}{}
 	hub.total++
@@ -77,14 +119,14 @@ func (s *Store) SubscribeSyncEvents(account int64) (<-chan SyncChanges, func(), 
 	}, true
 }
 
-func (h *syncEventHub) publish(account int64, change SyncChanges) {
+func (h *syncEventHub) publish(account int64, change SyncEvent) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for ch := range h.subscribers[account] {
 		pending := change
 		select {
 		case old := <-ch:
-			pending |= old
+			pending = pending.merge(old)
 		default:
 		}
 		ch <- pending
@@ -96,7 +138,7 @@ func (h *syncEventHub) setListening(active bool) {
 	defer h.mu.Unlock()
 	h.listening = active
 	if active {
-		h.subscribers = make(map[int64]map[chan SyncChanges]struct{})
+		h.subscribers = make(map[int64]map[chan SyncEvent]struct{})
 		return
 	}
 	for _, streams := range h.subscribers {
@@ -154,9 +196,17 @@ func (s *Store) listenSyncEvents(ctx context.Context) error {
 		if err != nil || id <= 0 {
 			continue
 		}
+		if target, ok := strings.CutPrefix(name, "organization_vault:"); ok {
+			org, vault, _ := strings.Cut(target, "/")
+			var orgID, vaultID pgtype.UUID
+			if orgID.Scan(org) == nil && vaultID.Scan(vault) == nil && orgID.Valid && vaultID.Valid {
+				s.syncEvents.publish(id, SyncEvent{Org: orgID.String(), Vault: vaultID.String()})
+			}
+			continue
+		}
 		for _, item := range syncChangeNames {
 			if name == item.name {
-				s.syncEvents.publish(id, item.flag)
+				s.syncEvents.publish(id, SyncEvent{Changes: item.flag})
 				break
 			}
 		}

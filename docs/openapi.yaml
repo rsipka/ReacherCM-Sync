@@ -488,8 +488,9 @@ paths:
         Available when the server lists sync_events. Open with a device bearer token.
         A ready event with data {} means the client should reconcile its enabled data.
         A sync event carries space-separated categories from preferences, personal_vaults,
-        organization_vaults, and terminal_history. Events carry no resource IDs or content.
-        Comments keep the connection alive. Reconnect and reconcile whenever the stream
+        organization_vaults, and terminal_history. A content-only change can instead
+        use organization_vault:<organization UUID>/<vault UUID> for a vault the device
+        can currently access. Hints contain no vault content. Comments keep the connection alive. Reconnect and reconcile whenever the stream
         ends. Hints may be coalesced and have no durable cursor.
       responses:
         '200':

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -60,7 +61,9 @@ func TestSyncEventsFollowCommittedRevisionsAndGrants(t *testing.T) {
 	defer server.Close()
 	streamCtx, stopStream := context.WithCancel(ctx)
 	defer stopStream()
-	go db.ListenSyncEvents(streamCtx)
+	listenerCtx, stopListener := context.WithCancel(streamCtx)
+	defer stopListener()
+	go db.ListenSyncEvents(listenerCtx)
 	open := func(token string) <-chan string {
 		t.Helper()
 		for {
@@ -140,6 +143,39 @@ func TestSyncEventsFollowCommittedRevisionsAndGrants(t *testing.T) {
 	exec(`UPDATE account_preferences SET revision=1 WHERE account_id=$1`, owner)
 	expect(ownerEvents, "preferences")
 
+	// Loss of the database listener closes live streams. A write made while
+	// disconnected is available through the usual API after the next ready.
+	stopListener()
+	select {
+	case hint, open := <-ownerEvents:
+		if open {
+			t.Fatalf("listener stop yielded a hint: %q", hint)
+		}
+	case <-ctx.Done():
+		t.Fatal("listener stop did not close the stream")
+	}
+	exec(`UPDATE account_preferences SET revision=2 WHERE account_id=$1`, owner)
+	go db.ListenSyncEvents(streamCtx)
+	ownerEvents, readerEvents, outsiderEvents = open(ownerToken), open(readerToken), open(outsiderToken)
+	expect(ownerEvents, "{}")
+	expect(readerEvents, "{}")
+	expect(outsiderEvents, "{}")
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/api/v1/preferences", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+ownerToken)
+	resp, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var preferences store.Preferences
+	decodeErr := json.NewDecoder(resp.Body).Decode(&preferences)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || decodeErr != nil || preferences.Revision != 2 {
+		t.Fatalf("catch-up read returned %s revision %d: %v", resp.Status, preferences.Revision, decodeErr)
+	}
+
 	exec(`INSERT INTO personal_vault_bundles(account_id,vault_id,etag,bundle) VALUES ($1,$2,'one',decode('01','hex'))`, owner, vault)
 	expect(ownerEvents, "personal_vaults")
 	exec(`INSERT INTO terminal_history_streams(account_id,vault_id) VALUES ($1,$2)`, owner, vault)
@@ -147,13 +183,17 @@ func TestSyncEventsFollowCommittedRevisionsAndGrants(t *testing.T) {
 	expect(ownerEvents, "terminal_history")
 
 	exec(`UPDATE organization_vaults SET etag='one',bundle=decode('01','hex') WHERE organization_id=$1 AND vault_id=$2`, org, vault)
+	target := "organization_vault:" + org + "/" + vault
+	expect(ownerEvents, target)
+	expect(readerEvents, target)
+	quiet(outsiderEvents)
+	exec(`UPDATE organizations SET name='Renamed' WHERE id=$1`, org)
 	expect(ownerEvents, "organization_vaults")
 	expect(readerEvents, "organization_vaults")
-	quiet(outsiderEvents)
 	exec(`DELETE FROM organization_vault_grants WHERE organization_id=$1 AND vault_id=$2 AND account_id=$3`, org, vault, reader)
 	expect(readerEvents, "organization_vaults")
 	exec(`UPDATE organization_vaults SET etag='two' WHERE organization_id=$1 AND vault_id=$2`, org, vault)
-	expect(ownerEvents, "organization_vaults")
+	expect(ownerEvents, target)
 	quiet(readerEvents)
 
 	if err := db.RevokeDevice(ctx, owner, "sse-owner"); err != nil {

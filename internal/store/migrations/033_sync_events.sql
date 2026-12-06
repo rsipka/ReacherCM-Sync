@@ -48,14 +48,32 @@ $$;
 
 CREATE TRIGGER sync_shared_insert_delete AFTER INSERT OR DELETE ON organization_vaults
 FOR EACH ROW EXECUTE FUNCTION notify_shared_vault_sync();
-CREATE TRIGGER sync_shared_update
-AFTER UPDATE OF etag, acl_version, key_epoch, rotation_required, owner_account_id ON organization_vaults
+-- Content-only writes can wake just their own vault. Access and metadata
+-- updates use the broader refresh, including the previous owner.
+CREATE FUNCTION notify_shared_bundle_sync() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    suffix text := ':organization_vault:' || NEW.organization_id::text || '/' || NEW.vault_id::text;
+BEGIN
+    PERFORM pg_notify('reachercm_sync_' || md5(TG_TABLE_SCHEMA), NEW.owner_account_id::text || suffix);
+    PERFORM pg_notify('reachercm_sync_' || md5(TG_TABLE_SCHEMA), account_id::text || suffix)
+        FROM organization_vault_grants
+        WHERE organization_id = NEW.organization_id AND vault_id = NEW.vault_id;
+    RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER sync_shared_bundle_update AFTER UPDATE OF etag ON organization_vaults
+FOR EACH ROW WHEN (OLD.etag IS DISTINCT FROM NEW.etag)
+EXECUTE FUNCTION notify_shared_bundle_sync();
+
+CREATE TRIGGER sync_shared_access_update
+AFTER UPDATE OF acl_version, key_epoch, rotation_required, owner_account_id, display_name ON organization_vaults
 FOR EACH ROW WHEN (
-    OLD.etag IS DISTINCT FROM NEW.etag OR
     OLD.acl_version IS DISTINCT FROM NEW.acl_version OR
     OLD.key_epoch IS DISTINCT FROM NEW.key_epoch OR
     OLD.rotation_required IS DISTINCT FROM NEW.rotation_required OR
-    OLD.owner_account_id IS DISTINCT FROM NEW.owner_account_id
+    OLD.owner_account_id IS DISTINCT FROM NEW.owner_account_id OR
+    OLD.display_name IS DISTINCT FROM NEW.display_name
 ) EXECUTE FUNCTION notify_shared_vault_sync();
 
 -- A former grantee needs one final access refresh, even though future
@@ -64,3 +82,15 @@ CREATE TRIGGER sync_shared_grants AFTER INSERT OR UPDATE OR DELETE ON organizati
 FOR EACH ROW EXECUTE FUNCTION notify_account_sync('organization_vaults');
 CREATE TRIGGER sync_organization_members AFTER INSERT OR UPDATE OR DELETE ON organization_members
 FOR EACH ROW EXECUTE FUNCTION notify_account_sync('organization_vaults');
+
+CREATE FUNCTION notify_organization_rename() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM pg_notify('reachercm_sync_' || md5(TG_TABLE_SCHEMA), account_id::text || ':organization_vaults')
+        FROM organization_members WHERE organization_id = NEW.id;
+    RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER sync_organization_rename AFTER UPDATE OF name ON organizations
+FOR EACH ROW WHEN (OLD.name IS DISTINCT FROM NEW.name)
+EXECUTE FUNCTION notify_organization_rename();

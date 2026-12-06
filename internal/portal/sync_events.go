@@ -73,21 +73,34 @@ func (p *Portal) syncEvents(w http.ResponseWriter, r *http.Request) {
 	defer ticker.Stop()
 	for {
 		var frame string
+		var change store.SyncEvent
 		select {
 		case <-r.Context().Done():
 			return
 		case <-ticker.C:
 			frame = ": keepalive\n\n"
-		case change, open := <-updates:
+		case pending, open := <-updates:
 			if !open {
 				return
 			}
-			if names := change.Names(); len(names) != 0 {
-				frame = "event: sync\ndata: " + strings.Join(names, " ") + "\n\n"
-			}
+			change = pending
 		}
 		if id, err := check(); err != nil || id != account {
 			return
+		}
+		if change.Vault != "" {
+			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+			allowed, err := p.store.CanReceiveVaultEvent(ctx, account, change)
+			cancel()
+			if err != nil {
+				return
+			}
+			if !allowed {
+				change.Org, change.Vault = "", ""
+			}
+		}
+		if names := change.Names(); len(names) != 0 {
+			frame = "event: sync\ndata: " + strings.Join(names, " ") + "\n\n"
 		}
 		if frame != "" && !send(frame) {
 			return
