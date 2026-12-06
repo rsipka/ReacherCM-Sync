@@ -173,6 +173,17 @@ Replace `sync.example.com` in the examples with your hostname. Forward requests 
 
 For Caddy and Traefik, save the examples beside `compose.yaml` and add the chosen override to the end of `COMPOSE_FILE` in `.env`. The proxy and app share a Docker network. The app's host port is removed and the database remains on the default network.
 
+### Stream sync change hints through a proxy
+
+`GET /api/v1/events` is an authenticated Server-Sent Events stream. The upstream
+sets `X-Accel-Buffering: no` and sends a heartbeat every 20 seconds. Forward the
+authorization header, honor the buffering header or disable buffering for this
+route, and allow at least 60 seconds between upstream reads. Preserve the
+ordinary API timeouts and upload rules for other routes. Check that the stream
+flushes its initial `ready` event before deploying a proxy change. Polling still
+works if the proxy or database listener interrupts streaming.
+
+
 ### Preserve per-client login limits
 
 Set `TRUSTED_PROXIES` in `.env` to the comma-separated IP addresses or CIDRs of your reverse proxies as seen by the Sync app. This example trusts a proxy connecting from `172.30.40.2`.

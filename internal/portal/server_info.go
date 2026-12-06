@@ -17,6 +17,7 @@ var serverFeatures = []string{
 	"vault_device_links",
 	"mobile_sign_in",
 	"terminal_history",
+	"sync_events",
 }
 
 type serverInfo struct {

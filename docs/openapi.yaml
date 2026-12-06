@@ -479,6 +479,26 @@ paths:
               schema: {$ref: '#/components/schemas/Identity'}
         '401': {$ref: '#/components/responses/SignInRequired'}
         '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/events:
+    get:
+      tags: [Devices]
+      summary: Stream committed sync change hints for the authenticated device
+      operationId: streamSyncEvents
+      description: >-
+        Available when the server lists sync_events. Open with a device bearer token.
+        A ready event with data {} means the client should reconcile its enabled data.
+        A sync event carries space-separated categories from preferences, personal_vaults,
+        organization_vaults, and terminal_history. Events carry no resource IDs or content.
+        Comments keep the connection alive. Reconnect and reconcile whenever the stream
+        ends. Hints may be coalesced and have no durable cursor.
+      responses:
+        '200':
+          description: A stream of ready and sync events.
+          content:
+            text/event-stream:
+              schema: {type: string}
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/devices:
     get:
       tags: [Devices]
@@ -1761,7 +1781,7 @@ components:
                 type: string
                 enum: [preferences, device_preferences, personal_vaults, organization_vaults,
                   key_rotation, vault_restore, applied_reports, managed_vault_removal,
-                  vault_device_links, mobile_sign_in, terminal_history]
+                  vault_device_links, mobile_sign_in, terminal_history, sync_events]
     ManagedVaultRemoval:
       type: object
       required: [organization_id, vault_id, grant_id]

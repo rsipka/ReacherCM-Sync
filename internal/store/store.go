@@ -122,6 +122,9 @@ var terminalHistoryCursorMigration string
 //go:embed migrations/032_vault_quota.sql
 var vaultQuotaMigration string
 
+//go:embed migrations/033_sync_events.sql
+var syncEventsMigration string
+
 type Account struct {
 	ID              int64
 	Username        string
@@ -135,7 +138,8 @@ type Account struct {
 }
 
 type Store struct {
-	pool *pgxpool.Pool
+	pool       *pgxpool.Pool
+	syncEvents syncEventHub
 }
 
 func Open(ctx context.Context, databaseURL string) (*Store, error) {
@@ -162,7 +166,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)`); err != nil {
 			return err
 		}
-		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration, portalManagementMigration, oidcMigration, serverSettingsMigration, backupsMigration, passkeysMigration, accountAccessMigration, managedVaultAccessMigration, personalVaultHistoryMigration, sharedVaultHistoryMigration, portalOrganizationAdminMigration, accountDeletionMigration, vaultDeviceLinksMigration, devicePreferencesMigration, browserMFAMigration, portalThemeMigration, verifiedAccountEmailMigration, portalLanguageMigration, deviceAuthorizationLookupMigration, accountEmailLinksMigration, terminalHistoryMigration, terminalHistoryCursorMigration, vaultQuotaMigration} {
+		for index, migration := range []string{accountsMigration, devicesMigration, preferencesMigration, vaultBundlesMigration, organizationsMigration, vaultKeyRotationMigration, auditAndPairingMigration, vaultSyncStatusMigration, vaultDeviceReceiptsMigration, accountEmailMigration, portalManagementMigration, oidcMigration, serverSettingsMigration, backupsMigration, passkeysMigration, accountAccessMigration, managedVaultAccessMigration, personalVaultHistoryMigration, sharedVaultHistoryMigration, portalOrganizationAdminMigration, accountDeletionMigration, vaultDeviceLinksMigration, devicePreferencesMigration, browserMFAMigration, portalThemeMigration, verifiedAccountEmailMigration, portalLanguageMigration, deviceAuthorizationLookupMigration, accountEmailLinksMigration, terminalHistoryMigration, terminalHistoryCursorMigration, vaultQuotaMigration, syncEventsMigration} {
 			version := index + 1
 			var applied bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, version).Scan(&applied); err != nil {
