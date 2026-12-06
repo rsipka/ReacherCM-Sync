@@ -57,15 +57,20 @@ func (p *Portal) syncEvents(w http.ResponseWriter, r *http.Request) {
 		err := response.SetWriteDeadline(time.Time{})
 		return err == nil || errors.Is(err, http.ErrNotSupported)
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-store, no-transform")
-	w.Header().Set("X-Accel-Buffering", "no")
 	// The subscription is installed first. A client starts an authoritative
 	// catch-up on ready, including after any database listener interruption.
-	if id, err := check(); err != nil || id != account {
+	id, err := check()
+	if err != nil && !errors.Is(err, store.ErrDeviceToken) {
+		fail(w, err)
+		return
+	}
+	if errors.Is(err, store.ErrDeviceToken) || id != account {
 		vaultUnauthorized(w)
 		return
 	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store, no-transform")
+	w.Header().Set("X-Accel-Buffering", "no")
 	if !send("event: ready\ndata: {}\n\n") {
 		return
 	}
