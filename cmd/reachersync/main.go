@@ -176,6 +176,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	go s.ListenSyncEvents(ctx)
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
 	log.Printf("Reacher CM Sync listening on %s", listener.Addr())
