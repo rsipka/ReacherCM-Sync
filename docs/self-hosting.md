@@ -42,6 +42,8 @@ docker compose exec app /reachersync setup
 
 Open the URL printed by the setup command, create an account, and sign in. The link expires after 30 minutes and works once. Running the setup command again before setup completes replaces the old link.
 
+All services use `restart: unless-stopped`, so the stack starts again after a reboot when the Docker service is enabled at boot (`systemctl enable docker`). After a reboot Docker starts the containers itself and does not wait for health checks; if the app or backup worker starts before PostgreSQL is ready, it exits and Docker restarts it until the database accepts connections. A service you stopped with `docker compose stop` stays stopped.
+
 Follow [Upgrade and roll back](#upgrade-and-roll-back) before changing the installed version.
 
 ### Check the running release
