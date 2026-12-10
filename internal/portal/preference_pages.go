@@ -83,6 +83,17 @@ func preferenceChoiceLabel(locale, key, value string) string {
 		if value == "background" {
 			return translate(locale, "In the background")
 		}
+	case "tabStyle":
+		switch value {
+		case "rounded":
+			return translate(locale, "Rounded corners")
+		case "pill":
+			return translate(locale, "Pills")
+		}
+	case "updateChannel":
+		if value == "prerelease" {
+			return translate(locale, "Pre-release")
+		}
 	}
 	switch value {
 	case "true":

@@ -93,5 +93,8 @@
   "termtheme.title": "Terminal colors",
   "themes.pair_dark": "Dark theme",
   "themes.pair_light": "Light theme",
-  "titlebar.mute": "Mute sounds"
+  "titlebar.mute": "Mute sounds",
+  "settings.update_channel": "Update channel",
+  "tabs.style": "Tab style",
+  "titlebar.buttons_side": "Top bar buttons"
 }
