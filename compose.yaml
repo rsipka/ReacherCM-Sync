@@ -7,6 +7,7 @@ services:
         BUILD_VERSION: ${BUILD_VERSION:-}
         BUILD_COMMIT: ${BUILD_COMMIT:-}
         BUILD_SOURCE_URL: ${BUILD_SOURCE_URL:-https://github.com/rsipka/ReacherCM-Sync}
+    restart: unless-stopped
     environment:
       PGHOST: db
       PGUSER: reachersync
@@ -81,6 +82,7 @@ services:
 
   db:
     image: docker.io/library/postgres:${POSTGRES_VERSION:-18}-trixie
+    restart: unless-stopped
     environment:
       POSTGRES_USER: reachersync
       POSTGRES_DB: reachersync
