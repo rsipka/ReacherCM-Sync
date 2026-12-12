@@ -64,6 +64,7 @@
   "settings.reopen_windows": "Reopen floating windows at start",
   "settings.scrollback": "Scrollback",
   "settings.security": "Security",
+  "settings.start_layout": "Open at start",
   "settings.server_monitoring": "Server monitoring",
   "settings.shell_colors": "Type a colour setup into the shell",
   "settings.show_unsupported_sessions": "Show sessions this device can't open",

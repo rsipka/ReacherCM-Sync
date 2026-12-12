@@ -56,6 +56,7 @@
 	"showUnsupportedSessions": {"label": "settings.show_unsupported_sessions", "group": "sessions", "kind": "boolean"},
 	"closeTabOnExit": {"label": "settings.close_tab_on_exit", "group": "sessions", "kind": "boolean"},
 	"reopenFloatWindows": {"label": "settings.reopen_windows", "group": "sessions", "kind": "boolean"},
+	"startLayout": {"label": "settings.start_layout", "group": "sessions", "kind": "optionalText", "maxBytes": 512},
 	"serverMonitoring": {"label": "settings.server_monitoring", "group": "sessions", "kind": "boolean"},
 	"checkAddresses": {"label": "settings.check_addresses", "group": "sessions", "kind": "boolean"},
 	"tmuxNewTabWindow": {"label": "settings.tmux_new_tab", "group": "sessions", "kind": "boolean"},
