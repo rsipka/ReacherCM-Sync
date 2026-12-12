@@ -791,5 +791,11 @@
   "{0} ({1} synced)": "{0}（{1} 已同步）",
   "{0} audit log": "{0} 审计日志",
   "{0} bytes": "{0} 字节",
-  "{0} will lose access to this sync server. Data already downloaded stays on the installation.": "{0} 将失去对此同步服务器的访问权限。 已下载的数据已保存在安装中。"
+  "{0} will lose access to this sync server. Data already downloaded stays on the installation.": "{0} 将失去对此同步服务器的访问权限。 已下载的数据已保存在安装中。",
+  "Atuin history from this computer": "本机的 Atuin 历史",
+  "Command picker": "命令选择器",
+  "Server history in the picker": "选择器中的服务器历史",
+  "Show held modifier keys": "显示按住的修饰键",
+  "Sync history with your account": "与账户同步历史",
+  "Post-quantum status of SSH connections": "SSH 连接的后量子状态"
 }

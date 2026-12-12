@@ -791,5 +791,11 @@
   "{0} ({1} synced)": "{0} ({1} синхронизиран)",
   "{0} audit log": "{0} одитен дневник",
   "{0} bytes": "{0} байта",
-  "{0} will lose access to this sync server. Data already downloaded stays on the installation.": "{0} ще загуби достъп до този сървър за синхронизиране. Вече изтеглените данни остават на инсталацията."
+  "{0} will lose access to this sync server. Data already downloaded stays on the installation.": "{0} ще загуби достъп до този сървър за синхронизиране. Вече изтеглените данни остават на инсталацията.",
+  "Atuin history from this computer": "История на Atuin от този компютър",
+  "Command picker": "Избор на команди",
+  "Server history in the picker": "История на сървъра в избора",
+  "Show held modifier keys": "Показване на задържаните модифициращи клавиши",
+  "Sync history with your account": "Синхронизиране на историята с акаунта",
+  "Post-quantum status of SSH connections": "Постквантов статус на SSH връзките"
 }

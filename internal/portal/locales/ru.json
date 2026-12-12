@@ -791,5 +791,11 @@
   "{0} ({1} synced)": "{0} ({1} синхронизировано)",
   "{0} audit log": "{0} Журнал аудита",
   "{0} bytes": "{0} байт",
-  "{0} will lose access to this sync server. Data already downloaded stays on the installation.": "{0} потеряет доступ к этому серверу синхронизации. Данные, уже загруженные, остаются на установке."
+  "{0} will lose access to this sync server. Data already downloaded stays on the installation.": "{0} потеряет доступ к этому серверу синхронизации. Данные, уже загруженные, остаются на установке.",
+  "Atuin history from this computer": "История Atuin этого компьютера",
+  "Command picker": "Выбор команд",
+  "Server history in the picker": "История сервера в выборе",
+  "Show held modifier keys": "Показывать удерживаемые клавиши-модификаторы",
+  "Sync history with your account": "Синхронизировать историю с учётной записью",
+  "Post-quantum status of SSH connections": "Постквантовый статус SSH-подключений"
 }

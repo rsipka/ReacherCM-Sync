@@ -791,5 +791,11 @@
   "{0} ({1} synced)": "{0} ({1} synchronisé)",
   "{0} audit log": "{0} journal d'audit",
   "{0} bytes": "{0} octets",
-  "{0} will lose access to this sync server. Data already downloaded stays on the installation.": "{0} perdra l'accès à ce serveur de synchronisation. Les données déjà téléchargées restent sur l'installation."
+  "{0} will lose access to this sync server. Data already downloaded stays on the installation.": "{0} perdra l'accès à ce serveur de synchronisation. Les données déjà téléchargées restent sur l'installation.",
+  "Atuin history from this computer": "Historique Atuin de cet ordinateur",
+  "Command picker": "Sélecteur de commandes",
+  "Server history in the picker": "Historique du serveur dans le sélecteur",
+  "Show held modifier keys": "Afficher les touches de modification maintenues",
+  "Sync history with your account": "Synchroniser l'historique avec votre compte",
+  "Post-quantum status of SSH connections": "État post-quantique des connexions SSH"
 }
