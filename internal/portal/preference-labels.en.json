@@ -12,6 +12,7 @@
   "history.settings_output_days": "Output, days",
   "history.settings_picker": "Command picker",
   "history.settings_picker_server": "Server history in the picker",
+  "history.settings_atuin": "Atuin history from this computer",
   "history.settings_patterns": "Additional history masking patterns",
   "heldkeys.setting": "Show held modifier keys",
   "history.settings_sync": "Sync history with your account",

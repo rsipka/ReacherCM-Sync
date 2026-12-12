@@ -70,6 +70,7 @@
 	"historyMode": {"label": "history.settings_mode", "group": "sessions", "kind": "enum", "choices": ["off", "commands", "output"]},
 	"commandPicker": {"label": "history.settings_picker", "group": "sessions", "kind": "enum", "choices": ["cursor", "center", "off"]},
 	"commandPickerServer": {"label": "history.settings_picker_server", "group": "sessions", "kind": "boolean"},
+	"atuinLocal": {"label": "history.settings_atuin", "group": "sessions", "kind": "boolean"},
 	"historyOutputDays": {"label": "history.settings_output_days", "group": "sessions", "kind": "integer", "min": 0, "max": 9007199254740991},
 	"historyCommandDays": {"label": "history.settings_command_days", "group": "sessions", "kind": "integer", "min": 0, "max": 9007199254740991},
 	"historyMaxMb": {"label": "history.settings_max_mb", "group": "sessions", "kind": "integer", "min": 0, "max": 9007199254740991},

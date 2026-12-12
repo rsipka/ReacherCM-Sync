@@ -791,5 +791,11 @@
   "{0} ({1} synced)": "{0} ({1} συγχρονισμένο)",
   "{0} audit log": "{0} αρχείο καταγραφής ελέγχου",
   "{0} bytes": "{0} bytes",
-  "{0} will lose access to this sync server. Data already downloaded stays on the installation.": "{0} θα χάσει την πρόσβαση σε αυτόν τον συγχρονιστή. Τα δεδομένα έχουν ήδη κατεβάσει τη διαμονή στην εγκατάσταση."
+  "{0} will lose access to this sync server. Data already downloaded stays on the installation.": "{0} θα χάσει την πρόσβαση σε αυτόν τον συγχρονιστή. Τα δεδομένα έχουν ήδη κατεβάσει τη διαμονή στην εγκατάσταση.",
+  "Atuin history from this computer": "Ιστορικό Atuin αυτού του υπολογιστή",
+  "Command picker": "Επιλογή εντολών",
+  "Server history in the picker": "Ιστορικό διακομιστή στην επιλογή",
+  "Show held modifier keys": "Εμφάνιση πατημένων πλήκτρων τροποποίησης",
+  "Sync history with your account": "Συγχρονισμός ιστορικού με τον λογαριασμό σας",
+  "Post-quantum status of SSH connections": "Μετα-κβαντική κατάσταση συνδέσεων SSH"
 }

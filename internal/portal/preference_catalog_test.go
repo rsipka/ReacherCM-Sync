@@ -28,6 +28,8 @@ func TestPreferenceCatalogValidation(t *testing.T) {
 		{"mobileBarShow", "always", true},
 		{"mobileBarShow", "never", true},
 		{"mobileBarShow", "hidden", false},
+		{"atuinLocal", "false", true},
+		{"atuinLocal", `"yes"`, false},
 		{"tabStyle", "rounded", true},
 		{"tabStyle", "square", false},
 		{"titlebarButtons", "left", true},

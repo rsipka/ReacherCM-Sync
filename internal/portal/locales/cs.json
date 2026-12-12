@@ -791,5 +791,11 @@
   "{0} ({1} synced)": "{0} ({1} synchronizováno)",
   "{0} audit log": "Protokol auditu – {0}",
   "{0} bytes": "{0} bytů",
-  "{0} will lose access to this sync server. Data already downloaded stays on the installation.": "{0} ztratí přístup k tomuto synchronizačnímu serveru. Data již stažená zůstávají na instalaci."
+  "{0} will lose access to this sync server. Data already downloaded stays on the installation.": "{0} ztratí přístup k tomuto synchronizačnímu serveru. Data již stažená zůstávají na instalaci.",
+  "Atuin history from this computer": "Historie Atuin z tohoto počítače",
+  "Command picker": "Výběr příkazů",
+  "Server history in the picker": "Historie serveru ve výběru",
+  "Show held modifier keys": "Zobrazit držené modifikační klávesy",
+  "Sync history with your account": "Synchronizovat historii s účtem",
+  "Post-quantum status of SSH connections": "Postkvantový stav spojení SSH"
 }
