@@ -119,6 +119,8 @@ func preferenceHelp(locale, key, kind string, choices []string) string {
 		return translate(locale, "Number of lines. Use 0 for unlimited. Phones and tablets cap scrollback at 50,000 lines.")
 	case "sessionLogFolder":
 		return translate(locale, "Use a folder that exists on each device that syncs this setting. Leave empty for the app's default folder.")
+	case "startLayout":
+		return translate(locale, "Enter the name of a saved layout. Layouts are kept on each device, so a device without a layout of that name opens none. Leave empty to open none.")
 	}
 	switch kind {
 	case "list", "nullableList":

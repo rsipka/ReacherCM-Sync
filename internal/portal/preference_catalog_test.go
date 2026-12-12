@@ -48,6 +48,9 @@ func TestPreferenceCatalogValidation(t *testing.T) {
 		{"sessionLogFolder", "/example", true},
 		{"sessionLogFolder", "", true},
 		{"sessionLogFolder", strings.Repeat("x", 4097), false},
+		{"startLayout", "Desk", true},
+		{"startLayout", "", true},
+		{"startLayout", strings.Repeat("x", 513), false},
 		{"pendingTursoApiToken", "example", false},
 	} {
 		if got := validPreferenceChanges(map[string]*string{tc.key: &tc.wire}); got != tc.valid {
