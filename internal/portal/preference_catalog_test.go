@@ -32,6 +32,8 @@ func TestPreferenceCatalogValidation(t *testing.T) {
 		{"atuinLocal", `"yes"`, false},
 		{"tabStyle", "rounded", true},
 		{"tabStyle", "square", false},
+		{"tabColors", "folder-icons", true},
+		{"tabColors", "rainbow", false},
 		{"titlebarButtons", "left", true},
 		{"updateChannel", "nightly", true},
 		{"updateChannel", "beta", false},

@@ -799,5 +799,9 @@
   "Server history in the picker": "Historie serveru ve výběru",
   "Show held modifier keys": "Zobrazit držené modifikační klávesy",
   "Sync history with your account": "Synchronizovat historii s účtem",
-  "Post-quantum status of SSH connections": "Postkvantový stav spojení SSH"
+  "Post-quantum status of SSH connections": "Postkvantový stav spojení SSH",
+  "Tab colours": "Barvy karet",
+  "Only tab colours set": "Jen nastavené barvy karet",
+  "Also folder icon colours": "Také barvy ikon složek",
+  "Also folder icon and tag colours": "Také barvy ikon složek a štítků"
 }

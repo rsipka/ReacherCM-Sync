@@ -799,5 +799,9 @@
   "Server history in the picker": "История на сървъра в избора",
   "Show held modifier keys": "Показване на задържаните модифициращи клавиши",
   "Sync history with your account": "Синхронизиране на историята с акаунта",
-  "Post-quantum status of SSH connections": "Постквантов статус на SSH връзките"
+  "Post-quantum status of SSH connections": "Постквантов статус на SSH връзките",
+  "Tab colours": "Цветове на разделите",
+  "Only tab colours set": "Само зададените цветове на разделите",
+  "Also folder icon colours": "Също цветовете на иконите на папките",
+  "Also folder icon and tag colours": "Също цветовете на иконите на папките и етикетите"
 }

@@ -20,6 +20,7 @@
 	"uiZoom": {"label": "settings.ui_zoom", "group": "appearance", "kind": "number", "min": 0.67, "max": 2, "reportValue": true},
 	"compactLayout": {"label": "settings.compact_layout", "group": "appearance", "kind": "boolean", "reportValue": true},
 	"tabStyle": {"label": "tabs.style", "group": "appearance", "kind": "enum", "choices": ["classic", "rounded", "pill"], "reportValue": true},
+	"tabColors": {"label": "tabs.colors", "group": "appearance", "kind": "enum", "choices": ["off", "set", "folder-icons", "tags"], "reportValue": true},
 	"titlebarButtons": {"label": "titlebar.buttons_side", "group": "appearance", "kind": "enum", "choices": ["left", "right"], "reportValue": true},
 	"heldKeys": {"label": "heldkeys.setting", "group": "appearance", "kind": "boolean"},
 	"terminalCursorStyle": {"label": "cursor.style", "group": "terminal", "kind": "enum", "choices": ["block", "underline", "bar"], "reportValue": true},

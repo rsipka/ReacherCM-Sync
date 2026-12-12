@@ -799,5 +799,9 @@
   "Server history in the picker": "История сервера в выборе",
   "Show held modifier keys": "Показывать удерживаемые клавиши-модификаторы",
   "Sync history with your account": "Синхронизировать историю с учётной записью",
-  "Post-quantum status of SSH connections": "Постквантовый статус SSH-подключений"
+  "Post-quantum status of SSH connections": "Постквантовый статус SSH-подключений",
+  "Tab colours": "Цвета вкладок",
+  "Only tab colours set": "Только заданные цвета вкладок",
+  "Also folder icon colours": "Также цвета значков папок",
+  "Also folder icon and tag colours": "Также цвета значков папок и меток"
 }
