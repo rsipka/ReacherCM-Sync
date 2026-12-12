@@ -128,13 +128,18 @@ func TestAppInitiatedMobileSignInAndVaultApproval(t *testing.T) {
 	if !strings.Contains(api(trusted, "", "", "", 200), link.ID) {
 		t.Fatal("trusted device did not discover request")
 	}
-	for _, device := range []store.DeviceTokens{stranger, phone} {
-		if strings.Contains(api(device, "", "", "", 200), link.ID) {
+	for device, reason := range map[*store.DeviceTokens]string{&stranger: "other_account", &phone: "own_request"} {
+		if strings.Contains(api(*device, "", "", "", 200), link.ID) {
 			t.Fatal("request visible on the wrong device")
 		}
-		api(device, "claim", link.ID, store.NewToken(), http.StatusGone)
+		if !strings.Contains(api(*device, "claim", link.ID, store.NewToken(), http.StatusConflict), reason) {
+			t.Fatalf("claim did not say %s", reason)
+		}
 	}
 	api(trusted, "claim", link.ID, store.NewToken(), 200)
+	if !strings.Contains(api(trusted, "claim", link.ID, store.NewToken(), http.StatusConflict), "already_claimed") {
+		t.Fatal("second claim did not say already_claimed")
+	}
 	api(trusted, "reveal", link.ID, store.NewToken(), http.StatusGone)
 	ciphertext := base64.RawURLEncoding.EncodeToString(make([]byte, 64))
 	api(trusted, "deliver", link.ID, ciphertext, http.StatusGone)
@@ -148,4 +153,5 @@ func TestAppInitiatedMobileSignInAndVaultApproval(t *testing.T) {
 	api(stranger, "status", link.ID, "", http.StatusGone)
 	api(phone, "cancel", link.ID, "", 200)
 	api(phone, "status", link.ID, "", http.StatusGone)
+	api(trusted, "claim", link.ID, store.NewToken(), http.StatusGone)
 }

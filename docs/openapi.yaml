@@ -1475,6 +1475,20 @@ paths:
               schema:
                 type: string
         '410': {$ref: '#/components/responses/PairingUnavailable'}
+        '409':
+          description: >-
+            The request exists but this device cannot claim it. own_request: it was started on this
+            device. other_account: it belongs to another account. already_claimed: another approval
+            of it is in progress.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [own_request, other_account, already_claimed]
         '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/vault-device-links/reveal:
     post:

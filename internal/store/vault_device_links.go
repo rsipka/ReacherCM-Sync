@@ -7,6 +7,14 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// Why a device cannot claim a vault approval request that still exists.
+// Without them every case read as "cancelled or expired" on the device.
+var (
+	ErrVaultLinkOwnRequest   = errors.New("vault approval request was started on this device")
+	ErrVaultLinkOtherAccount = errors.New("vault approval request belongs to another account")
+	ErrVaultLinkClaimed      = errors.New("vault approval request is already being approved")
+)
+
 type VaultDeviceLink struct {
 	ID           string `json:"id"`
 	Label        string `json:"label"`
@@ -74,13 +82,20 @@ func (s *Store) ChangeVaultDeviceLink(ctx context.Context, token, action, id, va
 			AND (a.id IS NULL OR a.revoked_at IS NULL) AND l.expires_at>now() FOR UPDATE OF l`,
 			id, account.ID).Scan(&recipient, &approver, &link.Commitment, &link.SenderKey, &link.RecipientKey, &link.Ciphertext)
 		if errors.Is(err, pgx.ErrNoRows) {
+			if action == "claim" {
+				return otherAccountVaultLink(ctx, tx, id)
+			}
 			return ErrGrant
 		}
 		if err != nil {
 			return err
 		}
 		switch {
-		case action == "claim" && recipient != device && approver == "":
+		case action == "claim" && recipient == device:
+			return ErrVaultLinkOwnRequest
+		case action == "claim" && approver != "":
+			return ErrVaultLinkClaimed
+		case action == "claim":
 			_, err = tx.Exec(ctx, `UPDATE vault_device_links SET approver=$2,sender_key=$3 WHERE id=$1`, id, device, value)
 		case action == "reveal" && recipient == device && approver != "" && link.RecipientKey == "":
 			_, err = tx.Exec(ctx, `UPDATE vault_device_links SET recipient_key=$2 WHERE id=$1`, id, value)
@@ -96,4 +111,20 @@ func (s *Store) ChangeVaultDeviceLink(ctx context.Context, token, action, id, va
 		return err
 	})
 	return link, err
+}
+
+// otherAccountVaultLink tells a device that scanned a live request of another
+// account so, instead of calling it expired. Only a device holding the
+// request's random id (from its QR code) can ask.
+func otherAccountVaultLink(ctx context.Context, tx pgx.Tx, id string) error {
+	var live bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM vault_device_links l JOIN devices d ON d.id=l.recipient
+		WHERE l.id=$1 AND l.expires_at>now() AND d.revoked_at IS NULL)`, id).Scan(&live)
+	if err != nil {
+		return err
+	}
+	if live {
+		return ErrVaultLinkOtherAccount
+	}
+	return ErrGrant
 }
