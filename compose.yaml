@@ -31,6 +31,8 @@ services:
       OIDC_APPLE_KEY_ID: "${OIDC_APPLE_KEY_ID:-}"
       OIDC_APPLE_PRIVATE_KEY_FILE: "${OIDC_APPLE_PRIVATE_KEY_FILE:-}"
       SETTINGS_KEY_FILE: /settings/key
+      LINK_HUB_URL: ${LINK_HUB_URL:-}
+      LINK_AGENT_NETWORKS: "${LINK_AGENT_NETWORKS:-}"
       SMTP_ENABLED: "${SMTP_ENABLED:-false}"
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
@@ -51,6 +53,41 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "/reachersync", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  link-hub:
+    build:
+      context: .
+      target: app
+      args:
+        BUILD_VERSION: ${BUILD_VERSION:-}
+        BUILD_COMMIT: ${BUILD_COMMIT:-}
+        BUILD_SOURCE_URL: ${BUILD_SOURCE_URL:-https://github.com/rsipka/ReacherCM-Sync}
+    command: ["link-hub"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      PGHOST: db
+      PGUSER: reachersync
+      PGDATABASE: reachersync
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      PGSSLMODE: disable
+      SETTINGS_KEY_FILE: /settings/key
+      TRUSTED_PROXIES: "${TRUSTED_PROXIES:-}"
+      LINK_AGENT_NETWORKS: "${LINK_AGENT_NETWORKS:-}"
+      LINK_HUB_ADDR: ":8081"
+    volumes:
+      - settings-key:/settings:ro
+    ports:
+      - "127.0.0.1:${LINK_HUB_PORT:-8081}:8081"
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/reachersync", "link-hub", "healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 5

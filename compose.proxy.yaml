@@ -3,6 +3,10 @@ services:
     networks:
       default: {}
       proxy: {}
+  link-hub:
+    networks:
+      default: {}
+      proxy: {}
 
 networks:
   proxy:

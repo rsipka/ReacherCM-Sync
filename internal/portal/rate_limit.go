@@ -49,12 +49,17 @@ func (p *Portal) allowAttempt(r *http.Request, username string) bool {
 }
 
 func (p *Portal) clientAddress(r *http.Request) string {
+	return ClientAddress(r, p.settings.defaults.TrustedProxies)
+}
+
+// ClientAddress returns the request's client address, read from
+// X-Forwarded-For only through the trusted proxies.
+func ClientAddress(r *http.Request, trusted []netip.Prefix) string {
 	peer, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
 	}
 	ip := peer.Addr().WithZone("").Unmap()
-	trusted := p.settings.defaults.TrustedProxies
 	if !trustedProxy(ip, trusted) {
 		return ip.String()
 	}

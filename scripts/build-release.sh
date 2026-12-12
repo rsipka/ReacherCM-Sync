@@ -3,7 +3,7 @@ set -euo pipefail
 umask 022
 
 if (( $# < 3 )); then
-  printf 'Usage: %s VERSION SOURCE_URL OUTPUT_DIRECTORY [archives|app|backup ...]\n' "$0" >&2
+  printf 'Usage: %s VERSION SOURCE_URL OUTPUT_DIRECTORY [archives|app|backup|link-agent ...]\n' "$0" >&2
   exit 2
 fi
 
@@ -12,11 +12,11 @@ source_url=$2
 out=$3
 shift 3
 if (( $# == 0 )); then
-  set -- archives app backup
+  set -- archives app backup link-agent
 fi
 for target in "$@"; do
   case "$target" in
-    archives|app|backup) ;;
+    archives|app|backup|link-agent) ;;
     *) printf 'Unknown release target: %s\n' "$target" >&2; exit 2 ;;
   esac
 done

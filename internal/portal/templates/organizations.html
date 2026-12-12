@@ -57,7 +57,7 @@
   <p><a href="/organizations">{{$.T "Back to organizations"}}</a></p>
   {{if .Organization.Role}}
     <p class="muted">{{$.T "Your role · {0}" ($.T .Organization.Role)}}</p>
-    {{if ne .Organization.Role "member"}}<p><a href="/organizations/{{.Organization.ID}}/audit">{{$.T "Audit log"}}</a></p>{{end}}
+    {{if ne .Organization.Role "member"}}<p><a href="/organizations/{{.Organization.ID}}/audit">{{$.T "Audit log"}}</a> · <a href="/organizations/{{.Organization.ID}}/link">{{$.T "Reacher Link agents"}}</a></p>{{end}}
     <h2>{{$.T "Members"}}</h2>
     <ul class="device-list">
       {{range .OrgMembers}}

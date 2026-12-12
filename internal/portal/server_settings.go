@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -34,6 +35,12 @@ type SettingsDefaults struct {
 	ReleaseCheck                  *buildinfo.ReleaseCheck
 	AllowImmediateAccountDeletion bool
 	TrustedProxies                []netip.Prefix
+
+	// Reacher Link: the key that signs connect passes, derived from the
+	// settings key, and the public address of the hub. Link is off without a key.
+	LinkPassKey       ed25519.PrivateKey
+	LinkHubURL        string
+	LinkAgentNetworks []netip.Prefix
 }
 
 type oidcSettings struct {

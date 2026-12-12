@@ -73,7 +73,7 @@ h2 { font-size: 1.12rem; margin-top: 1.25rem; }
 .instance { overflow-wrap: anywhere; }
 .fields { display: grid; gap: 1rem; margin-top: 1.25rem; }
 label, dt { display: block; margin-bottom: 0.3rem; font-size: 0.9rem; font-weight: 650; }
-input, select { width: 100%; min-height: 2.65rem; padding: 0.5rem 0.7rem; background: var(--surface); color: var(--text); border: 1px solid var(--input-edge); border-radius: 0.35rem; font: inherit; }
+input, select, textarea { width: 100%; min-height: 2.65rem; padding: 0.5rem 0.7rem; background: var(--surface); color: var(--text); border: 1px solid var(--input-edge); border-radius: 0.35rem; font: inherit; }
 .button { cursor: pointer; min-height: 2.65rem; border: 1px solid transparent; border-radius: 0.35rem; padding: 0.5rem 0.75rem; font: inherit; font-weight: 650; }
 .primary { color: var(--on-action); background: var(--action); }
 .primary:hover { background: var(--action-hover); }

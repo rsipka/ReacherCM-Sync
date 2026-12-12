@@ -111,6 +111,7 @@ jobs:
           {
             echo "APP_IMAGE=$image:$GITHUB_REF_NAME"
             echo "BACKUP_IMAGE=$image-backup:$GITHUB_REF_NAME"
+            echo "LINK_AGENT_IMAGE=$image-link-agent:$GITHUB_REF_NAME"
           } >> "$GITHUB_ENV"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -143,9 +144,11 @@ jobs:
           printf '%s\n' "$GH_TOKEN" | skopeo login --authfile "$auth_dir/auth.json" --username "$GITHUB_ACTOR" --password-stdin ghcr.io
           skopeo copy --authfile "$auth_dir/auth.json" --preserve-digests "oci:$RUNNER_TEMP/release/app" "docker://$APP_IMAGE"
           skopeo copy --authfile "$auth_dir/auth.json" --preserve-digests "oci:$RUNNER_TEMP/release/backup" "docker://$BACKUP_IMAGE"
+          skopeo copy --authfile "$auth_dir/auth.json" --preserve-digests "oci:$RUNNER_TEMP/release/link-agent" "docker://$LINK_AGENT_IMAGE"
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
             skopeo copy --authfile "$auth_dir/auth.json" --preserve-digests "docker://$APP_IMAGE" "docker://${APP_IMAGE%:*}:edge"
             skopeo copy --authfile "$auth_dir/auth.json" --preserve-digests "docker://$BACKUP_IMAGE" "docker://${BACKUP_IMAGE%:*}:edge"
+            skopeo copy --authfile "$auth_dir/auth.json" --preserve-digests "docker://$LINK_AGENT_IMAGE" "docker://${LINK_AGENT_IMAGE%:*}:edge"
           fi
 
       - name: Publish GitHub release
@@ -155,14 +158,16 @@ jobs:
         run: |
           assets=(
             reachersync-linux-amd64.tar.gz reachersync-source.tar.gz SHA256SUMS IMAGE-DIGESTS
+            reacherlink-linux-amd64.tar.gz reacherlink-linux-arm64.tar.gz
             reachersync-linux-amd64.cdx.json reachercm-sync.cdx.json reachercm-sync-backup.cdx.json
+            reacherlink-linux-amd64.cdx.json reachercm-sync-link-agent.cdx.json
           )
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             release_args=()
             if [[ "$GITHUB_REF_NAME" == *-* ]]; then
               release_args+=(--prerelease)
             fi
-            notes=$(printf 'Container images (Linux x86-64)\n\n- %s\n- %s\n\nCorresponding source, including vendored Go modules, is attached as reachersync-source.tar.gz.\n' "\`$APP_IMAGE\`" "\`$BACKUP_IMAGE\`")
+            notes=$(printf 'Container images (Linux x86-64)\n\n- %s\n- %s\n- %s (Reacher Link agent)\n\nThe Reacher Link agent for Linux x86-64 and ARM64 is attached as reacherlink-linux-*.tar.gz.\n\nCorresponding source, including vendored Go modules, is attached as reachersync-source.tar.gz.\n' "\`$APP_IMAGE\`" "\`$BACKUP_IMAGE\`" "\`$LINK_AGENT_IMAGE\`")
             if gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
               --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --notes "$notes" \
               "${release_args[@]}"; then
@@ -211,7 +216,7 @@ jobs:
           DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/ghcr-latest.XXXXXX")
           trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
           printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          for name in "$image" "$image-backup"; do
+          for name in "$image" "$image-backup" "$image-link-agent"; do
             docker buildx imagetools create --prefer-index=false --tag "$name:latest" "$name:$latest_tag"
           done
 
