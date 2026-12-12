@@ -799,5 +799,9 @@
   "Server history in the picker": "Serververlauf in der Auswahl",
   "Show held modifier keys": "Gehaltene Zusatztasten anzeigen",
   "Sync history with your account": "Verlauf mit Ihrem Konto synchronisieren",
-  "Post-quantum status of SSH connections": "Post-Quanten-Status von SSH-Verbindungen"
+  "Post-quantum status of SSH connections": "Post-Quanten-Status von SSH-Verbindungen",
+  "Tab colours": "Tab-Farben",
+  "Only tab colours set": "Nur gesetzte Tab-Farben",
+  "Also folder icon colours": "Auch Farben der Ordnersymbole",
+  "Also folder icon and tag colours": "Auch Farben der Ordnersymbole und Tags"
 }

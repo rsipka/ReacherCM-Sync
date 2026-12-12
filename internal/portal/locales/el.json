@@ -799,5 +799,9 @@
   "Server history in the picker": "Ιστορικό διακομιστή στην επιλογή",
   "Show held modifier keys": "Εμφάνιση πατημένων πλήκτρων τροποποίησης",
   "Sync history with your account": "Συγχρονισμός ιστορικού με τον λογαριασμό σας",
-  "Post-quantum status of SSH connections": "Μετα-κβαντική κατάσταση συνδέσεων SSH"
+  "Post-quantum status of SSH connections": "Μετα-κβαντική κατάσταση συνδέσεων SSH",
+  "Tab colours": "Χρώματα καρτελών",
+  "Only tab colours set": "Μόνο τα ορισμένα χρώματα καρτελών",
+  "Also folder icon colours": "Και τα χρώματα των εικονιδίων φακέλων",
+  "Also folder icon and tag colours": "Και τα χρώματα εικονιδίων φακέλων και ετικετών"
 }

@@ -799,5 +799,9 @@
   "Server history in the picker": "选择器中的服务器历史",
   "Show held modifier keys": "显示按住的修饰键",
   "Sync history with your account": "与账户同步历史",
-  "Post-quantum status of SSH connections": "SSH 连接的后量子状态"
+  "Post-quantum status of SSH connections": "SSH 连接的后量子状态",
+  "Tab colours": "标签页颜色",
+  "Only tab colours set": "仅已设置的标签页颜色",
+  "Also folder icon colours": "也使用文件夹图标颜色",
+  "Also folder icon and tag colours": "也使用文件夹图标和标签颜色"
 }

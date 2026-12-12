@@ -90,6 +90,15 @@ func preferenceChoiceLabel(locale, key, value string) string {
 		case "pill":
 			return translate(locale, "Pills")
 		}
+	case "tabColors":
+		switch value {
+		case "set":
+			return translate(locale, "Only tab colours set")
+		case "folder-icons":
+			return translate(locale, "Also folder icon colours")
+		case "tags":
+			return translate(locale, "Also folder icon and tag colours")
+		}
 	case "updateChannel":
 		if value == "prerelease" {
 			return translate(locale, "Pre-release")
