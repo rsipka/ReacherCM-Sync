@@ -62,5 +62,15 @@ func vaultDeviceLinkError(w http.ResponseWriter, err error) {
 		vaultUnauthorized(w)
 		return
 	}
+	for reason, cause := range map[string]error{
+		"own_request":     store.ErrVaultLinkOwnRequest,
+		"other_account":   store.ErrVaultLinkOtherAccount,
+		"already_claimed": store.ErrVaultLinkClaimed,
+	} {
+		if errors.Is(err, cause) {
+			jsonResponse(w, http.StatusConflict, map[string]string{"error": reason})
+			return
+		}
+	}
 	pairingError(w, err)
 }

@@ -20,6 +20,7 @@ const (
 	SyncPersonalVaults
 	SyncOrganizationVaults
 	SyncTerminalHistory
+	SyncDeviceLinks
 	syncReauthenticate
 )
 
@@ -31,6 +32,7 @@ var syncChangeNames = []struct {
 	{"personal_vaults", SyncPersonalVaults},
 	{"organization_vaults", SyncOrganizationVaults},
 	{"terminal_history", SyncTerminalHistory},
+	{"device_links", SyncDeviceLinks},
 	{"reauth", syncReauthenticate},
 }
 

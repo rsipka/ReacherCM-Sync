@@ -181,6 +181,9 @@ func TestSyncEventsFollowCommittedRevisionsAndGrants(t *testing.T) {
 	exec(`INSERT INTO terminal_history_streams(account_id,vault_id) VALUES ($1,$2)`, owner, vault)
 	exec(`UPDATE terminal_history_streams SET revision=1 WHERE account_id=$1`, owner)
 	expect(ownerEvents, "terminal_history")
+	exec(`INSERT INTO vault_device_links(id,recipient,commitment,expires_at) VALUES ('link',$1,'c',now()+interval '5 minutes')`, "sse-owner")
+	expect(ownerEvents, "device_links")
+	quiet(readerEvents)
 
 	exec(`UPDATE organization_vaults SET etag='one',bundle=decode('01','hex') WHERE organization_id=$1 AND vault_id=$2`, org, vault)
 	target := "organization_vault:" + org + "/" + vault
