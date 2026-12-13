@@ -53,11 +53,13 @@ type Portal struct {
 type signedInAccountContextKey struct{}
 
 type page struct {
-	Build             buildinfo.Info
-	Release           buildinfo.ReleaseStatus
-	MFA               *mfaPage
-	SuggestMFA        bool
-	PasskeysEnabled   bool
+	Build           buildinfo.Info
+	Release         buildinfo.ReleaseStatus
+	MFA             *mfaPage
+	SuggestMFA      bool
+	PasskeysEnabled bool
+	// WebAppURL links to the web app when it runs.
+	WebAppURL         string
 	Passkeys          []store.Passkey
 	SettingsSection   string
 	AccountSection    string
@@ -359,6 +361,9 @@ func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data
 	data.SuggestMFA = data.View == "devices" && account.ID != 0 && account.MFAMethod == "" &&
 		(p.settings.key != nil || requestSettings(r).smtp.Enabled && smtpMailbox(account.Email))
 	data.Build = serverBuild
+	if p.settings.defaults.WebAppEnabled {
+		data.WebAppURL = p.webAppURL()
+	}
 	if data.ServerAdmin && data.Session != "" {
 		data.Release = p.settings.defaults.ReleaseCheck.Status(data.Build)
 	}

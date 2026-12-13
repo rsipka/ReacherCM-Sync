@@ -183,3 +183,25 @@ func olderWebAsset(dir, clean string) string {
 	}
 	return ""
 }
+
+// webAppEnabled tells the Sync server that the web app runs, so the
+// portal links to it: WEB_APP_URL is set, or Compose starts the web
+// service (COMPOSE_PROFILES holds web). WEB_APP_LINK=true|false decides
+// instead, for setups that run it some other way.
+func webAppEnabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("WEB_APP_LINK"))) {
+	case "true", "1", "yes", "on":
+		return true
+	case "false", "0", "no", "off":
+		return false
+	}
+	if os.Getenv("WEB_APP_URL") != "" {
+		return true
+	}
+	for _, profile := range strings.FieldsFunc(os.Getenv("COMPOSE_PROFILES"), func(r rune) bool { return r == ',' || r == ' ' }) {
+		if profile == "web" || profile == "*" {
+			return true
+		}
+	}
+	return false
+}

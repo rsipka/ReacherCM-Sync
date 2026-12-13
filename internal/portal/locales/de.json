@@ -859,5 +859,7 @@
   "Check the agent addresses: {0}": "Prüfen Sie die Agent-Adressen: {0}",
   "from {0}": "von {0}",
   "Show on phones and tablets": "Auf Handys und Tablets anzeigen",
-  "The web app needs two-factor sign-in or a passkey on your account. Set one up under Account, then sign in again.": "Die Web-App erfordert eine Zwei-Faktor-Anmeldung oder einen Passkey für Ihr Konto. Richten Sie eines unter Konto ein und melden Sie sich dann erneut an."
+  "The web app needs two-factor sign-in or a passkey on your account. Set one up under Account, then sign in again.": "Die Web-App erfordert eine Zwei-Faktor-Anmeldung oder einen Passkey für Ihr Konto. Richten Sie eines unter Konto ein und melden Sie sich dann erneut an.",
+  "Web app": "Web-App",
+  "Open Reacher CM in your browser": "Reacher CM im Browser öffnen"
 }

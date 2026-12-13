@@ -859,5 +859,7 @@
   "Check the agent addresses: {0}": "请检查代理地址：{0}",
   "from {0}": "来自 {0}",
   "Show on phones and tablets": "在手机和平板上显示",
-  "The web app needs two-factor sign-in or a passkey on your account. Set one up under Account, then sign in again.": "网页版需要您的账户开启两步登录或拥有通行密钥。请在“账户”中设置后重新登录。"
+  "The web app needs two-factor sign-in or a passkey on your account. Set one up under Account, then sign in again.": "网页版需要您的账户开启两步登录或拥有通行密钥。请在“账户”中设置后重新登录。",
+  "Web app": "网页版",
+  "Open Reacher CM in your browser": "在浏览器中打开 Reacher CM"
 }

@@ -33,6 +33,9 @@ services:
       SETTINGS_KEY_FILE: /settings/key
       LINK_HUB_URL: ${LINK_HUB_URL:-}
       WEB_APP_URL: ${WEB_APP_URL:-}
+      # With the web profile on, the portal links to the web app.
+      COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}
+      WEB_APP_LINK: ${WEB_APP_LINK:-}
       LINK_AGENT_NETWORKS: "${LINK_AGENT_NETWORKS:-}"
       SMTP_ENABLED: "${SMTP_ENABLED:-false}"
       SMTP_HOST: ${SMTP_HOST:-}

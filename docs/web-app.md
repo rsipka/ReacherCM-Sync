@@ -41,6 +41,8 @@ To serve your own build instead, set `WEB_APP_RELEASE=off` and `WEB_APP_BUILD` t
 
 Route `/web/` on the Sync hostname to `web:8080` (`reachersync-web:8080` on a shared proxy network, `127.0.0.1:8082` from the host); [self-hosting](self-hosting.md#reacher-link-hub-and-web-app) has Caddy, Traefik and NPMplus examples. Keep the web app on the same hostname as the Sync server: it calls the Sync API and the link hub on its own origin, and the server does not allow other origins. `WEB_APP_URL` changes the path the sign-in returns to when the proxy serves the app elsewhere on the same hostname.
 
+When the `web` profile is on (or `WEB_APP_URL` is set), the portal's sign-in page shows *Open Reacher CM in your browser* and the menu has *Web app*, both linking to the web app. `WEB_APP_LINK=true` or `false` overrides that, for example when the web service runs outside this Compose project.
+
 ## Sign-in
 
 The web app signs in with the client ID `reachercm-web` and PKCE, and only returns to `WEB_APP_URL/oauth/callback` (by default `PUBLIC_URL/web/oauth/callback`). Approving it needs portal two-factor authentication or a passkey. The browser shows up under **Devices** as platform *Web* and can be revoked there. If the account later loses its last second factor, the web browser stops working at its next token refresh.

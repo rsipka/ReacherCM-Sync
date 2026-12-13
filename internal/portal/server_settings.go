@@ -38,9 +38,12 @@ type SettingsDefaults struct {
 
 	// Reacher Link: the key that signs connect passes, derived from the
 	// settings key, and the public address of the hub. Link is off without a key.
-	LinkPassKey       ed25519.PrivateKey
-	LinkHubURL        string
-	WebAppURL         string
+	LinkPassKey ed25519.PrivateKey
+	LinkHubURL  string
+	WebAppURL   string
+	// WebAppEnabled: the web app runs (WEB_APP_URL set, or the Compose
+	// profile web), so the portal links to it.
+	WebAppEnabled     bool
 	LinkAgentNetworks []netip.Prefix
 }
 
