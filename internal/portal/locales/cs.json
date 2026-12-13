@@ -857,5 +857,6 @@
   "Public IP addresses or networks the agent may connect from, such as 203.0.113.7 or 198.51.100.0/24. Leave empty to allow any address.": "Veřejné IP adresy nebo sítě, ze kterých se agent smí připojit, například 203.0.113.7 nebo 198.51.100.0/24. Prázdné pole povolí jakoukoli adresu.",
   "The agent address list is too long.": "Seznam adres agenta je příliš dlouhý.",
   "Check the agent addresses: {0}": "Zkontrolujte adresy agenta: {0}",
-  "from {0}": "z {0}"
+  "from {0}": "z {0}",
+  "Show on phones and tablets": "Zobrazit na telefonech a tabletech"
 }

@@ -857,5 +857,6 @@
   "Public IP addresses or networks the agent may connect from, such as 203.0.113.7 or 198.51.100.0/24. Leave empty to allow any address.": "Öffentliche IP-Adressen oder Netze, von denen sich der Agent verbinden darf, etwa 203.0.113.7 oder 198.51.100.0/24. Leer lassen, um jede Adresse zu erlauben.",
   "The agent address list is too long.": "Die Liste der Agent-Adressen ist zu lang.",
   "Check the agent addresses: {0}": "Prüfen Sie die Agent-Adressen: {0}",
-  "from {0}": "von {0}"
+  "from {0}": "von {0}",
+  "Show on phones and tablets": "Auf Handys und Tablets anzeigen"
 }

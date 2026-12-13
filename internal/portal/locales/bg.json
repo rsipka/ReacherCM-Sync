@@ -857,5 +857,6 @@
   "Public IP addresses or networks the agent may connect from, such as 203.0.113.7 or 198.51.100.0/24. Leave empty to allow any address.": "Публични IP адреси или мрежи, от които агентът може да се свързва, например 203.0.113.7 или 198.51.100.0/24. Оставете празно, за да разрешите всеки адрес.",
   "The agent address list is too long.": "Списъкът с адреси на агента е твърде дълъг.",
   "Check the agent addresses: {0}": "Проверете адресите на агента: {0}",
-  "from {0}": "от {0}"
+  "from {0}": "от {0}",
+  "Show on phones and tablets": "Показване на телефони и таблети"
 }

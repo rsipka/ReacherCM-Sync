@@ -33,6 +33,8 @@ func TestPreferenceCatalogValidation(t *testing.T) {
 		{"tabStyle", "rounded", true},
 		{"tabStyle", "square", false},
 		{"tabColors", "folder-icons", true},
+		{"terminalGutterPhones", "true", true},
+		{"terminalGutterPhones", `"yes"`, false},
 		{"tabColors", "rainbow", false},
 		{"titlebarButtons", "left", true},
 		{"updateChannel", "nightly", true},

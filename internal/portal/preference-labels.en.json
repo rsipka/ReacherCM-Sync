@@ -79,6 +79,7 @@
   "settings.terminal_font": "Terminal font",
   "settings.theme": "Theme",
   "settings.timestamps": "Timestamps",
+  "settings.gutter_phones": "Show on phones and tablets",
   "settings.tmux_connect_windows": "Windows to open on connect",
   "settings.tmux_hide_status": "Hide tmux's status bar",
   "settings.tmux_new_tab": "New tab opens a tmux window",

@@ -857,5 +857,6 @@
   "Public IP addresses or networks the agent may connect from, such as 203.0.113.7 or 198.51.100.0/24. Leave empty to allow any address.": "Δημόσιες διευθύνσεις IP ή δίκτυα από τα οποία μπορεί να συνδέεται ο πράκτορας, όπως 203.0.113.7 ή 198.51.100.0/24. Αφήστε κενό για να επιτρέπεται κάθε διεύθυνση.",
   "The agent address list is too long.": "Η λίστα διευθύνσεων του πράκτορα είναι πολύ μεγάλη.",
   "Check the agent addresses: {0}": "Ελέγξτε τις διευθύνσεις του πράκτορα: {0}",
-  "from {0}": "από {0}"
+  "from {0}": "από {0}",
+  "Show on phones and tablets": "Εμφάνιση σε κινητά και tablet"
 }

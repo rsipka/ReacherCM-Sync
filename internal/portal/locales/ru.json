@@ -857,5 +857,6 @@
   "Public IP addresses or networks the agent may connect from, such as 203.0.113.7 or 198.51.100.0/24. Leave empty to allow any address.": "Публичные IP-адреса или сети, с которых агент может подключаться, например 203.0.113.7 или 198.51.100.0/24. Оставьте пустым, чтобы разрешить любой адрес.",
   "The agent address list is too long.": "Список адресов агента слишком длинный.",
   "Check the agent addresses: {0}": "Проверьте адреса агента: {0}",
-  "from {0}": "с {0}"
+  "from {0}": "с {0}",
+  "Show on phones and tablets": "Показывать на телефонах и планшетах"
 }
