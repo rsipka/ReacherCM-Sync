@@ -58,6 +58,8 @@ services:
       timeout: 5s
       retries: 5
   link-hub:
+    # Reacher Link hub. Start it with COMPOSE_PROFILES=link (see .env.example).
+    profiles: [link]
     build:
       context: .
       target: app
@@ -93,8 +95,8 @@ services:
       timeout: 5s
       retries: 5
   web:
-    # The Reacher CM web app (beta). Start it with COMPOSE_PROFILES=web and
-    # put the app's web build in WEB_APP_BUILD.
+    # The Reacher CM web app (beta). Start it with COMPOSE_PROFILES=web (with
+    # link for SSH) and put the app's web build in WEB_APP_BUILD.
     profiles: [web]
     build:
       context: .

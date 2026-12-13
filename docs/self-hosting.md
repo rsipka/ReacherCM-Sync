@@ -2,6 +2,25 @@
 
 The stack includes the Sync server and web account portal, PostgreSQL, and a backup worker. The published app and backup images support Linux x86-64.
 
+## Choose the parts to run
+
+`docker compose up` starts the Sync server, PostgreSQL and the backup worker. Optional parts are Compose profiles, chosen with `COMPOSE_PROFILES` in `.env` (comma-separated):
+
+| Profile | Starts | Needed for |
+| --- | --- | --- |
+| (empty) | `app`, `db`, `backup` | Accounts, vault and settings sync |
+| `link` | `link-hub` | [Reacher Link](reacher-link.md) agents (*Connect through* in the apps, SSH in the web app) |
+| `web` | `web` | The [web app](web-app.md) (beta) |
+
+```dotenv
+# Sync only
+COMPOSE_PROFILES=
+# Sync, Reacher Link and the web app
+COMPOSE_PROFILES=link,web
+```
+
+The registry, proxy, Caddy and Traefik overrides cover every part, so `COMPOSE_FILE` stays the same whichever parts run. After changing `COMPOSE_PROFILES`, run `docker compose up -d --wait`; to stop a part you turned off, run `docker compose up -d --wait --remove-orphans`.
+
 ## Install from GHCR
 
 On the Docker host, use Docker Compose 2.24.4 or later. Choose a published tag from [GitHub Releases](https://github.com/rsipka/ReacherCM-Sync/releases) and check out that tag for its Compose files. The example uses `v0.1.0`. Use the same tag for the app and backup worker.
@@ -181,11 +200,11 @@ Two more services answer on the same hostname, under their own paths. Route them
 
 | Path | Service | Host port (loopback) | Notes |
 | --- | --- | --- | --- |
-| `/link/` | `link-hub:8081` | `LINK_HUB_PORT`, default 8081 | WebSocket upgrades, long-lived connections (1 hour read/send timeout or more) |
-| `/web/` | `web:8082` | `WEB_APP_PORT`, default 8082 | Only with `COMPOSE_PROFILES=web`; see [Web app](web-app.md) |
+| `/link/` | `link-hub:8081` | `LINK_HUB_PORT`, default 8081 | Only with the `link` profile. WebSocket upgrades, long-lived connections (1 hour read/send timeout or more) |
+| `/web/` | `web:8082` | `WEB_APP_PORT`, default 8082 | Only with the `web` profile; see [Web app](web-app.md) |
 | everything else | `app:8080` | `HTTP_PORT`, default 8080 | |
 
-The hub always runs. The web app is optional. Each example below routes all three; leave out `/web/` if you don't run the web app. See [Reacher Link](reacher-link.md) for agents and access rules, and `.env.example` for the `LINK_*` and `WEB_APP_*` settings. Check the routes with `curl -fsS https://sync.example.com/link/v1/healthz` and `curl -fsS https://sync.example.com/web/healthz`.
+Both are optional (see [Choose the parts to run](#choose-the-parts-to-run)). Each example below routes all three; leave out the paths of parts you don't run. See [Reacher Link](reacher-link.md) for agents and access rules, and `.env.example` for the `LINK_*` and `WEB_APP_*` settings. Check the routes with `curl -fsS https://sync.example.com/link/v1/healthz` and `curl -fsS https://sync.example.com/web/healthz`.
 
 ### Stream sync change hints through a proxy
 
