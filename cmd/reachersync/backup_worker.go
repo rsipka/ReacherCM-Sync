@@ -13,6 +13,7 @@ import (
 )
 
 func runBackupWorker() error {
+	logStarting("Reacher CM Sync backup worker")
 	// Both pg_dump and the worker use libpq-style environment variables.
 	if os.Getenv("PGHOST") == "" || os.Getenv("PGDATABASE") == "" || os.Getenv("PGUSER") == "" {
 		return errors.New("set PGHOST, PGDATABASE, and PGUSER for the backup worker")

@@ -60,6 +60,7 @@ func run(args []string) error {
 	var lifetime time.Duration
 	switch {
 	case len(args) == 1 && args[0] == "serve":
+		logStarting("Reacher CM Sync")
 	case len(args) == 1 && args[0] == "setup":
 		purpose, path, lifetime = "setup", "/setup", 30*time.Minute
 	case len(args) == 1 && args[0] == "invite":

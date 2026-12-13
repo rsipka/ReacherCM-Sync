@@ -25,6 +25,7 @@ import (
 // settings key with the server, but runs in its own container because its
 // WebSocket connections stay open for as long as a session lasts.
 func runLinkHub() error {
+	logStarting("Reacher Link hub")
 	path := os.Getenv("SETTINGS_KEY_FILE")
 	if path == "" {
 		return errors.New("the Reacher Link hub needs SETTINGS_KEY_FILE, the same file the server uses")

@@ -29,6 +29,7 @@ const webAppPolicy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; 
 // the signed web build from the app's GitHub releases into WEB_APP_DIR and
 // keeps it up to date (see web_app_update.go).
 func runWebApp() error {
+	logStarting("Reacher CM web service")
 	dir := env("WEB_APP_DIR", "/web")
 	source, err := webAppSourceFromEnv(dir)
 	if err != nil {
@@ -39,8 +40,14 @@ func runWebApp() error {
 		if _, err := os.Stat(path.Join(dir, "index.html")); err != nil {
 			return fmt.Errorf("WEB_APP_DIR (%s) has no index.html; mount the Reacher CM web build there or set WEB_APP_RELEASE", dir)
 		}
+		log.Printf("web app: serving the build in %s (WEB_APP_RELEASE is off)", dir)
 	} else {
 		root = source.current
+		if tag := source.installed(); tag != "" {
+			log.Printf("web app: serving %s (channel %s)", tag, source.channel)
+		} else {
+			log.Printf("web app: no build installed yet (channel %s)", source.channel)
+		}
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()

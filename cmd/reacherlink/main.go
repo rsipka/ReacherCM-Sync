@@ -195,7 +195,8 @@ func serve() error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	logger.Info("Reacher Link agent starting", "agent", state.Name, "server", state.Server, "version", version())
+	logger.Info("Reacher Link agent starting", "version", version(), "commit", buildinfo.Read().ShortCommit(),
+		"agent", state.Name, "server", state.Server)
 	agent := &link.Agent{State: state, Version: version(), Log: logger}
 	err = agent.Run(ctx)
 	if errors.Is(err, link.ErrAgentRemoved) {
