@@ -51,6 +51,9 @@ func run(args []string) error {
 	if len(args) == 2 && args[0] == "web" && args[1] == "healthcheck" {
 		return webAppHealthcheck()
 	}
+	if len(args) == 2 && args[0] == "web" && (args[1] == "update" || args[1] == "status") {
+		return runWebAppCommand(args[1])
+	}
 	var purpose, path, username string
 	var adminAction string
 	var resetMFA bool
@@ -69,7 +72,7 @@ func run(args []string) error {
 	case len(args) == 3 && args[0] == "admin" && (args[1] == "grant" || args[1] == "revoke"):
 		adminAction, username = args[1], portal.Username(args[2])
 	default:
-		return errors.New("usage: reachersync serve | setup | invite | reset-password USERNAME | reset-two-factor USERNAME | admin (grant|revoke) USERNAME | healthcheck | backup-worker | link-hub [healthcheck] | web [healthcheck]")
+		return errors.New("usage: reachersync serve | setup | invite | reset-password USERNAME | reset-two-factor USERNAME | admin (grant|revoke) USERNAME | healthcheck | backup-worker | link-hub [healthcheck] | web [healthcheck | status | update]")
 	}
 
 	publicURL, err := publicOrigin(env("PUBLIC_URL", "http://localhost:8080"))

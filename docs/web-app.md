@@ -2,18 +2,42 @@
 
 The web app is Reacher CM in a browser, for when the desktop or phone app is not at hand. It signs in to this Sync server like another device, opens your vaults in the browser and connects through [Reacher Link](reacher-link.md) agents. The server never sees your vault keys or session passwords.
 
-It is being built in phases. The first version signs in, is approved from a device that has your vaults (as a new phone is), and lists your sessions read-only. Build it from the Reacher CM repository with `npm run web:build` (output in `build/web`; see its `docs/web-app.md`).
+It is being built in phases. The first version signs in, is approved from a device that has your vaults (as a new phone is), and lists your sessions read-only. Later versions add SSH through Reacher Link agents.
 
 ## Run it
 
-The `web` service in `compose.yaml` serves the web build under `/web/` on port 8082. It is off by default; turn it on with the `web` profile, and add `link` for SSH in the browser through [Reacher Link](reacher-link.md):
+The `web` service in `compose.yaml` serves the web app under `/web/` on port 8082. It is off by default; turn it on with the `web` profile, and add `link` for SSH in the browser through [Reacher Link](reacher-link.md):
 
 ```dotenv
 COMPOSE_PROFILES=link,web
-WEB_APP_BUILD=./web
+# Optional: follow dev builds of the app as well as stable ones.
+WEB_APP_RELEASE=dev
 ```
 
-Unpack the web build into `WEB_APP_BUILD` (it must contain `index.html`), then run `docker compose up -d --wait`. The service needs no database or secrets.
+Then run `docker compose up -d --wait`. The service needs no database or secrets.
+
+### Where the web build comes from
+
+Each Reacher CM app release carries the web app as `reachercm-web.tar.gz`, signed with the app's release key (the key that signs its updates). On first start the `web` service downloads the newest build of the chosen channel from the app's GitHub releases, checks the signature against that key (built in; `WEB_APP_PUBLIC_KEY` overrides it), unpacks it into the `web-app` volume and serves it. Until then it answers *503, being installed*. It needs outbound HTTPS to `api.github.com`, `github.com` and `objects.githubusercontent.com`.
+
+| `WEB_APP_RELEASE` | Serves |
+| --- | --- |
+| `stable` (default) | The newest stable app release |
+| `dev` | The newest stable or dev release |
+| `nightly` | The newest build of any kind |
+| `v26.12.1` (a tag) | That release only |
+| `off` | Your own build from `WEB_APP_BUILD`, never downloads |
+
+Every `WEB_APP_CHECK_INTERVAL` (default `6h`) it checks for a newer build and installs it; open pages pick it up on their next load. With `WEB_APP_AUTO_UPDATE=false` it only logs that one is available. Check and update by hand:
+
+```sh
+docker compose exec web /reachersync web status
+docker compose exec web /reachersync web update
+```
+
+A build whose signature does not match is refused and the installed one stays. The volume keeps the current build and the one before it.
+
+To serve your own build instead, set `WEB_APP_RELEASE=off` and `WEB_APP_BUILD` to a host folder holding the output of `npm run web:build` from the Reacher CM repository (it must contain `index.html`).
 
 Route `/web/` on the Sync hostname to `web:8082` (`reachersync-web:8082` on a shared proxy network, `127.0.0.1:8082` from the host); [self-hosting](self-hosting.md#reacher-link-hub-and-web-app) has Caddy, Traefik and NPMplus examples. Keep the web app on the same hostname as the Sync server: it calls the Sync API and the link hub on its own origin, and the server does not allow other origins. `WEB_APP_URL` changes the path the sign-in returns to when the proxy serves the app elsewhere on the same hostname.
 
