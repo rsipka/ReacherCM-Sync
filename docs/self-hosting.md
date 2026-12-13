@@ -1,6 +1,6 @@
-# Run Reacher CM Sync with Docker Compose
+# Self-hosting Reacher CM Sync
 
-The stack includes the Sync server and web account portal, PostgreSQL, and a backup worker. The published app and backup images support Linux x86-64.
+Run Reacher CM Sync with Docker Compose: the Sync server and web account portal, PostgreSQL, a backup worker and, if you want them, the Reacher Link hub and the web app. The published images are for Linux x86-64. This page covers installing, upgrading, administration and backups; HTTPS and reverse proxies are in [Reverse proxy, HTTPS and WAF](reverse-proxy.md).
 
 ## Choose the parts to run
 
@@ -23,12 +23,12 @@ The registry, proxy, Caddy and Traefik overrides cover every part, so `COMPOSE_F
 
 ## Install from GHCR
 
-On the Docker host, use Docker Compose 2.24.4 or later. Choose a published tag from [GitHub Releases](https://github.com/rsipka/ReacherCM-Sync/releases) and check out that tag for its Compose files. The example uses `v0.1.0`. Use the same tag for the app and backup worker.
+On the Docker host, use Docker Compose 2.24.4 or later. Choose a published tag from [GitHub Releases](https://github.com/rsipka/ReacherCM-Sync/releases) and check out that tag for its Compose files. The example uses `v0.2.3`. Use the same tag for the app and backup worker.
 
 ```sh
 git clone https://github.com/rsipka/ReacherCM-Sync.git
 cd ReacherCM-Sync
-git switch --detach v0.1.0
+git switch --detach v0.2.3
 cp .env.example .env
 openssl rand -hex 32
 ```
@@ -37,7 +37,7 @@ Set `POSTGRES_PASSWORD` in `.env` to the generated value. Uncomment these two li
 
 ```dotenv
 COMPOSE_FILE=compose.yaml:compose.registry.yaml
-REACHERSYNC_IMAGE_TAG=v0.1.0
+REACHERSYNC_IMAGE_TAG=v0.2.3
 ```
 
 Pin a version for deployments you need to reproduce. Use `latest` to follow stable releases, `edge` to follow prereleases, or `nightly` to try the latest nightly build from `main`. A moving tag changes your running containers when you pull and recreate them. Nightly images are replaced, so choose a versioned release tag when you need a build you can pull again later.
@@ -51,7 +51,7 @@ printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u YOUR_GITHUB_USERNAME --pas
 unset GHCR_TOKEN
 ```
 
-For a local instance, the default portal URL is `http://localhost:8080`. To put it behind a proxy, follow [Serve over HTTPS](#serve-over-https) before issuing the first-account link.
+For a local instance, the default portal URL is `http://localhost:8080`. To put it behind a proxy, follow [Reverse proxy, HTTPS and WAF](reverse-proxy.md) before issuing the first-account link.
 
 ```sh
 docker compose pull
@@ -87,10 +87,33 @@ docker compose up -d --build --wait
 
 ## Upgrade and roll back
 
-1. Review the [release notes](https://github.com/rsipka/ReacherCM-Sync/releases) and [client compatibility](compatibility.md). Record the existing app and worker tag or commit, the Compose project name, and the PostgreSQL major version.
+1. Review the [release notes](https://github.com/rsipka/ReacherCM-Sync/releases) and [server and app versions](#server-and-app-versions). Record the existing app and worker tag or commit, the Compose project name, and the PostgreSQL major version.
 2. Before the upgrade, take a fresh [PostgreSQL dump](#restore-an-archive) and preserve the deployment configuration, settings key, and any retained archive files you need. Keep a copy outside the Compose host.
 3. Review the new tag's Compose files and environment settings. Keep the existing Compose project, `.env`, and persistent mounts. Set `REACHERSYNC_IMAGE_TAG` to the chosen release and run `docker compose pull` followed by `docker compose up -d --no-build --wait`. Build from the chosen source revision if you run your own images. The server applies database migrations when it starts.
 4. Check `docker compose ps`, the public `/healthz` endpoint, and the portal footer's version. Sign in, verify that an enrolled app can check its connection and sync a vault, and check the backup worker and a retained download if backups are enabled. Use `docker compose logs app db backup` to diagnose startup or backup problems.
+
+### Server and app versions
+
+Start with the latest available Reacher CM app and Sync server releases. The table lists the earliest Git tags that contain the indicated implementation, where those tags exist. Check the release assets or use a source build if a tagged release has no download for your platform.
+
+| Capability | Reacher CM Sync server | Reacher CM app |
+| --- | --- | --- |
+| Legacy mobile QR enrollment | `v0.1.0-dev.1` | Choose **Settings → Sync → Set up sync → Use pairing QR instead** in the current app. The QR enrolls the device in the account. |
+| Mobile browser sign-in and trusted-device vault approval | `v0.1.0-dev.4` | `v26.11.1-dev.12` on iOS or Android. Approve access on an unlocked device that already opens the intended vault. [Adding devices](https://github.com/rsipka/ReacherCM/blob/main/docs/sync.md#add-a-phone-tablet-or-another-computer) |
+| Authenticated organization vault key rotation | Rotation endpoints in `v0.1.0-dev.1` | `v26.11.1-dev.10` for owner-authenticated rotations. Upgrade all clients using the vault before rotating. [Organization vaults](https://github.com/rsipka/ReacherCM/blob/main/docs/sync.md#share-vaults-with-an-organization) |
+| Personal or shared vault snapshot restore | `v0.1.0-dev.3` | `v26.11.1-dev.12`. Upgrade devices before you request a restore. Shared vault owners can restore snapshots sealed under the current key. [Recovery](https://github.com/rsipka/ReacherCM/blob/main/docs/sync.md#check-sync-and-recover-data) |
+| Terminal history relay with restore-safe cursors | Server commit [`eb34172`](https://github.com/rsipka/ReacherCM-Sync/commit/eb34172) or a later build containing it | `v26.12.1-dev.3` (**Settings → Sessions → Sync history with your account**). [Relay contract](api.md#terminal-history-relay) |
+| Faster sync through change hints | Advertises `sync_events` on `GET /api/v1/me`. | Clients that support change hints check for updates while the desktop app runs or the mobile app is open. Other clients and servers use scheduled checks. |
+| Reacher Link agents (*Connect through*, SSH in the web app) | Advertises `reacher_link`. `v0.2.1` with the `link` profile | The first app release after `v26.12.1-dev.9` |
+| Web app (beta) | Advertises `web_app`. `v0.2.1` with the `web` profile; `v0.2.2` installs and updates the signed web build by itself | Web builds are attached to app releases after `v26.12.1-dev.9` |
+
+If mobile browser sign-in reports that the server needs an update, use the portal's QR pairing (**Devices → Add device → Pair a phone or tablet**). QR enrollment and vault key transfer are separate steps. A green **Check connection** result verifies the account connection. The **Vaults** section in the app shows whether each vault has synced.
+
+Signed-in apps read the server build and its feature list from `GET /api/v1/me` (the `server` field), and the preferences response lists the preference keys the server accepts. When the server lacks a feature the app uses, or is older than that field, **Settings → Sync** in the app says which sync features may not work until the server is updated. Unsupported preferences stay on the device instead of being rejected.
+
+The server portal footer shows its running build and Git commit. Check that value when troubleshooting, especially if you deploy from `edge`.
+
+### Roll back
 
 For a rollback after the database was migrated, use the previous server and worker build with the pre-upgrade dump and settings key. Restore into a fresh project first and verify it before routing users to it. Switching the image tag alone leaves the migrated schema in place. To move PostgreSQL itself to a new major version, follow [Upgrade PostgreSQL](#upgrade-postgresql).
 
@@ -132,11 +155,9 @@ Archives created on PostgreSQL 19 may not restore into PostgreSQL 18. Keep the p
 
 For a standalone installation, use `pg_upgrade` or a dump and restore as described in the PostgreSQL documentation, and install client tools for the new major for the backup worker.
 
-## Change the portal theme
+## Accounts and administration
 
-In **Account Settings → Appearance**, choose **System**, **Light**, or **Dark**, then select **Save theme**. The portal saves this choice to your account for signed-in pages. System follows the browser’s system appearance and is the default for new and existing accounts. Set the Reacher CM app theme separately under **Preferences**. The sign-in and setup pages follow the browser’s system appearance.
-
-## Invite or recover an account
+### Invite or recover an account
 
 Invite-only registration is the default. To invite someone or issue a reset link, run the matching command from the Compose host.
 
@@ -180,290 +201,7 @@ To delete an organization, open it in **Organizations**, enter its current name 
 
 The **Vaults** inventory shows the size of the current encrypted bundle for each synced vault you can access. Session records are encrypted before upload, and current clients supply no session count.
 
-## Serve over HTTPS
-
-If you use a web application firewall, see the [Sync WAF policy and NPMplus examples](waf.md).
-
-Use a dedicated hostname. Point its DNS at your reverse proxy and set the exact public origin in `.env`.
-
-```dotenv
-PUBLIC_URL=https://sync.example.com
-```
-
-Replace `sync.example.com` in the examples with your hostname. Forward requests at `/` and preserve the original HTTP `Host` header. Set the trusted proxy addresses below and apply your chosen configuration. Then run `docker compose up -d --no-build --wait` from the Sync directory. Check the route with `curl -fsS https://sync.example.com/healthz`.
-
-For Caddy and Traefik, save the examples beside `compose.yaml` and add the chosen override to the end of `COMPOSE_FILE` in `.env`. The proxy and app share a Docker network. The app's host port is removed and the database remains on the default network.
-
-### Reacher Link hub and web app
-
-Two more services answer on the same hostname, under their own paths. Route them before the catch-all route to the app and keep the path prefix (don't strip it):
-
-| Path | Service | Host port (loopback) | Notes |
-| --- | --- | --- | --- |
-| `/link/` | `link-hub:8080` | `LINK_HUB_PORT`, default 8081 | Only with the `link` profile. WebSocket upgrades, long-lived connections (1 hour read/send timeout or more) |
-| `/web/` | `web:8080` | `WEB_APP_PORT`, default 8082 | Only with the `web` profile; see [Web app](web-app.md) |
-| everything else | `app:8080` | `HTTP_PORT`, default 8080 | |
-
-Both are optional (see [Choose the parts to run](#choose-the-parts-to-run)). Each example below routes all three; leave out the paths of parts you don't run. See [Reacher Link](reacher-link.md) for agents and access rules, and `.env.example` for the `LINK_*` and `WEB_APP_*` settings. Check the routes with `curl -fsS https://sync.example.com/link/v1/healthz` and `curl -fsS https://sync.example.com/web/healthz`.
-
-### Stream sync change hints through a proxy
-
-`GET /api/v1/events` is an authenticated Server-Sent Events stream. The upstream
-sets `X-Accel-Buffering: no` and sends a heartbeat every 20 seconds. Forward the
-authorization header, honor the buffering header or disable buffering for this
-route, and allow at least 60 seconds between upstream reads. Preserve the
-ordinary API timeouts and upload rules for other routes. Check that the stream
-flushes its initial `ready` event before deploying a proxy change. Polling still
-works if the proxy or database listener interrupts streaming.
-
-
-### Preserve per-client login limits
-
-Set `TRUSTED_PROXIES` in `.env` to the comma-separated IP addresses or CIDRs of your reverse proxies as seen by the Sync app. This example trusts a proxy connecting from `172.30.40.2`.
-
-```dotenv
-TRUSTED_PROXIES=172.30.40.2
-```
-
-Configure the internet-facing proxy to replace incoming `X-Forwarded-For` with the actual client IP. If there are additional trusted proxies between it and Sync, list those addresses too and have each append its connection peer to the header. The app reads the chain from the right and uses the first address outside the trusted ranges. Leave the setting empty for direct connections.
-
-Prefer a fixed IP for each proxy container. Use a CIDR only when every address in that range is reserved for trusted proxies. For a host proxy, use the source address seen inside the app container, which may be a bridge gateway even when the proxy forwards to the host's loopback port. Keep the app port private so requests reach it through the configured proxy.
-
-### Existing reverse proxy on a shared Docker network
-
-Use `compose.proxy.yaml` when your reverse proxy already runs in a separate Docker stack on the same host. Make sure the shared Docker network exists and the proxy container is attached to it. Set these values in the Sync stack's `.env` for a GHCR installation.
-
-```dotenv
-COMPOSE_FILE=compose.yaml:compose.registry.yaml:compose.proxy.yaml
-REACHER_PROXY_NETWORK=proxy
-```
-
-For a source build, use `COMPOSE_FILE=compose.yaml:compose.proxy.yaml` and run `docker compose up -d --build --wait`. Set `REACHER_PROXY_NETWORK` to the existing network's name if it differs from `proxy`, the default.
-
-Point the proxy at these names on the shared network. They don't depend on the Compose project name, so they don't clash with other stacks' `app` services:
-
-| Path | Forward to |
-| --- | --- |
-| `/link/` | `http://reachersync-link-hub:8080` (with the `link` profile) |
-| `/web/` | `http://reachersync-web:8080` (with the `web` profile) |
-| everything else | `http://reachersync-app:8080` |
-
-The override removes the services' host ports, so nothing listens on the Docker host, not even on loopback; use `docker compose exec app ...` for setup and admin commands. The app also stays on the default network to reach PostgreSQL. PostgreSQL and the backup worker use only the default network. Set `TRUSTED_PROXIES` to the proxy container's address on the shared network (`docker network inspect proxy`); give the proxy a fixed address there or trust the network's subnet only if nothing else untrusted is attached to it.
-
-### Caddy in Docker
-
-Save this as `compose.caddy.yaml` and set `COMPOSE_FILE=compose.yaml:compose.registry.yaml:compose.caddy.yaml`.
-
-```yaml
-services:
-  app:
-    ports: !reset []
-    networks: [default, proxy]
-  link-hub:
-    ports: !reset []
-    networks: [default, proxy]
-  web:
-    ports: !reset []
-    networks: [default, proxy]
-  caddy:
-    image: docker.io/library/caddy:2
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-    networks: [proxy]
-networks:
-  proxy:
-volumes:
-  caddy-data:
-```
-
-Save this as `Caddyfile`. Caddy obtains and renews the certificate when ports 80 and 443 are reachable.
-
-```caddyfile
-sync.example.com {
-    reverse_proxy /link/* link-hub:8080
-    reverse_proxy /web/* web:8080
-    redir /web /web/ permanent
-    reverse_proxy app:8080
-}
-```
-
-Caddy passes WebSocket upgrades and keeps them open without extra settings.
-
-[Caddy reverse proxy documentation](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)
-
-### Traefik in Docker
-
-Save this as `compose.traefik.yaml` and set `COMPOSE_FILE=compose.yaml:compose.registry.yaml:compose.traefik.yaml`. Replace `ops@example.com` with your ACME contact. Port 443 must be reachable for the TLS challenge.
-
-```yaml
-services:
-  app:
-    ports: !reset []
-    networks: [default, proxy]
-  link-hub:
-    ports: !reset []
-    networks: [default, proxy]
-  web:
-    ports: !reset []
-    networks: [default, proxy]
-  traefik:
-    image: docker.io/library/traefik:v3
-    restart: unless-stopped
-    command:
-      - --entrypoints.web.address=:80
-      - --entrypoints.web.http.redirections.entrypoint.to=websecure
-      - --entrypoints.websecure.address=:443
-      - --providers.file.filename=/etc/traefik/sync.yaml
-      - --certificatesresolvers.letsencrypt.acme.email=ops@example.com
-      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
-      - --certificatesresolvers.letsencrypt.acme.tlschallenge=true
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./traefik-sync.yaml:/etc/traefik/sync.yaml:ro
-      - traefik-acme:/letsencrypt
-    networks: [proxy]
-networks:
-  proxy:
-volumes:
-  traefik-acme:
-```
-
-Save this as `traefik-sync.yaml`.
-
-```yaml
-http:
-  routers:
-    reachercm-sync:
-      rule: Host(`sync.example.com`)
-      entryPoints: [websecure]
-      service: reachercm-sync
-      tls:
-        certResolver: letsencrypt
-    reachercm-link:
-      rule: Host(`sync.example.com`) && PathPrefix(`/link/`)
-      priority: 100
-      entryPoints: [websecure]
-      service: reachercm-link
-      tls:
-        certResolver: letsencrypt
-    reachercm-web:
-      rule: Host(`sync.example.com`) && (Path(`/web`) || PathPrefix(`/web/`))
-      priority: 100
-      entryPoints: [websecure]
-      service: reachercm-web
-      tls:
-        certResolver: letsencrypt
-  services:
-    reachercm-sync:
-      loadBalancer:
-        passHostHeader: true
-        servers:
-          - url: http://app:8080
-    reachercm-link:
-      loadBalancer:
-        passHostHeader: true
-        servers:
-          - url: http://link-hub:8080
-    reachercm-web:
-      loadBalancer:
-        passHostHeader: true
-        servers:
-          - url: http://web:8080
-```
-
-Traefik passes WebSocket upgrades through by default. Remove the `reachercm-web` router and service if you don't run the web app.
-
-[Traefik file provider documentation](https://doc.traefik.io/traefik/reference/dynamic-configuration/file/)
-
-### NPMplus in a separate Docker stack
-
-**NPMplus on a Docker network (recommended).** Attach the NPMplus container to the shared network and use `compose.proxy.yaml` as in [Existing reverse proxy on a shared Docker network](#existing-reverse-proxy-on-a-shared-docker-network); Sync then publishes no ports. In NPMplus, add a **Proxy Host**:
-
-| Field | Value |
-| --- | --- |
-| Domain Names | `sync.example.com` |
-| Scheme | `http` |
-| Forward Hostname / IP | `reachersync-app` |
-| Forward Port | `8080` |
-
-**NPMplus with `network_mode: host`.** Keep Sync's default loopback ports (no `compose.proxy.yaml`) and use `127.0.0.1` with `HTTP_PORT` (default `8080`) instead, and `127.0.0.1:8081` / `127.0.0.1:8082` for the locations below.
-
-Select or request a certificate in the **SSL** tab and enable **Force SSL**. NPMplus forwards the original host through its generated proxy configuration.
-
-The Reacher Link hub and the web app need their own locations on the same Proxy Host. Add them in either of two ways:
-
-- **Custom locations tab.** Add a location for each part. NPMplus strips the location path before proxying, so put the path back after the host name, as shown; the services expect requests under `/link/` and `/web/`.
-
-  | Location | Scheme | Forward Hostname / IP | Port | Advanced (gear icon) |
-  | --- | --- | --- | --- | --- |
-  | `/link/` | `http` | `reachersync-link-hub/link/` | `8080` | `proxy_read_timeout 1h;` `proxy_send_timeout 1h;` `proxy_buffering off;` |
-  | `/web/` | `http` | `reachersync-web/web/` | `8080` | (empty) |
-
-  NPMplus always passes WebSocket upgrades. The gear settings keep agent connections open longer than nginx's default 60 seconds; without them agents reconnect every minute or so.
-- **Advanced tab.** Paste [npmplus-link-web-locations.conf](examples/npmplus-link-web-locations.conf) below any WAF settings you already have there. It holds the same two locations with the WebSocket headers and timeouts written out, and also redirects `/web` to `/web/`. It is written for the Docker network; with host networking, replace the names with `127.0.0.1`.
-
-Delete the `/web/` location if you don't run the web app, and change the ports if you set `LINK_HUB_PORT` or `WEB_APP_PORT` (host networking only). On the Docker network all three services listen on port 8080.
-
-If NPMplus runs on a different machine, save this as `compose.npmplus-remote.yaml` on the Sync host and append it to `COMPOSE_FILE`. Replace `192.0.2.10` with the Sync host's private or VPN address, and restrict inbound TCP port 8080 to the proxy using firewall rules that apply to Docker-published ports. Use that address as the forwarding address in NPMplus.
-
-```yaml
-services:
-  app:
-    ports: !override
-      - "192.0.2.10:8080:8080"
-  link-hub:
-    ports: !override
-      - "192.0.2.10:8081:8080"
-  web:
-    ports: !override
-      - "192.0.2.10:8082:8080"
-```
-
-Restrict ports 8081 and 8082 to the proxy as well, and use `192.0.2.10` with ports 8081 and 8082 as the forward addresses of the two locations.
-
-[NPMplus host networking](https://github.com/ZoeyVid/NPMplus/discussions/691)
-
-### Nginx on the host
-
-Keep Sync's loopback binding and point the system Nginx directly at it. Replace the certificate paths with the certificate and key issued for your domain. If you changed `HTTP_PORT`, use that port in `proxy_pass`. The `66m` upload limit accommodates vault uploads and key-rotation metadata at the app's maximum configured vault size.
-
-```nginx
-server {
-    listen 80;
-    server_name sync.example.com;
-    return 301 https://sync.example.com$request_uri;
-}
-
-server {
-    listen 443 ssl;
-    server_name sync.example.com;
-
-    ssl_certificate     /path/to/fullchain.pem;
-    ssl_certificate_key /path/to/privkey.pem;
-    client_max_body_size 66m;
-
-    location / {
-        proxy_pass http://127.0.0.1:8080;
-        proxy_http_version 1.1;
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-For $remote_addr;
-    }
-}
-```
-
-Run `sudo nginx -t` and, if it passes, reload Nginx with `sudo systemctl reload nginx`.
-
-[Nginx reverse proxy documentation](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)
-
-## Sign in with a passkey
+### Passkeys
 
 Sign in and open **Account Settings → Sign-in methods**. Enter a name and your current password, then select **Add passkey**. Your browser opens its passkey picker so you can save the credential to a password manager, a device, or a compatible security key. The portal lists registered passkeys and their last use. To remove one, select **Remove passkey** and confirm with your password.
 
@@ -471,7 +209,7 @@ On the sign-in page, choose **Sign in with a passkey**. You can use it for porta
 
 Passkeys require a browser with WebAuthn support and an HTTPS hostname in `PUBLIC_URL`. Loopback development can use `http://localhost`. Open the portal at the configured origin. Moving to a new hostname requires adding passkeys again for that hostname.
 
-## Portal two-factor authentication
+### Two-factor authentication
 
 Server administrators must enroll an authenticator app at their next portal sign-in, including after a new setup or promotion. Existing administrator browser sessions must sign in again. The settings encryption key protects authenticator secrets in PostgreSQL. Compose supplies it automatically. Set a persistent `SETTINGS_KEY_FILE` before upgrading a standalone deployment and retain that key with your recovery materials.
 
@@ -486,6 +224,10 @@ At enrollment, save the one-use recovery codes. A recovery code can complete sig
 ```sh
 docker compose exec app /reachersync reset-two-factor USERNAME
 ```
+
+### Portal theme
+
+In **Account Settings → Appearance**, choose **System**, **Light**, or **Dark**, then select **Save theme**. The portal saves this choice to your account for signed-in pages. System follows the browser’s system appearance and is the default for new and existing accounts. Set the Reacher CM app theme separately under **Preferences**. The sign-in and setup pages follow the browser’s system appearance.
 
 ## Server settings
 
@@ -548,6 +290,10 @@ Set the relay host and port, connection security, sender address, and optional u
 
 Deployment defaults are available through `SMTP_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS` (`starttls` or `implicit`), `SMTP_FROM`, `SMTP_USERNAME`, and `SMTP_PASSWORD`.
 
+### Vault storage quotas
+
+An account can own eight organizations. Its default 1 GiB vault quota includes its personal vault and all vaults in organizations it owns, including retained snapshots. Uploads, restorations, and rotations exceeding this limit return HTTP 507 and roll back. Existing vaults remain readable. Operators can adjust an account’s limit using its PostgreSQL `accounts.vault_quota_bytes` column. Terminal history has its own quota.
+
 ## Back up and restore
 
 ### Schedule backups
@@ -598,18 +344,10 @@ docker compose up -d --no-build --wait
 docker compose ps
 ```
 
-For a source build, run `docker compose build app backup` in place of `docker compose pull`. Before reconnecting clients, sign in and verify the expected vaults, a retained archive download, and the backup worker. Review account suspensions, device removals, and shared-vault revocations made after the dump and reapply them as needed. Check for a pending portal restore that existed at the dump's point in time. A database restore can also rewind the [terminal history relay](terminal-history.md).
+For a source build, run `docker compose build app backup` in place of `docker compose pull`. Before reconnecting clients, sign in and verify the expected vaults, a retained archive download, and the backup worker. Review account suspensions, device removals, and shared-vault revocations made after the dump and reapply them as needed. Check for a pending portal restore that existed at the dump's point in time. A database restore can also rewind the [terminal history relay](api.md#terminal-history-relay); compatible apps replay it.
 
 You can also create an on-demand archive directly from PostgreSQL, for example before an upgrade.
 
 ```sh
 docker compose exec -T db pg_dump -U reachersync -d reachersync -Fc > reachersync.dump
 ```
-
-## Development checks
-
-With Go 1.27 available, run `go test ./...` and `go vet ./...`. To include the PostgreSQL portal integration test, set `REACHERSYNC_TEST_DATABASE_URL` to a disposable, empty database before running the tests.
-
-## Vault storage quotas
-
-An account can own eight organizations. Its default 1 GiB vault quota includes its personal vault and all vaults in organizations it owns, including retained snapshots. Uploads, restorations, and rotations exceeding this limit return HTTP 507 and roll back. Existing vaults remain readable. Operators can adjust an account’s limit using its PostgreSQL `accounts.vault_quota_bytes` column. Terminal history has its own quota.

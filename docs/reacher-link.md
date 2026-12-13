@@ -38,7 +38,7 @@ Write one rule per line. Text after `#` is a comment. Up to 256 rules are allowe
 
 `LINK_AGENT_NETWORKS` in `.env` sets a list that applies to every agent on the server, in the same format with commas between entries. An agent must match both lists.
 
-Both checks see the real client address only through trusted proxies, so set `TRUSTED_PROXIES` as described in [self-hosting](self-hosting.md#preserve-per-client-login-limits). The Compose file passes it to the app and the hub. A proxy in front of the hub can still add its own limits, such as GeoIP rules, but clients connect to the same `/link/` path, so limit only by what fits both agents and the people who use them.
+Both checks see the real client address only through trusted proxies, so set `TRUSTED_PROXIES` as described in [Reverse proxy, HTTPS and WAF](reverse-proxy.md#preserve-per-client-login-limits). The Compose file passes it to the app and the hub. A proxy in front of the hub can still add its own limits, such as GeoIP rules, but clients connect to the same `/link/` path, so limit only by what fits both agents and the people who use them.
 
 ### Access
 
@@ -47,6 +47,12 @@ Both checks see the real client address only through trusted proxies, so set `TR
 - **Selected members**, chosen from the organization's members.
 
 Everyone also needs portal two-factor authentication or a passkey. The audit log records changes to agents and every approved connection with the agent, target host and port.
+
+## Use an agent
+
+**In Reacher CM:** in a session's *Connect through*, add the *Reacher Link agent* step as the first step and pick one of the agents your organization lets you use (the list shows whether each is online and what it may reach). Proxies or SSH jump hosts can follow it. It works on every session type with *Connect through*, and on database connections and Kubernetes clusters. Older app versions hide a session with this step until they are updated.
+
+**In the [web app](web-app.md):** SSH sessions connect through an agent; a session without one in its route asks which agent to use.
 
 ## Run the agent
 
@@ -119,45 +125,12 @@ docker run -d --name reacher-link --restart unless-stopped \
 
 The Compose file runs the hub as the `link-hub` service from the app image. It is off by default; turn it on with `COMPOSE_PROFILES=link` in `.env` (add `web` for the web app too) and run `docker compose up -d --wait`. It listens on port 8080 inside the stack, like the app, and binds `127.0.0.1:${LINK_HUB_PORT:-8081}` on the host. It reads the same database and settings key as the app.
 
-Route `/link/` on the Sync hostname to the hub without stripping the prefix, and allow WebSocket upgrades with long-lived connections. Everything else stays on the app. [Self-hosting](self-hosting.md#reacher-link-hub-and-web-app) has complete Caddy, Traefik and NPMplus setups with the hub and the web app.
-
-Caddy:
-
-```caddyfile
-sync.example.com {
-    reverse_proxy /link/* link-hub:8080
-    reverse_proxy app:8080
-}
-```
-
-Nginx:
-
-```nginx
-location /link/ {
-    proxy_pass http://127.0.0.1:8081;
-    proxy_http_version 1.1;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection "upgrade";
-    proxy_set_header Host $http_host;
-    proxy_read_timeout 1h;
-    proxy_send_timeout 1h;
-}
-```
-
-Traefik: add a router for the `link-hub` service with ``PathPrefix(`/link/`)`` and a higher priority than the app's router. Traefik passes WebSocket upgrades through by default.
+Route `/link/` on the Sync hostname to the hub without stripping the prefix, and allow WebSocket upgrades with long-lived connections (1 hour or more). Everything else stays on the app. [Reverse proxy, HTTPS and WAF](reverse-proxy.md#reacher-link-hub-and-web-app) has complete Caddy, Traefik, NPMplus and Nginx setups with the hub and the web app.
 
 If the hub has its own hostname, set `LINK_HUB_URL` in `.env`, for example `LINK_HUB_URL=https://link.example.com/link`. It defaults to `PUBLIC_URL` followed by `/link`. Check the route with `curl -fsS https://sync.example.com/link/v1/healthz`.
 
 ## Releases
 
-The agent ships in the same `v*` release as the server: the binaries and their SBOMs are release assets, and the image is `ghcr.io/rsipka/reachercm-link-agent` with the same tags as the app image. The agent has its own build target (`link-agent` in the Dockerfile and `scripts/build-release.sh`), so it can move to its own tag line later without changing how it is built. Nightly builds and an arm64 image are not published yet.
+The agent ships in the same `v*` release as the server: the binaries, the `.deb` and `.rpm` packages and their SBOMs are release assets, the signed apt and dnf repositories are rebuilt from them, and the image is `ghcr.io/rsipka/reachercm-link-agent` with the same version, `latest` and `edge` tags as the app image. The agent has its own build target (`link-agent` in the Dockerfile and `scripts/build-release.sh`), so it can move to its own tag line later without changing how it is built. Nightly builds and an arm64 image are not published yet (the arm64 binary and packages are).
 
-## API
-
-The [OpenAPI contract](openapi.yaml) describes the Reacher Link endpoints under the `Reacher Link` tag:
-
-- `GET /api/v1/link/agents` lists the agents a device account may use and the hub URL.
-- `POST /api/v1/link/passes` signs a pass for one agent and target.
-- `POST /api/v1/link/enroll` and `GET /api/v1/link/agent` are used by the agent.
-
-Clients connect to `{hub_url}/v1/connect` with `Authorization: Link-Pass <pass>`, or with the WebSocket subprotocols `reacher-link.v1` and `pass.<pass>` where headers can't be set. Inside the WebSocket they start TLS 1.3 with server name `reacher-link-agent` and ALPN `reacher-link/1`, check that the agent's certificate key equals `agent_public_key`, send `{"pass":"<pass>"}` followed by a newline and read one JSON line: `{"ok":true}` or `{"error":"<code>"}`. After `ok`, the stream carries the target connection.
+The endpoints and the connect handshake are described in [API](api.md#reacher-link).
