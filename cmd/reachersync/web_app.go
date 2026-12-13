@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -111,6 +112,14 @@ func webAppRootHandler(root func() string) http.Handler {
 		} else {
 			h.Set("Cache-Control", "no-cache")
 		}
+		if info, err := os.Stat(path.Join(dir, clean)); (err != nil || info.IsDir()) && strings.HasPrefix(clean, "/assets/") {
+			// A page loaded before an update asks for its own build's files
+			// later (the SSH engine, a language): serve them from the build
+			// kept before this one.
+			if older := olderWebAsset(dir, clean); older != "" {
+				dir = older
+			}
+		}
 		if info, err := os.Stat(path.Join(dir, clean)); err != nil || info.IsDir() {
 			if path.Ext(clean) != "" && clean != "/" {
 				http.NotFound(w, r)
@@ -149,4 +158,28 @@ func webAppHealthcheck() error {
 		return errors.New("health check returned HTTP " + response.Status)
 	}
 	return nil
+}
+
+// olderWebAsset finds the other installed build that has the hashed file
+// clean, when dir is one of the builds the updater keeps in releases/.
+func olderWebAsset(dir, clean string) string {
+	releases := filepath.Dir(dir)
+	if filepath.Base(releases) != webReleasesFolder {
+		return ""
+	}
+	entries, err := os.ReadDir(releases)
+	if err != nil {
+		return ""
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() || !webTag.MatchString(name) || filepath.Join(releases, name) == dir {
+			continue
+		}
+		other := filepath.Join(releases, name)
+		if info, err := os.Stat(path.Join(other, clean)); err == nil && !info.IsDir() {
+			return other
+		}
+	}
+	return ""
 }
