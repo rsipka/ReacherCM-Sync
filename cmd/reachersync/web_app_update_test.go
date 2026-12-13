@@ -152,7 +152,8 @@ func TestWebAppUpdates(t *testing.T) {
 	dev := build("v1.1.0-dev.1")
 	dev.prerelease, dev.age = true, 2*time.Hour
 	nightly := build("v1.1.0-dev.1.nightly")
-	nightly.prerelease, nightly.age = true, time.Hour
+	// Not flagged as a pre-release, as an old nightly on GitHub is: the tag decides.
+	nightly.age = time.Hour
 	releases := []fakeRelease{nightly, dev, stable}
 	github := fakeGitHub(t, &releases)
 
