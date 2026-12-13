@@ -1,0 +1,74 @@
+name: Publish the agent's package repositories
+
+# GitHub Pages hosts the signed apt and dnf repositories of the Reacher Link
+# agent, built from release assets: apt/ and rpm/ follow the newest stable
+# release, apt-dev/ and rpm-dev/ the newest pre-release, with the public key
+# as reachercm-packages.asc. apt's flat index names each .deb by a path next
+# to it, so the .deb files are copied here; dnf's repodata points at the .rpm
+# files in the release. See docs/reacher-link.md.
+on:
+  # build-release.yml starts this after each release that has signed repositories.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Collect the repositories of the newest releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir site
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[]' > releases.jsonl
+          pick() { # pick true|false: tag of the newest (pre-)release with signed repositories
+            jq -rs --argjson pre "$1" '
+              [.[] | select(.draft | not) | select(.prerelease == $pre)
+                   | select(any(.assets[]; .name == "rpm-repodata.tar.gz"))]
+              | sort_by(.published_at) | last | .tag_name // empty' releases.jsonl
+          }
+          for channel in :false -dev:true; do
+            suffix=${channel%%:*}
+            tag=$(pick "${channel#*:}")
+            if [ -z "$tag" ]; then
+              echo "No release with signed repositories for apt$suffix/ and rpm$suffix/ yet."
+              continue
+            fi
+            echo "apt$suffix/ and rpm$suffix/ <- $tag"
+            rm -rf dl && mkdir dl
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
+              --pattern rpm-repodata.tar.gz --pattern reachercm-packages.asc --pattern 'reacher-link-agent_*.deb' \
+              --pattern InRelease --pattern Release --pattern Release.gpg --pattern Packages --pattern Packages.gz --dir dl
+            mkdir -p "site/rpm$suffix" "site/apt$suffix"
+            tar -xzf dl/rpm-repodata.tar.gz -C "site/rpm$suffix"
+            mv dl/reacher-link-agent_*.deb dl/InRelease dl/Release dl/Release.gpg dl/Packages dl/Packages.gz "site/apt$suffix/"
+            cp dl/reachercm-packages.asc site/reachercm-packages.asc
+          done
+          cat > site/index.html <<'HTML'
+          <!doctype html>
+          <meta charset="utf-8">
+          <title>Reacher Link agent packages</title>
+          <p>Signed apt and dnf repositories of the Reacher Link agent.
+          See <a href="https://github.com/rsipka/ReacherCM-Sync/blob/main/docs/reacher-link.md#install-from-the-package-repository">the install steps</a>.</p>
+          HTML
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
