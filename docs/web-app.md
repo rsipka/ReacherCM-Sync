@@ -39,7 +39,7 @@ A build whose signature does not match is refused and the installed one stays. T
 
 To serve your own build instead, set `WEB_APP_RELEASE=off` and `WEB_APP_BUILD` to a host folder holding the output of `npm run web:build` from the Reacher CM repository (it must contain `index.html`).
 
-Route `/web/` on the Sync hostname to `web:8082` (or `127.0.0.1:8082` from the host); [self-hosting](self-hosting.md#reacher-link-hub-and-web-app) has Caddy, Traefik and NPMplus examples. Keep the web app on the same hostname as the Sync server: it calls the Sync API and the link hub on its own origin, and the server does not allow other origins. `WEB_APP_URL` changes the path the sign-in returns to when the proxy serves the app elsewhere on the same hostname.
+Route `/web/` on the Sync hostname to `web:8082` (`reachersync-web:8082` on a shared proxy network, `127.0.0.1:8082` from the host); [self-hosting](self-hosting.md#reacher-link-hub-and-web-app) has Caddy, Traefik and NPMplus examples. Keep the web app on the same hostname as the Sync server: it calls the Sync API and the link hub on its own origin, and the server does not allow other origins. `WEB_APP_URL` changes the path the sign-in returns to when the proxy serves the app elsewhere on the same hostname.
 
 ## Sign-in
 
