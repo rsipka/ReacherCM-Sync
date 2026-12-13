@@ -28,7 +28,7 @@ An organization can have up to 64 agents. **New code** issues a fresh code for a
 | Mode | Reaches | Rule examples |
 | --- | --- | --- |
 | This host only | Services on the agent's own machine (`127.0.0.1`) | `22`, `5900-5905`, `*` |
-| Gateway | Machines on the agent's network | `192.168.10.0/24:22`, `10.0.0.5:3389`, `[fd00::/64]:5900-5905`, `10.1.0.0/16:*` |
+| Gateway | Machines on the agent's network | `192.168.10.0/24:22`, `10.0.0.5:3389`, `[fd00::/64]:5900-5905`, `10.1.0.0/16:*`, `*:*` (every address and port) |
 
 Write one rule per line. Text after `#` is a comment. Up to 256 rules are allowed. In gateway mode, a host name target is resolved by the agent, and the agent connects to the resolved address only if a rule allows it. Gateway mode never reaches loopback, link-local, multicast, broadcast or unspecified addresses.
 

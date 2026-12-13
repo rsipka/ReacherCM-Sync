@@ -838,7 +838,7 @@
   "Not linked. Issue a new code.": "未关联。请签发新代码。",
   "Offline": "离线",
   "Offline since {0}": "自 {0} 起离线",
-  "One rule per line. This computer only: ports such as 22 or 5900-5905. Gateway: network and port such as 192.168.10.0/24:22 or 10.0.0.5:3389; * means any port.": "每行一条规则。仅此计算机：端口，例如 22 或 5900-5905。网关：网络和端口，例如 192.168.10.0/24:22 或 10.0.0.5:3389；* 表示任意端口。",
+  "One rule per line. This computer only: ports such as 22 or 5900-5905. Gateway: network and port such as 192.168.10.0/24:22 or 10.0.0.5:3389; * means any port. *:* allows every address and port.": "每行一条规则。仅此计算机：端口，例如 22 或 5900-5905。网关：网络和端口，例如 192.168.10.0/24:22 或 10.0.0.5:3389；* 表示任意端口。*:* 允许所有地址和端口。",
   "One-time code": "一次性代码",
   "Owner and admins": "所有者和管理员",
   "Reacher Link agents": "Reacher Link 代理",

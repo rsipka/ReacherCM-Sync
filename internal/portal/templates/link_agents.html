@@ -72,7 +72,7 @@
   <div>
     <label for="allow-{{.ID}}">{{.Page.T "Allowed targets"}}</label>
     <textarea id="allow-{{.ID}}" name="allow" rows="4" spellcheck="false" aria-describedby="allow-hint-{{.ID}}">{{.Allow}}</textarea>
-    <p class="hint" id="allow-hint-{{.ID}}">{{.Page.T "One rule per line. This computer only: ports such as 22 or 5900-5905. Gateway: network and port such as 192.168.10.0/24:22 or 10.0.0.5:3389; * means any port."}}</p>
+    <p class="hint" id="allow-hint-{{.ID}}">{{.Page.T "One rule per line. This computer only: ports such as 22 or 5900-5905. Gateway: network and port such as 192.168.10.0/24:22 or 10.0.0.5:3389; * means any port. *:* allows every address and port."}}</p>
   </div>
   <div>
     <label for="networks-{{.ID}}">{{.Page.T "Agent addresses"}}</label>
