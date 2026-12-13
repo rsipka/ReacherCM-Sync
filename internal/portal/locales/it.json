@@ -857,5 +857,6 @@
   "Public IP addresses or networks the agent may connect from, such as 203.0.113.7 or 198.51.100.0/24. Leave empty to allow any address.": "Indirizzi IP pubblici o reti da cui l’agente può connettersi, ad esempio 203.0.113.7 o 198.51.100.0/24. Lascia vuoto per consentire qualsiasi indirizzo.",
   "The agent address list is too long.": "L’elenco degli indirizzi dell’agente è troppo lungo.",
   "Check the agent addresses: {0}": "Controlla gli indirizzi dell’agente: {0}",
-  "from {0}": "da {0}"
+  "from {0}": "da {0}",
+  "The web app needs two-factor sign-in or a passkey on your account. Set one up under Account, then sign in again.": "L’app web richiede l’accesso a due fattori o una passkey sul tuo account. Configurane uno in Account, poi accedi di nuovo."
 }

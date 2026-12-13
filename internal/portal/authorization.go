@@ -18,6 +18,7 @@ import (
 
 const desktopClient = "reachercm-desktop"
 const mobileClient = "reachercm-mobile"
+const webClient = "reachercm-web"
 const flowCookie = "oauth_browser"
 
 var pkceValue = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
@@ -62,7 +63,8 @@ func (p *Portal) authorization(w http.ResponseWriter, r *http.Request) {
 	desktop := query.Get("client_id") == desktopClient && loopbackRedirect(a.RedirectURI) && desktopPlatform(a.Platform)
 	mobile := query.Get("client_id") == mobileClient && a.RedirectURI == store.MobileAuthorizationTarget &&
 		(a.Platform == "iOS" || a.Platform == "Android") && store.ValidToken(a.State)
-	if (!desktop && !mobile) || query.Get("response_type") != "code" ||
+	web := query.Get("client_id") == webClient && a.RedirectURI == p.webCallback() && a.Platform == store.WebPlatform
+	if (!desktop && !mobile && !web) || query.Get("response_type") != "code" ||
 		query.Get("code_challenge_method") != "S256" || !store.ValidToken(a.Challenge) || !oauthState.MatchString(a.State) ||
 		!validLabel(a.Label) {
 		localizedError(w, r, "Invalid Reacher CM authorization request.", http.StatusBadRequest)
@@ -110,7 +112,7 @@ func (p *Portal) showApproval(w http.ResponseWriter, r *http.Request, id string)
 	}
 	// Some browsers apply form-action to redirects after a form submission.
 	// The stored response target was validated as a literal loopback callback.
-	if loopbackRedirect(a.RedirectURI) {
+	if loopbackRedirect(a.RedirectURI) || a.RedirectURI == p.webCallback() {
 		allowFormRedirect(w, a.RedirectURI)
 	}
 	r = r.WithContext(context.WithValue(r.Context(), signedInAccountContextKey{}, account))
@@ -136,6 +138,19 @@ func (p *Portal) decideApproval(w http.ResponseWriter, r *http.Request, account 
 		localizedError(w, r, "Choose whether to approve this installation.", http.StatusBadRequest)
 		return
 	}
+	if action == "approve" {
+		if a, err := p.store.Authorization(r.Context(), r.PostForm.Get("request"), p.cookie(r, flowCookie)); err == nil && a.Platform == store.WebPlatform {
+			secured, err := p.store.HasSecondFactor(r.Context(), account.ID)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			if !secured {
+				localizedError(w, r, "The web app needs two-factor sign-in or a passkey on your account. Set one up under Account, then sign in again.", http.StatusForbidden)
+				return
+			}
+		}
+	}
 	a, code, err := p.store.DecideAuthorization(r.Context(), r.PostForm.Get("request"), p.cookie(r, flowCookie), p.cookie(r, "session"), account.ID, action == "approve")
 	if errors.Is(err, store.ErrSession) {
 		redirect(w, r, withApproval("/sign-in", r.PostForm.Get("request")))
@@ -158,7 +173,7 @@ func (p *Portal) decideApproval(w http.ResponseWriter, r *http.Request, account 
 		return
 	}
 	callback, err := url.Parse(a.RedirectURI)
-	if err != nil || !loopbackRedirect(a.RedirectURI) {
+	if err != nil || (!loopbackRedirect(a.RedirectURI) && a.RedirectURI != p.webCallback()) {
 		localizedError(w, r, "Invalid Reacher CM callback.", http.StatusBadRequest)
 		return
 	}
@@ -179,7 +194,8 @@ func (p *Portal) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	form := r.PostForm
-	if form.Get("client_id") != desktopClient || r.Header.Get("Authorization") != "" {
+	client := form.Get("client_id")
+	if (client != desktopClient && client != webClient) || r.Header.Get("Authorization") != "" {
 		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_client"})
 		return
 	}
@@ -198,7 +214,11 @@ func (p *Portal) token(w http.ResponseWriter, r *http.Request) {
 	switch grantType {
 	case "authorization_code":
 		verifier, callback := form.Get("code_verifier"), form.Get("redirect_uri")
-		if !pkceValue.MatchString(verifier) || !loopbackRedirect(callback) {
+		validCallback := loopbackRedirect(callback)
+		if client == webClient {
+			validCallback = callback == p.webCallback()
+		}
+		if !pkceValue.MatchString(verifier) || !validCallback {
 			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_grant"})
 			return
 		}
@@ -228,7 +248,7 @@ func (p *Portal) revokeToken(w http.ResponseWriter, r *http.Request) {
 		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
 		return
 	}
-	if r.PostForm.Get("client_id") != desktopClient || r.Header.Get("Authorization") != "" {
+	if client := r.PostForm.Get("client_id"); (client != desktopClient && client != webClient) || r.Header.Get("Authorization") != "" {
 		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_client"})
 		return
 	}
@@ -273,3 +293,15 @@ func (p *Portal) redeemMobileAuthorization(w http.ResponseWriter, r *http.Reques
 	}
 	jsonResponse(w, http.StatusOK, value)
 }
+
+// webAppURL is where the web app is served: WEB_APP_URL, or /web on the
+// server's own origin.
+func (p *Portal) webAppURL() string {
+	if web := p.settings.defaults.WebAppURL; web != "" {
+		return strings.TrimSuffix(web, "/")
+	}
+	return p.publicURL.String() + "/web"
+}
+
+// webCallback is the only redirect the web app's sign-in may use.
+func (p *Portal) webCallback() string { return p.webAppURL() + "/oauth/callback" }

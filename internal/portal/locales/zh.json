@@ -857,5 +857,6 @@
   "Public IP addresses or networks the agent may connect from, such as 203.0.113.7 or 198.51.100.0/24. Leave empty to allow any address.": "代理可以从中连接的公网 IP 地址或网络，例如 203.0.113.7 或 198.51.100.0/24。留空则允许任何地址。",
   "The agent address list is too long.": "代理地址列表过长。",
   "Check the agent addresses: {0}": "请检查代理地址：{0}",
-  "from {0}": "来自 {0}"
+  "from {0}": "来自 {0}",
+  "The web app needs two-factor sign-in or a passkey on your account. Set one up under Account, then sign in again.": "网页版需要您的账户开启两步登录或拥有通行密钥。请在“账户”中设置后重新登录。"
 }

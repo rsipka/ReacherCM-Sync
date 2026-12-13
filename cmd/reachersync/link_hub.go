@@ -106,14 +106,19 @@ func linkHubHealthcheck() error {
 
 // linkHubURL checks the public hub address agents and apps connect to.
 func linkHubURL(raw string) (string, error) {
+	return serviceURL("LINK_HUB_URL", "https://sync.example.com/link", raw)
+}
+
+// serviceURL checks a public address set in the environment variable name.
+func serviceURL(name, example, raw string) (string, error) {
 	u, err := url.Parse(strings.TrimSuffix(raw, "/"))
 	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "https" && u.Scheme != "http") {
-		return "", errors.New("LINK_HUB_URL must be an HTTP(S) URL without credentials, query, or fragment, such as https://sync.example.com/link")
+		return "", fmt.Errorf("%s must be an HTTP(S) URL without credentials, query, or fragment, such as %s", name, example)
 	}
 	if u.Scheme == "http" {
 		ip := net.ParseIP(u.Hostname())
 		if u.Hostname() != "localhost" && (ip == nil || !ip.IsLoopback()) {
-			return "", errors.New("LINK_HUB_URL must use HTTPS outside loopback development")
+			return "", fmt.Errorf("%s must use HTTPS outside loopback development", name)
 		}
 	}
 	return u.String(), nil
