@@ -6,7 +6,7 @@ It is being built in phases. The first version signs in, is approved from a devi
 
 ## Run it
 
-The `web` service in `compose.yaml` serves the web app under `/web/` on port 8082. It is off by default; turn it on with the `web` profile, and add `link` for SSH in the browser through [Reacher Link](reacher-link.md):
+The `web` service in `compose.yaml` serves the web app under `/web/` on port 8080 inside the stack (`127.0.0.1:${WEB_APP_PORT:-8082}` on the host). It is off by default; turn it on with the `web` profile, and add `link` for SSH in the browser through [Reacher Link](reacher-link.md):
 
 ```dotenv
 COMPOSE_PROFILES=link,web
@@ -39,7 +39,7 @@ A build whose signature does not match is refused and the installed one stays. T
 
 To serve your own build instead, set `WEB_APP_RELEASE=off` and `WEB_APP_BUILD` to a host folder holding the output of `npm run web:build` from the Reacher CM repository (it must contain `index.html`).
 
-Route `/web/` on the Sync hostname to `web:8082` (`reachersync-web:8082` on a shared proxy network, `127.0.0.1:8082` from the host); [self-hosting](self-hosting.md#reacher-link-hub-and-web-app) has Caddy, Traefik and NPMplus examples. Keep the web app on the same hostname as the Sync server: it calls the Sync API and the link hub on its own origin, and the server does not allow other origins. `WEB_APP_URL` changes the path the sign-in returns to when the proxy serves the app elsewhere on the same hostname.
+Route `/web/` on the Sync hostname to `web:8080` (`reachersync-web:8080` on a shared proxy network, `127.0.0.1:8082` from the host); [self-hosting](self-hosting.md#reacher-link-hub-and-web-app) has Caddy, Traefik and NPMplus examples. Keep the web app on the same hostname as the Sync server: it calls the Sync API and the link hub on its own origin, and the server does not allow other origins. `WEB_APP_URL` changes the path the sign-in returns to when the proxy serves the app elsewhere on the same hostname.
 
 ## Sign-in
 

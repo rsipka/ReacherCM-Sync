@@ -81,11 +81,11 @@ services:
       SETTINGS_KEY_FILE: /settings/key
       TRUSTED_PROXIES: "${TRUSTED_PROXIES:-}"
       LINK_AGENT_NETWORKS: "${LINK_AGENT_NETWORKS:-}"
-      LINK_HUB_ADDR: ":8081"
+      LINK_HUB_ADDR: ":8080"
     volumes:
       - settings-key:/settings:ro
     ports:
-      - "127.0.0.1:${LINK_HUB_PORT:-8081}:8081"
+      - "127.0.0.1:${LINK_HUB_PORT:-8081}:8080"
     depends_on:
       app:
         condition: service_healthy
@@ -113,14 +113,14 @@ services:
     security_opt: [no-new-privileges:true]
     environment:
       WEB_APP_DIR: /web
-      WEB_APP_ADDR: ":8082"
+      WEB_APP_ADDR: ":8080"
       WEB_APP_RELEASE: ${WEB_APP_RELEASE:-stable}
       WEB_APP_AUTO_UPDATE: "${WEB_APP_AUTO_UPDATE:-true}"
       WEB_APP_CHECK_INTERVAL: ${WEB_APP_CHECK_INTERVAL:-6h}
     volumes:
       - ${WEB_APP_BUILD:-web-app}:/web
     ports:
-      - "127.0.0.1:${WEB_APP_PORT:-8082}:8082"
+      - "127.0.0.1:${WEB_APP_PORT:-8082}:8080"
     healthcheck:
       test: ["CMD", "/reachersync", "web", "healthcheck"]
       interval: 10s
