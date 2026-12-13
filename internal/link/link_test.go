@@ -40,10 +40,35 @@ func TestAllowList(t *testing.T) {
 			t.Errorf("Allows(%s, %d) = %v, want %v", c.addr, c.port, got, c.want)
 		}
 	}
-	for _, bad := range []string{"127.0.0.0/8:22", "169.254.169.254:80", "0.0.0.0/0:22", "10.0.0.1", "10.0.0.1:0", "10.0.0.1:9-3", "host.example:22", "[fe80::/64]:22", "224.0.0.1:5"} {
+	for _, bad := range []string{"127.0.0.0/8:22", "169.254.169.254:80", "0.0.0.0/1:22", "*:0", "10.0.0.1", "10.0.0.1:0", "10.0.0.1:9-3", "host.example:22", "[fe80::/64]:22", "224.0.0.1:5"} {
 		if _, err := ParseAllowList(ModeGateway, bad); err == nil {
 			t.Errorf("gateway rule %q was accepted", bad)
 		}
+	}
+	every, err := ParseAllowList(ModeGateway, "*:*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := every.String(), "0.0.0.0/0:*\n[::/0]:*"; got != want {
+		t.Fatalf("*:* = %q, want %q", got, want)
+	}
+	if again, err := ParseAllowList(ModeGateway, every.String()); err != nil || again.String() != every.String() {
+		t.Fatalf("canonical *:* did not parse back: %v %v", again, err)
+	}
+	for _, c := range []struct {
+		addr string
+		port int
+		want bool
+	}{
+		{"203.0.113.9", 443, true}, {"10.9.8.7", 22, true}, {"2001:db8::1", 3389, true},
+		{"127.0.0.1", 22, false}, {"::1", 22, false}, {"169.254.169.254", 80, false}, {"0.0.0.0", 22, false}, {"224.0.0.1", 5, false},
+	} {
+		if got := every.Allows(netip.MustParseAddr(c.addr), c.port); got != c.want {
+			t.Errorf("*:* Allows(%s, %d) = %v, want %v", c.addr, c.port, got, c.want)
+		}
+	}
+	if err := CheckTarget(ModeGateway, every, "localhost", 22); err == nil {
+		t.Fatal("*:* allowed localhost")
 	}
 	host, err := ParseAllowList(ModeHost, "22\n5900-5901")
 	if err != nil || !host.AllowsPort(5901) || host.AllowsPort(80) {

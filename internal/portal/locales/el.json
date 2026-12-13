@@ -838,7 +838,7 @@
   "Not linked. Issue a new code.": "Μη συνδεδεμένος. Εκδώστε νέο κωδικό.",
   "Offline": "Εκτός σύνδεσης",
   "Offline since {0}": "Εκτός σύνδεσης από {0}",
-  "One rule per line. This computer only: ports such as 22 or 5900-5905. Gateway: network and port such as 192.168.10.0/24:22 or 10.0.0.5:3389; * means any port.": "Ένας κανόνας ανά γραμμή. Μόνο αυτός ο υπολογιστής: θύρες όπως 22 ή 5900-5905. Πύλη: δίκτυο και θύρα όπως 192.168.10.0/24:22 ή 10.0.0.5:3389· το * σημαίνει οποιαδήποτε θύρα.",
+  "One rule per line. This computer only: ports such as 22 or 5900-5905. Gateway: network and port such as 192.168.10.0/24:22 or 10.0.0.5:3389; * means any port. *:* allows every address and port.": "Ένας κανόνας ανά γραμμή. Μόνο αυτός ο υπολογιστής: θύρες όπως 22 ή 5900-5905. Πύλη: δίκτυο και θύρα όπως 192.168.10.0/24:22 ή 10.0.0.5:3389· το * σημαίνει οποιαδήποτε θύρα. Το *:* επιτρέπει κάθε διεύθυνση και θύρα.",
   "One-time code": "Κωδικός μίας χρήσης",
   "Owner and admins": "Κάτοχος και διαχειριστές",
   "Reacher Link agents": "Πράκτορες Reacher Link",

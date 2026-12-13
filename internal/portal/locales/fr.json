@@ -838,7 +838,7 @@
   "Not linked. Issue a new code.": "Non associé. Émettez un nouveau code.",
   "Offline": "Hors ligne",
   "Offline since {0}": "Hors ligne depuis {0}",
-  "One rule per line. This computer only: ports such as 22 or 5900-5905. Gateway: network and port such as 192.168.10.0/24:22 or 10.0.0.5:3389; * means any port.": "Une règle par ligne. Cet ordinateur seulement : des ports comme 22 ou 5900-5905. Passerelle : réseau et port comme 192.168.10.0/24:22 ou 10.0.0.5:3389 ; * signifie n’importe quel port.",
+  "One rule per line. This computer only: ports such as 22 or 5900-5905. Gateway: network and port such as 192.168.10.0/24:22 or 10.0.0.5:3389; * means any port. *:* allows every address and port.": "Une règle par ligne. Cet ordinateur seulement : des ports comme 22 ou 5900-5905. Passerelle : réseau et port comme 192.168.10.0/24:22 ou 10.0.0.5:3389 ; * signifie n’importe quel port. *:* autorise toutes les adresses et tous les ports.",
   "One-time code": "Code à usage unique",
   "Owner and admins": "Propriétaire et administrateurs",
   "Reacher Link agents": "Agents Reacher Link",

@@ -838,7 +838,7 @@
   "Not linked. Issue a new code.": "Не подключён. Выдайте новый код.",
   "Offline": "Не в сети",
   "Offline since {0}": "Не в сети с {0}",
-  "One rule per line. This computer only: ports such as 22 or 5900-5905. Gateway: network and port such as 192.168.10.0/24:22 or 10.0.0.5:3389; * means any port.": "Одно правило на строку. Только этот компьютер: порты, например 22 или 5900-5905. Шлюз: сеть и порт, например 192.168.10.0/24:22 или 10.0.0.5:3389; * означает любой порт.",
+  "One rule per line. This computer only: ports such as 22 or 5900-5905. Gateway: network and port such as 192.168.10.0/24:22 or 10.0.0.5:3389; * means any port. *:* allows every address and port.": "Одно правило на строку. Только этот компьютер: порты, например 22 или 5900-5905. Шлюз: сеть и порт, например 192.168.10.0/24:22 или 10.0.0.5:3389; * означает любой порт. *:* разрешает любой адрес и порт.",
   "One-time code": "Одноразовый код",
   "Owner and admins": "Владелец и администраторы",
   "Reacher Link agents": "Агенты Reacher Link",

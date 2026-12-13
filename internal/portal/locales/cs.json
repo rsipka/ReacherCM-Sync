@@ -838,7 +838,7 @@
   "Not linked. Issue a new code.": "Nepropojen. Vydejte nový kód.",
   "Offline": "Offline",
   "Offline since {0}": "Offline od {0}",
-  "One rule per line. This computer only: ports such as 22 or 5900-5905. Gateway: network and port such as 192.168.10.0/24:22 or 10.0.0.5:3389; * means any port.": "Jedno pravidlo na řádek. Jen tento počítač: porty jako 22 nebo 5900-5905. Brána: síť a port jako 192.168.10.0/24:22 nebo 10.0.0.5:3389; * znamená libovolný port.",
+  "One rule per line. This computer only: ports such as 22 or 5900-5905. Gateway: network and port such as 192.168.10.0/24:22 or 10.0.0.5:3389; * means any port. *:* allows every address and port.": "Jedno pravidlo na řádek. Jen tento počítač: porty jako 22 nebo 5900-5905. Brána: síť a port jako 192.168.10.0/24:22 nebo 10.0.0.5:3389; * znamená libovolný port. *:* povolí všechny adresy a porty.",
   "One-time code": "Jednorázový kód",
   "Owner and admins": "Vlastník a správci",
   "Reacher Link agents": "Agenti Reacher Link",
