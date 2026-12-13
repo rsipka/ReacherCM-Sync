@@ -103,7 +103,7 @@ func webAppSourceFromEnv(dir string) (*webAppSource, error) {
 	}
 	return &webAppSource{
 		dir: dir, channel: channel, repo: env("WEB_APP_REPOSITORY", defaultWebRepo),
-		api: "https://api.github.com", key: key, auto: auto, every: every,
+		api: strings.TrimRight(env("WEB_APP_GITHUB_API", "https://api.github.com"), "/"), key: key, auto: auto, every: every,
 		client: &http.Client{Timeout: 5 * time.Minute},
 	}, nil
 }
