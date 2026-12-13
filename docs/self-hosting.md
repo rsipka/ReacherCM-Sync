@@ -200,8 +200,8 @@ Two more services answer on the same hostname, under their own paths. Route them
 
 | Path | Service | Host port (loopback) | Notes |
 | --- | --- | --- | --- |
-| `/link/` | `link-hub:8081` | `LINK_HUB_PORT`, default 8081 | Only with the `link` profile. WebSocket upgrades, long-lived connections (1 hour read/send timeout or more) |
-| `/web/` | `web:8082` | `WEB_APP_PORT`, default 8082 | Only with the `web` profile; see [Web app](web-app.md) |
+| `/link/` | `link-hub:8080` | `LINK_HUB_PORT`, default 8081 | Only with the `link` profile. WebSocket upgrades, long-lived connections (1 hour read/send timeout or more) |
+| `/web/` | `web:8080` | `WEB_APP_PORT`, default 8082 | Only with the `web` profile; see [Web app](web-app.md) |
 | everything else | `app:8080` | `HTTP_PORT`, default 8080 | |
 
 Both are optional (see [Choose the parts to run](#choose-the-parts-to-run)). Each example below routes all three; leave out the paths of parts you don't run. See [Reacher Link](reacher-link.md) for agents and access rules, and `.env.example` for the `LINK_*` and `WEB_APP_*` settings. Check the routes with `curl -fsS https://sync.example.com/link/v1/healthz` and `curl -fsS https://sync.example.com/web/healthz`.
@@ -244,8 +244,8 @@ Point the proxy at these names on the shared network. They don't depend on the C
 
 | Path | Forward to |
 | --- | --- |
-| `/link/` | `http://reachersync-link-hub:8081` (with the `link` profile) |
-| `/web/` | `http://reachersync-web:8082` (with the `web` profile) |
+| `/link/` | `http://reachersync-link-hub:8080` (with the `link` profile) |
+| `/web/` | `http://reachersync-web:8080` (with the `web` profile) |
 | everything else | `http://reachersync-app:8080` |
 
 The override removes the services' host ports, so nothing listens on the Docker host, not even on loopback; use `docker compose exec app ...` for setup and admin commands. The app also stays on the default network to reach PostgreSQL. PostgreSQL and the backup worker use only the default network. Set `TRUSTED_PROXIES` to the proxy container's address on the shared network (`docker network inspect proxy`); give the proxy a fixed address there or trust the network's subnet only if nothing else untrusted is attached to it.
@@ -285,8 +285,8 @@ Save this as `Caddyfile`. Caddy obtains and renews the certificate when ports 80
 
 ```caddyfile
 sync.example.com {
-    reverse_proxy /link/* link-hub:8081
-    reverse_proxy /web/* web:8082
+    reverse_proxy /link/* link-hub:8080
+    reverse_proxy /web/* web:8080
     redir /web /web/ permanent
     reverse_proxy app:8080
 }
@@ -370,12 +370,12 @@ http:
       loadBalancer:
         passHostHeader: true
         servers:
-          - url: http://link-hub:8081
+          - url: http://link-hub:8080
     reachercm-web:
       loadBalancer:
         passHostHeader: true
         servers:
-          - url: http://web:8082
+          - url: http://web:8080
 ```
 
 Traefik passes WebSocket upgrades through by default. Remove the `reachercm-web` router and service if you don't run the web app.
@@ -403,13 +403,13 @@ The Reacher Link hub and the web app need their own locations on the same Proxy 
 
   | Location | Scheme | Forward Hostname / IP | Port | Advanced (gear icon) |
   | --- | --- | --- | --- | --- |
-  | `/link/` | `http` | `reachersync-link-hub/link/` | `8081` | `proxy_read_timeout 1h;` `proxy_send_timeout 1h;` `proxy_buffering off;` |
-  | `/web/` | `http` | `reachersync-web/web/` | `8082` | (empty) |
+  | `/link/` | `http` | `reachersync-link-hub/link/` | `8080` | `proxy_read_timeout 1h;` `proxy_send_timeout 1h;` `proxy_buffering off;` |
+  | `/web/` | `http` | `reachersync-web/web/` | `8080` | (empty) |
 
   NPMplus always passes WebSocket upgrades. The gear settings keep agent connections open longer than nginx's default 60 seconds; without them agents reconnect every minute or so.
 - **Advanced tab.** Paste [npmplus-link-web-locations.conf](examples/npmplus-link-web-locations.conf) below any WAF settings you already have there. It holds the same two locations with the WebSocket headers and timeouts written out, and also redirects `/web` to `/web/`. It is written for the Docker network; with host networking, replace the names with `127.0.0.1`.
 
-Delete the `/web/` location if you don't run the web app, and change the ports if you set `LINK_HUB_PORT` or `WEB_APP_PORT` (host networking only).
+Delete the `/web/` location if you don't run the web app, and change the ports if you set `LINK_HUB_PORT` or `WEB_APP_PORT` (host networking only). On the Docker network all three services listen on port 8080.
 
 If NPMplus runs on a different machine, save this as `compose.npmplus-remote.yaml` on the Sync host and append it to `COMPOSE_FILE`. Replace `192.0.2.10` with the Sync host's private or VPN address, and restrict inbound TCP port 8080 to the proxy using firewall rules that apply to Docker-published ports. Use that address as the forwarding address in NPMplus.
 
@@ -420,13 +420,13 @@ services:
       - "192.0.2.10:8080:8080"
   link-hub:
     ports: !override
-      - "192.0.2.10:8081:8081"
+      - "192.0.2.10:8081:8080"
   web:
     ports: !override
-      - "192.0.2.10:8082:8082"
+      - "192.0.2.10:8082:8080"
 ```
 
-Restrict ports 8081 and 8082 to the proxy as well, and use `192.0.2.10` as the forward address of the locations.
+Restrict ports 8081 and 8082 to the proxy as well, and use `192.0.2.10` with ports 8081 and 8082 as the forward addresses of the two locations.
 
 [NPMplus host networking](https://github.com/ZoeyVid/NPMplus/discussions/691)
 
