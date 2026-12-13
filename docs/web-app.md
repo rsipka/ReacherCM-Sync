@@ -6,10 +6,10 @@ It is being built in phases. The first version signs in, is approved from a devi
 
 ## Run it
 
-The `web` service in `compose.yaml` serves the web build under `/web/` on port 8082. It is off by default:
+The `web` service in `compose.yaml` serves the web build under `/web/` on port 8082. It is off by default; turn it on with the `web` profile, and add `link` for SSH in the browser through [Reacher Link](reacher-link.md):
 
 ```dotenv
-COMPOSE_PROFILES=web
+COMPOSE_PROFILES=link,web
 WEB_APP_BUILD=./web
 ```
 
