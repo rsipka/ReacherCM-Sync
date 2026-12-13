@@ -175,6 +175,10 @@ Replace `sync.example.com` in the examples with your hostname. Forward requests 
 
 For Caddy and Traefik, save the examples beside `compose.yaml` and add the chosen override to the end of `COMPOSE_FILE` in `.env`. The proxy and app share a Docker network. The app's host port is removed and the database remains on the default network.
 
+### Reacher Link hub
+
+The `link-hub` service carries Reacher Link connections. Route `/link/` on the same hostname to `link-hub:8081` (or `127.0.0.1:8081` from the host) with WebSocket upgrades allowed. See [Reacher Link](reacher-link.md#run-the-link-hub) for proxy examples and agent setup.
+
 ### Stream sync change hints through a proxy
 
 `GET /api/v1/events` is an authenticated Server-Sent Events stream. The upstream

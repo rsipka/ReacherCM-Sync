@@ -26,7 +26,7 @@
         <nav aria-label="{{$.T "Main"}}">
           <a href="/devices" {{if eq .View "devices"}}aria-current="page"{{end}}>{{template "nav-icon" "devices"}}{{$.T "Devices"}}</a>
           <a href="/vaults" {{if or (eq .View "vault-status") (eq .View "vault-devices") (eq .View "vault-history")}}aria-current="page"{{end}}>{{template "nav-icon" "vaults"}}{{$.T "Vaults"}}</a>
-          <a href="/organizations" {{if or (eq .View "organizations") (eq .View "organization") (eq .View "organization-audit")}}aria-current="page"{{end}}>{{template "nav-icon" "organizations"}}{{$.T "Organizations"}}</a>
+          <a href="/organizations" {{if or (eq .View "organizations") (eq .View "organization") (eq .View "organization-audit") (eq .View "link-agents")}}aria-current="page"{{end}}>{{template "nav-icon" "organizations"}}{{$.T "Organizations"}}</a>
           {{if .ServerAdmin}}
             <a href="/admin/users" {{if or (eq .View "admin-users") (eq .View "admin-user")}}aria-current="page"{{end}}>{{template "nav-icon" "users"}}{{$.T "Users"}}</a>
             <a href="/admin/settings" {{if eq .View "admin-settings"}}aria-current="page"{{end}}>{{template "nav-icon" "settings"}}{{$.T "Settings"}}</a>
@@ -109,6 +109,8 @@
         {{template "organization" .}}
       {{else if eq .View "organization-audit"}}
         {{template "organization-audit" .}}
+      {{else if eq .View "link-agents"}}
+        {{template "link-agents" .}}
       {{else if eq .View "join-organization"}}
         {{template "join-organization" .}}
       {{else if eq .View "admin-users"}}

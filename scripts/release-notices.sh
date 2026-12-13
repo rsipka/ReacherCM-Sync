@@ -26,7 +26,7 @@ cp "$goroot/LICENSE" "$goroot/PATENTS" "$out/go/"
 
 modules=$(go list -buildvcs=false -mod=readonly -deps \
   -f '{{with .Module}}{{if not .Main}}{{.Path}}{{"\t"}}{{.Version}}{{"\t"}}{{.Dir}}{{end}}{{end}}' \
-  ./cmd/reachersync | LC_ALL=C sort -u)
+  ./cmd/reachersync ./cmd/reacherlink | LC_ALL=C sort -u)
 shopt -s nullglob
 while IFS=$'\t' read -r module version directory; do
   [[ -n "$module" ]] || continue

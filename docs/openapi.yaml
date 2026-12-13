@@ -28,6 +28,8 @@ tags:
     description: Device-visible organizations, shared vaults, grants, and key rotation.
   - name: Vault device links
     description: Encrypted vault-identity transfer between devices.
+  - name: Reacher Link
+    description: Agents inside private networks, and the connect passes devices use through them. See docs/reacher-link.md.
 paths:
   /healthz:
     get:
@@ -1653,6 +1655,151 @@ paths:
                 type: string
         '410': {$ref: '#/components/responses/PairingUnavailable'}
         '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/link/enroll:
+    post:
+      tags: [Reacher Link]
+      summary: Link an agent with a one-time code
+      operationId: enrollLinkAgent
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, public_key]
+              properties:
+                code: {type: string, description: One-time code from the organization's Reacher Link page.}
+                public_key: {type: string, description: The agent's Ed25519 public key, base64url without padding.}
+                hostname: {type: string, maxLength: 128}
+                version: {type: string, maxLength: 64}
+                platform: {type: string, maxLength: 64}
+      responses:
+        '200':
+          description: The agent is linked. Keep the token secret; it authenticates the agent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, organization_id, name, token]
+                properties:
+                  id: {type: string, format: uuid}
+                  organization_id: {type: string, format: uuid}
+                  name: {type: string}
+                  token: {type: string}
+        '400': {description: 'Invalid request or public key (`invalid_request`, `invalid_public_key`).'}
+        '403': {description: 'The code is wrong, used, or expired (`invalid_or_expired_code`), or the agent connects from an address its settings do not allow (`agent_address_not_allowed`; the code stays valid).'}
+        '429': {description: Too many attempts from this address.}
+        '503': {description: 'Reacher Link is off because the server has no settings key (`link_unavailable`).'}
+  /api/v1/link/agent:
+    get:
+      tags: [Reacher Link]
+      summary: Get an agent's rules and record its check-in
+      operationId: getLinkAgentConfig
+      description: >-
+        Agents call this every 30 seconds. `accounts` lists the accounts that may use the agent now; the agent
+        closes open connections of accounts that disappear. An optional `Reacher-Link-Agent` header such as
+        `version=v1.2.3; platform=linux/amd64` updates the agent's details in the portal.
+      security:
+        - LinkAgentToken: []
+      responses:
+        '200':
+          description: Current rules.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, organization_id, name, mode, allow, pass_key, hub_url, accounts]
+                properties:
+                  id: {type: string, format: uuid}
+                  organization_id: {type: string, format: uuid}
+                  name: {type: string}
+                  mode: {type: string, enum: [host, gateway]}
+                  allow: {type: string, description: Allow-list, one rule per line.}
+                  pass_key: {type: string, description: Ed25519 public key that signs connect passes, base64url.}
+                  hub_url: {type: string, format: uri}
+                  accounts: {type: array, items: {type: integer, format: int64}}
+        '401': {description: 'The agent was removed or linked again elsewhere (`agent_removed`).'}
+        '403': {description: 'The agent connects from an address its settings or the server do not allow (`agent_address_not_allowed`).'}
+        '503': {description: 'Reacher Link is off (`link_unavailable`).'}
+  /api/v1/link/agents:
+    get:
+      tags: [Reacher Link]
+      summary: List the agents this device's account may use
+      operationId: listLinkAgents
+      security:
+        - DeviceAccessToken: []
+      responses:
+        '200':
+          description: Linked agents in the account's organizations that its access rules allow.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [agents, hub_url]
+                properties:
+                  hub_url: {type: string, format: uri}
+                  agents:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, organization_id, organization_name, mode, allow, public_key, online]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                        organization_id: {type: string, format: uuid}
+                        organization_name: {type: string}
+                        mode: {type: string, enum: [host, gateway]}
+                        allow: {type: string}
+                        public_key: {type: string, description: The agent's Ed25519 key that its TLS certificate must carry.}
+                        online: {type: boolean}
+                        last_seen: {type: string, format: date-time}
+        '401': {$ref: '#/components/responses/SignInRequired'}
+        '503': {description: 'Reacher Link is off (`link_unavailable`).'}
+  /api/v1/link/passes:
+    post:
+      tags: [Reacher Link]
+      summary: Get a connect pass for one connection through an agent
+      operationId: issueLinkPass
+      description: >-
+        The account must be allowed by the agent's access rule and use two-factor sign-in (an authenticator
+        app, email codes, or a passkey). The pass works once, for two minutes, for this target only. Present it
+        to the hub at `{hub_url}/v1/connect` in `Authorization: Link-Pass <pass>` (or the WebSocket subprotocol
+        `pass.<pass>` beside `reacher-link.v1`), then run TLS 1.3 to the agent pinned to `agent_public_key`
+        and send `{"pass":"<pass>"}` and a newline. The agent answers `{"ok":true}` or `{"error":"<code>"}`
+        and a newline. Every issued pass is written to the organization's audit log.
+      security:
+        - DeviceAccessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agent_id, host, port]
+              properties:
+                agent_id: {type: string, format: uuid}
+                host: {type: string, description: Target as the agent's network names it. Use localhost for an agent in host mode.}
+                port: {type: integer, minimum: 1, maximum: 65535}
+      responses:
+        '200':
+          description: Signed pass.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pass, hub_url, agent_public_key, expires_at]
+                properties:
+                  pass: {type: string}
+                  hub_url: {type: string, format: uri}
+                  agent_public_key: {type: string}
+                  expires_at: {type: string, format: date-time}
+        '400': {description: 'Invalid request (`invalid_request`).'}
+        '401': {$ref: '#/components/responses/SignInRequired'}
+        '403': {description: 'Not allowed: `agent_access_denied`, `two_factor_required`, or `target_not_allowed`.'}
+        '404': {description: "No such agent in the account's organizations (`agent_not_found`)."}
+        '409': {description: 'The agent has not been linked yet (`agent_not_linked`).'}
+        '503': {description: 'Reacher Link is off (`link_unavailable`).'}
 components:
   schemas:
     TerminalHistoryAnchor:
@@ -2409,6 +2556,10 @@ components:
                 type: string
                 enum: [temporarily_unavailable]
   securitySchemes:
+    LinkAgentToken:
+      type: http
+      scheme: bearer
+      description: Reacher Link agent token returned by agent enrollment.
     DeviceAccessToken:
       type: http
       scheme: bearer

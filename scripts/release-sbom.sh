@@ -13,6 +13,7 @@ trap 'rm -rf -- "$work"' EXIT
 syft=docker.io/anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
 
 tar -xzf "$release/reachersync-linux-amd64.tar.gz" -C "$work" reachersync
+tar -xzf "$release/reacherlink-linux-amd64.tar.gz" -C "$work" reacherlink
 
 scan() {
   local artifact=$1 target=$2 digest=$3 output="$work/$1.cdx.json"
@@ -48,5 +49,8 @@ scan() {
 archive_sum=$(sha256sum "$release/reachersync-linux-amd64.tar.gz")
 scan reachersync-linux-amd64 file:/standalone/reachersync "${archive_sum%% *}"
 scan reachercm-sync oci-dir:/release/app "$(awk '$2 == "app" { sub(/^sha256:/, "", $1); print $1 }' "$release/IMAGE-DIGESTS")"
+link_sum=$(sha256sum "$release/reacherlink-linux-amd64.tar.gz")
+scan reacherlink-linux-amd64 file:/standalone/reacherlink "${link_sum%% *}"
+scan reachercm-sync-link-agent oci-dir:/release/link-agent "$(awk '$2 == "link-agent" { sub(/^sha256:/, "", $1); print $1 }' "$release/IMAGE-DIGESTS")"
 scan reachercm-sync-backup oci-dir:/release/backup "$(awk '$2 == "backup" { sub(/^sha256:/, "", $1); print $1 }' "$release/IMAGE-DIGESTS")"
 mv -- "$work/"*.cdx.json "$release/"

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/rsipka/ReacherCM-Sync/internal/buildinfo"
+	"github.com/rsipka/ReacherCM-Sync/internal/link"
 	"github.com/rsipka/ReacherCM-Sync/internal/portal"
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
@@ -38,6 +39,12 @@ func run(args []string) error {
 	if len(args) == 1 && args[0] == "backup-worker" {
 		return runBackupWorker()
 	}
+	if len(args) == 1 && args[0] == "link-hub" {
+		return runLinkHub()
+	}
+	if len(args) == 2 && args[0] == "link-hub" && args[1] == "healthcheck" {
+		return linkHubHealthcheck()
+	}
 	var purpose, path, username string
 	var adminAction string
 	var resetMFA bool
@@ -56,7 +63,7 @@ func run(args []string) error {
 	case len(args) == 3 && args[0] == "admin" && (args[1] == "grant" || args[1] == "revoke"):
 		adminAction, username = args[1], portal.Username(args[2])
 	default:
-		return errors.New("usage: reachersync serve | setup | invite | reset-password USERNAME | reset-two-factor USERNAME | admin (grant|revoke) USERNAME | healthcheck | backup-worker")
+		return errors.New("usage: reachersync serve | setup | invite | reset-password USERNAME | reset-two-factor USERNAME | admin (grant|revoke) USERNAME | healthcheck | backup-worker | link-hub [healthcheck]")
 	}
 
 	publicURL, err := publicOrigin(env("PUBLIC_URL", "http://localhost:8080"))
@@ -149,6 +156,21 @@ func run(args []string) error {
 	}
 	key, err := settingsKey(os.Getenv("SETTINGS_KEY_FILE"))
 	if err != nil {
+		return err
+	}
+	if len(key) != 0 {
+		if defaults.LinkPassKey, err = link.DerivePassKey(key); err != nil {
+			return err
+		}
+	}
+	if raw := os.Getenv("LINK_HUB_URL"); raw != "" {
+		hub, err := linkHubURL(raw)
+		if err != nil {
+			return err
+		}
+		defaults.LinkHubURL = hub
+	}
+	if defaults.LinkAgentNetworks, err = linkAgentNetworks(); err != nil {
 		return err
 	}
 	vaultMaxBytes := int64(portal.DefaultVaultMaxBytes)

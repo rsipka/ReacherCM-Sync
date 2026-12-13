@@ -24,7 +24,7 @@ var assets embed.FS
 
 var pages = template.Must(template.New("portal").Funcs(template.FuncMap{
 	"deviceTime": deviceTime, "bundleSize": bundleSize, "localizedVault": localizeVault,
-	"emphasis": emphasis, "codeText": codeText, "portalLink": portalLink,
+	"emphasis": emphasis, "codeText": codeText, "portalLink": portalLink, "linkForm": linkForm,
 }).ParseFS(assets, "templates/*.html"))
 var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{2,31}$`)
 var serverBuild = buildinfo.Read()
@@ -47,6 +47,7 @@ type Portal struct {
 	mobileRedeemAttempts      attemptLimiter
 	emailVerificationAttempts attemptLimiter
 	mobileRedeemSlots         chan struct{}
+	linkEnrollAttempts        attemptLimiter
 }
 
 type signedInAccountContextKey struct{}
@@ -121,6 +122,8 @@ type page struct {
 	PreferenceGroups  []preferenceGroup
 	EditorRevision    int64
 	DevicePreferences *store.DevicePreferences
+
+	Link *linkAgentsPage
 }
 
 func Username(value string) string {
@@ -252,6 +255,13 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("GET /organizations/{org}/audit", p.signedIn(p.organizationAudit))
 	mux.HandleFunc("POST /organizations/{org}/invites", p.signedIn(p.issueOrganizationInvite))
 	mux.HandleFunc("POST /organizations/{org}/members", p.signedIn(p.changeOrganizationMember))
+	mux.HandleFunc("GET /organizations/{org}/link", p.signedIn(p.linkAgentsPage))
+	mux.HandleFunc("POST /organizations/{org}/link", p.signedIn(p.addLinkAgent))
+	mux.HandleFunc("POST /organizations/{org}/link/{id}/{action}", p.signedIn(p.changeLinkAgent))
+	mux.HandleFunc("POST /api/v1/link/enroll", p.enrollLinkAgent)
+	mux.HandleFunc("GET /api/v1/link/agent", p.linkAgentConfig)
+	mux.HandleFunc("GET /api/v1/link/agents", p.listLinkAgents)
+	mux.HandleFunc("POST /api/v1/link/passes", p.issueLinkPass)
 	mux.HandleFunc("GET /organizations/join", p.joinOrganizationPage)
 	mux.HandleFunc("POST /organizations/join", p.joinOrganization)
 	mux.HandleFunc("GET /api/v1/organizations", p.listDeviceOrganizations)

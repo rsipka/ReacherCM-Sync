@@ -13,9 +13,17 @@ ARG BUILD_SOURCE_URL=https://github.com/rsipka/ReacherCM-Sync
 RUN CGO_ENABLED=0 go build -buildvcs=false -trimpath \
     -ldflags="-X github.com/rsipka/ReacherCM-Sync/internal/buildinfo.version=${BUILD_VERSION} -X github.com/rsipka/ReacherCM-Sync/internal/buildinfo.commit=${BUILD_COMMIT} -X github.com/rsipka/ReacherCM-Sync/internal/buildinfo.source=${BUILD_SOURCE_URL}" \
     -o /out/reachersync ./cmd/reachersync
+# The Reacher Link agent ships in the same release. Its build stays a
+# separate step and target so it can get its own release line later.
+RUN for arch in amd64 arm64; do \
+      CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -buildvcs=false -trimpath \
+        -ldflags="-X github.com/rsipka/ReacherCM-Sync/internal/buildinfo.version=${BUILD_VERSION} -X github.com/rsipka/ReacherCM-Sync/internal/buildinfo.commit=${BUILD_COMMIT} -X github.com/rsipka/ReacherCM-Sync/internal/buildinfo.source=${BUILD_SOURCE_URL}" \
+        -o /out/agent-$arch/reacherlink ./cmd/reacherlink || exit 1; \
+    done
 RUN CGO_ENABLED=0 bash scripts/release-notices.sh /out/licenses
 
-RUN install -d -m 0700 -o 65532 -g 65532 /out/settings && touch /out/settings/.keep
+RUN install -d -m 0700 -o 65532 -g 65532 /out/settings && touch /out/settings/.keep \
+    && install -d -m 0700 -o 65532 -g 65532 /out/link-state && touch /out/link-state/.keep
 
 FROM docker.io/library/postgres:19-trixie@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e AS postgres-next
 
@@ -43,9 +51,13 @@ RUN umask 022 \
     && cp /src/LICENSE /out/ \
     && printf '%s\n' "Corresponding source: ${BUILD_SOURCE_URL}/releases/download/${BUILD_VERSION}/reachersync-source.tar.gz" > /out/SOURCE.txt \
     && bash /source/scripts/release-tar.sh /release/reachersync-linux-amd64.tar.gz /out reachersync LICENSE SOURCE.txt licenses \
+    && for arch in amd64 arm64; do \
+         cp -R /out/licenses /out/LICENSE /out/SOURCE.txt /out/agent-$arch/ \
+         && bash /source/scripts/release-tar.sh /release/reacherlink-linux-$arch.tar.gz /out/agent-$arch reacherlink LICENSE SOURCE.txt licenses || exit 1; \
+       done \
     && bash /source/scripts/release-source.sh /release/reachersync-source.tar.gz /source \
     && cd /release \
-    && sha256sum reachersync-linux-amd64.tar.gz reachersync-source.tar.gz > SHA256SUMS
+    && sha256sum reachersync-linux-amd64.tar.gz reacherlink-linux-amd64.tar.gz reacherlink-linux-arm64.tar.gz reachersync-source.tar.gz > SHA256SUMS
 
 FROM scratch AS archives
 COPY --from=archive-build /release/ /
@@ -61,3 +73,15 @@ USER 65532:65532
 EXPOSE 8080
 ENTRYPOINT ["/reachersync"]
 CMD ["serve"]
+
+FROM scratch AS link-agent
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=build /usr/share/doc/ca-certificates/copyright /licenses/base/ca-certificates.txt
+COPY --from=build /out/licenses /licenses
+COPY --from=build /out/agent-amd64/reacherlink /reacherlink
+COPY --from=build --chown=65532:65532 /out/link-state /var/lib/reacherlink
+ENV REACHERLINK_STATE_DIR=/var/lib/reacherlink
+USER 65532:65532
+VOLUME /var/lib/reacherlink
+ENTRYPOINT ["/reacherlink"]
+CMD ["run"]
