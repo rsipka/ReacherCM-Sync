@@ -2,7 +2,7 @@
 
 The web app is Reacher CM in a browser, for when the desktop or phone app is not at hand. It signs in to this Sync server like another device, opens your vaults in the browser and connects through [Reacher Link](reacher-link.md) agents. The server never sees your vault keys or session passwords.
 
-It is being built in phases. This server side is ready; the web build of the app comes with the next Reacher CM releases.
+It is being built in phases. The first version signs in, is approved from a device that has your vaults (as a new phone is), and lists your sessions read-only. Build it from the Reacher CM repository with `npm run web:build` (output in `build/web`; see its `docs/web-app.md`).
 
 ## Run it
 
