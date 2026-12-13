@@ -21,7 +21,7 @@ Push a version tag such as `v1.2.3` to publish a GitHub release with the Linux x
 
 - App image `ghcr.io/rsipka/reachercm-sync:v1.2.3`
 - Backup worker image `ghcr.io/rsipka/reachercm-sync-backup:v1.2.3`
-- Reacher Link agent image `ghcr.io/rsipka/reachercm-sync-link-agent:v1.2.3`, plus `reacherlink` binaries for Linux x86-64 and arm64 as release assets
+- Reacher Link agent image `ghcr.io/rsipka/reachercm-link-agent:v1.2.3`, plus `reacherlink` binaries for Linux x86-64 and arm64 as release assets
 
 GitHub repository visibility and GHCR package visibility are configured separately. See the [public release runbook](docs/public-release.md) for publishing and contribution settings, and [reproduce a published build](docs/public-release.md#reproduce-a-published-build) to verify its checksums and image digests. The [installation guide](docs/self-hosting.md#install-from-ghcr) covers authenticated pulls when the packages are private.
 

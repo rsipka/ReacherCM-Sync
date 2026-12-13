@@ -51,6 +51,6 @@ scan reachersync-linux-amd64 file:/standalone/reachersync "${archive_sum%% *}"
 scan reachercm-sync oci-dir:/release/app "$(awk '$2 == "app" { sub(/^sha256:/, "", $1); print $1 }' "$release/IMAGE-DIGESTS")"
 link_sum=$(sha256sum "$release/reacherlink-linux-amd64.tar.gz")
 scan reacherlink-linux-amd64 file:/standalone/reacherlink "${link_sum%% *}"
-scan reachercm-sync-link-agent oci-dir:/release/link-agent "$(awk '$2 == "link-agent" { sub(/^sha256:/, "", $1); print $1 }' "$release/IMAGE-DIGESTS")"
+scan reachercm-link-agent oci-dir:/release/link-agent "$(awk '$2 == "link-agent" { sub(/^sha256:/, "", $1); print $1 }' "$release/IMAGE-DIGESTS")"
 scan reachercm-sync-backup oci-dir:/release/backup "$(awk '$2 == "backup" { sub(/^sha256:/, "", $1); print $1 }' "$release/IMAGE-DIGESTS")"
 mv -- "$work/"*.cdx.json "$release/"

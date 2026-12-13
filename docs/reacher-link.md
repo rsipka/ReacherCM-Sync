@@ -65,7 +65,7 @@ With Docker (x86-64):
 docker run -d --name reacher-link --restart unless-stopped \
   -v reacher-link:/var/lib/reacherlink \
   -e REACHERLINK_SERVER=https://sync.example.com -e REACHERLINK_CODE=CODE \
-  ghcr.io/rsipka/reachercm-sync-link-agent:latest
+  ghcr.io/rsipka/reachercm-link-agent:latest
 ```
 
 `run` links the agent first when `REACHERLINK_SERVER` and `REACHERLINK_CODE` are set and no link exists yet. In host mode, a container's `127.0.0.1` is the container itself, so add `--network host` to reach services on the Docker host.
@@ -105,7 +105,7 @@ If the hub has its own hostname, set `LINK_HUB_URL` in `.env`, for example `LINK
 
 ## Releases
 
-The agent ships in the same `v*` release as the server: the binaries and their SBOMs are release assets, and the image is `ghcr.io/rsipka/reachercm-sync-link-agent` with the same tags as the app image. The agent has its own build target (`link-agent` in the Dockerfile and `scripts/build-release.sh`), so it can move to its own tag line later without changing how it is built. Nightly builds and an arm64 image are not published yet.
+The agent ships in the same `v*` release as the server: the binaries and their SBOMs are release assets, and the image is `ghcr.io/rsipka/reachercm-link-agent` with the same tags as the app image. The agent has its own build target (`link-agent` in the Dockerfile and `scripts/build-release.sh`), so it can move to its own tag line later without changing how it is built. Nightly builds and an arm64 image are not published yet.
 
 ## API
 

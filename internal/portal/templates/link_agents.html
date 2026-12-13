@@ -11,7 +11,7 @@
     <p><label for="link-command">{{$.T "Linux or macOS"}}</label>
       <input id="link-command" value="printf '%s\n' '{{.Link.Code}}' | sudo reacherlink enroll --server {{.Link.Server}}" readonly></p>
     <p><label for="link-docker">{{$.T "Docker"}}</label>
-      <input id="link-docker" value="docker run -d --name reacher-link --restart unless-stopped -v reacher-link:/var/lib/reacherlink -e REACHERLINK_SERVER={{.Link.Server}} -e REACHERLINK_CODE={{.Link.Code}} ghcr.io/rsipka/reachercm-sync-link-agent:latest" readonly></p>
+      <input id="link-docker" value="docker run -d --name reacher-link --restart unless-stopped -v reacher-link:/var/lib/reacherlink -e REACHERLINK_SERVER={{.Link.Server}} -e REACHERLINK_CODE={{.Link.Code}} ghcr.io/rsipka/reachercm-link-agent:latest" readonly></p>
     <p class="hint">{{$.T "In Docker, an agent in This computer only mode needs --network host to reach the machine's own services."}}</p>
   {{end}}
   <h2>{{$.T "Agents"}}</h2>
