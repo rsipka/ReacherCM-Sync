@@ -1,16 +1,24 @@
+# Joins the Sync services to an existing reverse proxy's Docker network and
+# removes their host ports: the proxy reaches them by these names only.
 services:
   app:
+    ports: !reset []
     networks:
       default: {}
-      proxy: {}
+      proxy:
+        aliases: [reachersync-app]
   link-hub:
+    ports: !reset []
     networks:
       default: {}
-      proxy: {}
+      proxy:
+        aliases: [reachersync-link-hub]
   web:
+    ports: !reset []
     networks:
       default: {}
-      proxy: {}
+      proxy:
+        aliases: [reachersync-web]
 
 networks:
   proxy:

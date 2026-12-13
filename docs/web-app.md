@@ -15,7 +15,7 @@ WEB_APP_BUILD=./web
 
 Unpack the web build into `WEB_APP_BUILD` (it must contain `index.html`), then run `docker compose up -d --wait`. The service needs no database or secrets.
 
-Route `/web/` on the Sync hostname to `web:8082` (or `127.0.0.1:8082` from the host); [self-hosting](self-hosting.md#reacher-link-hub-and-web-app) has Caddy, Traefik and NPMplus examples. Keep the web app on the same hostname as the Sync server: it calls the Sync API and the link hub on its own origin, and the server does not allow other origins. `WEB_APP_URL` changes the path the sign-in returns to when the proxy serves the app elsewhere on the same hostname.
+Route `/web/` on the Sync hostname to `web:8082` (`reachersync-web:8082` on a shared proxy network, `127.0.0.1:8082` from the host); [self-hosting](self-hosting.md#reacher-link-hub-and-web-app) has Caddy, Traefik and NPMplus examples. Keep the web app on the same hostname as the Sync server: it calls the Sync API and the link hub on its own origin, and the server does not allow other origins. `WEB_APP_URL` changes the path the sign-in returns to when the proxy serves the app elsewhere on the same hostname.
 
 ## Sign-in
 
