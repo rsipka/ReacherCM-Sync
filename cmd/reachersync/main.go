@@ -197,6 +197,7 @@ func run(args []string) error {
 		}
 		defaults.WebAppURL = web
 	}
+	defaults.WebAppEnabled = webAppEnabled()
 	if defaults.LinkAgentNetworks, err = linkAgentNetworks(); err != nil {
 		return err
 	}
