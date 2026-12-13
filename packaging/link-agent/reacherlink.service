@@ -1,6 +1,6 @@
 [Unit]
 Description=Reacher Link agent
-Documentation=https://github.com/rsipka/ReacherCM-Sync/blob/main/docs/reacher-link.md
+Documentation=https://github.com/rsipka/ReacherCM-Sync/blob/main/docs/link-agent-setup.md
 Wants=network-online.target
 After=network-online.target
 

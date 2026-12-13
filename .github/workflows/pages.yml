@@ -62,7 +62,7 @@ jobs:
           <meta charset="utf-8">
           <title>Reacher Link agent packages</title>
           <p>Signed apt and dnf repositories of the Reacher Link agent.
-          See <a href="https://github.com/rsipka/ReacherCM-Sync/blob/main/docs/reacher-link.md#install-from-the-package-repository">the install steps</a>.</p>
+          See <a href="https://github.com/rsipka/ReacherCM-Sync/blob/main/docs/link-agent-setup.md#install-from-the-package-repository">the install steps</a>.</p>
           HTML
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5

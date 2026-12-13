@@ -39,7 +39,7 @@ Push a version tag such as `v1.2.3` to publish a GitHub release with the Linux x
 
 - App image `ghcr.io/rsipka/reachercm-sync:v1.2.3`
 - Backup worker image `ghcr.io/rsipka/reachercm-sync-backup:v1.2.3`
-- Reacher Link agent image `ghcr.io/rsipka/reachercm-link-agent:v1.2.3`, plus `reacherlink` binaries and `reacher-link-agent` .deb/.rpm packages for Linux x86-64 and arm64 as release assets; with the `APT_GPG_PRIVATE_KEY` and `APT_GPG_PASSPHRASE` secrets set, also signed apt and dnf repositories that `pages.yml` publishes on GitHub Pages (see [Reacher Link](reacher-link.md#install-from-the-package-repository))
+- Reacher Link agent image `ghcr.io/rsipka/reachercm-link-agent:v1.2.3`, plus `reacherlink` binaries and `reacher-link-agent` .deb/.rpm packages for Linux x86-64 and arm64 as release assets; with the `APT_GPG_PRIVATE_KEY` and `APT_GPG_PASSPHRASE` secrets set, also signed apt and dnf repositories that `pages.yml` publishes on GitHub Pages (see [Reacher Link agent setup](link-agent-setup.md#install-from-the-package-repository))
 
 GitHub repository visibility and GHCR package visibility are configured separately. The sections below cover reproducing a published build, SBOMs, nightly images and repository settings. The [installation guide](self-hosting.md#install-from-ghcr) covers authenticated pulls when packages are private.
 
