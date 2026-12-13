@@ -29,6 +29,13 @@ func main() {
 	}
 }
 
+// logStart names the build a long-running service starts with, so its log
+// shows which version ran. Short commands (healthcheck, setup) stay quiet.
+func logStart(name string) {
+	info := buildinfo.Read()
+	log.Printf("%s %s (commit %s) starting", name, info.Version, info.ShortCommit())
+}
+
 func run(args []string) error {
 	if len(args) == 0 {
 		args = []string{"serve"}
@@ -37,15 +44,18 @@ func run(args []string) error {
 		return healthcheck()
 	}
 	if len(args) == 1 && args[0] == "backup-worker" {
+		logStart("Reacher CM Sync backup worker")
 		return runBackupWorker()
 	}
 	if len(args) == 1 && args[0] == "link-hub" {
+		logStart("Reacher Link hub")
 		return runLinkHub()
 	}
 	if len(args) == 2 && args[0] == "link-hub" && args[1] == "healthcheck" {
 		return linkHubHealthcheck()
 	}
 	if len(args) == 1 && args[0] == "web" {
+		logStart("Reacher CM web app server")
 		return runWebApp()
 	}
 	if len(args) == 2 && args[0] == "web" && args[1] == "healthcheck" {
@@ -60,6 +70,7 @@ func run(args []string) error {
 	var lifetime time.Duration
 	switch {
 	case len(args) == 1 && args[0] == "serve":
+		logStart("Reacher CM Sync")
 	case len(args) == 1 && args[0] == "setup":
 		purpose, path, lifetime = "setup", "/setup", 30*time.Minute
 	case len(args) == 1 && args[0] == "invite":
