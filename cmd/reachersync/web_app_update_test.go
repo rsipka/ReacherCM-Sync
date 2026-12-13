@@ -144,7 +144,7 @@ func fakeGitHub(t *testing.T, releases *[]fakeRelease) *httptest.Server {
 func TestWebAppUpdates(t *testing.T) {
 	signer := newTestSigner(t)
 	build := func(tag string) fakeRelease {
-		archive := webTarball(t, map[string]string{"./index.html": "app " + tag, "./assets/a.js": "x"})
+		archive := webTarball(t, map[string]string{"./index.html": "app " + tag, "./assets/a.js": "x", "./assets/" + tag + ".js": tag})
 		return fakeRelease{tag: tag, archive: archive, signature: signer.sign(archive)}
 	}
 	stable := build("v1.0.0")
@@ -195,6 +195,16 @@ func TestWebAppUpdates(t *testing.T) {
 	kept, _ := os.ReadDir(filepath.Join(dir, webReleasesFolder))
 	if len(kept) != 2 || s.installed() != "v1.0.2" {
 		t.Fatalf("kept %d builds, installed %s", len(kept), s.installed())
+	}
+	// A page opened before the update still gets its own build's files.
+	s.checked = time.Time{}
+	h := webAppRootHandler(s.current)
+	for file, want := range map[string]int{"v1.0.2.js": http.StatusOK, "v1.0.1.js": http.StatusOK, "v1.0.0.js": http.StatusNotFound, "x.js": http.StatusNotFound} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/web/assets/"+file, nil))
+		if rec.Code != want || (want == http.StatusOK && rec.Body.String() != strings.TrimSuffix(file, ".js")) {
+			t.Fatalf("%s: HTTP %d %q, want %d", file, rec.Code, rec.Body.String(), want)
+		}
 	}
 
 	// A build signed by another key, or tampered with, is refused and the
