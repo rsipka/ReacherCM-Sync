@@ -240,7 +240,15 @@ REACHER_PROXY_NETWORK=proxy
 
 For a source build, use `COMPOSE_FILE=compose.yaml:compose.proxy.yaml` and run `docker compose up -d --build --wait`. Set `REACHER_PROXY_NETWORK` to the existing network's name if it differs from `proxy`, the default.
 
-Point the proxy at `http://app:8080`. The app also stays on the default network to reach PostgreSQL. PostgreSQL and the backup worker use only the default network. The app's loopback port binding remains available on the Docker host.
+Point the proxy at these names on the shared network. They don't depend on the Compose project name, so they don't clash with other stacks' `app` services:
+
+| Path | Forward to |
+| --- | --- |
+| `/link/` | `http://reachersync-link-hub:8081` (with the `link` profile) |
+| `/web/` | `http://reachersync-web:8082` (with the `web` profile) |
+| everything else | `http://reachersync-app:8080` |
+
+The override removes the services' host ports, so nothing listens on the Docker host, not even on loopback; use `docker compose exec app ...` for setup and admin commands. The app also stays on the default network to reach PostgreSQL. PostgreSQL and the backup worker use only the default network. Set `TRUSTED_PROXIES` to the proxy container's address on the shared network (`docker network inspect proxy`); give the proxy a fixed address there or trust the network's subnet only if nothing else untrusted is attached to it.
 
 ### Caddy in Docker
 
@@ -376,18 +384,32 @@ Traefik passes WebSocket upgrades through by default. Remove the `reachercm-web`
 
 ### NPMplus in a separate Docker stack
 
-This example uses an existing NPMplus container with `network_mode: host` on the same Linux Docker host. Keep the Sync app's default loopback binding. In NPMplus, add a **Proxy Host** with these values.
+**NPMplus on a Docker network (recommended).** Attach the NPMplus container to the shared network and use `compose.proxy.yaml` as in [Existing reverse proxy on a shared Docker network](#existing-reverse-proxy-on-a-shared-docker-network); Sync then publishes no ports. In NPMplus, add a **Proxy Host**:
 
 | Field | Value |
 | --- | --- |
 | Domain Names | `sync.example.com` |
 | Scheme | `http` |
-| Forward Hostname / IP | `127.0.0.1` |
-| Forward Port | `8080` or the `HTTP_PORT` set in Sync's `.env` |
+| Forward Hostname / IP | `reachersync-app` |
+| Forward Port | `8080` |
+
+**NPMplus with `network_mode: host`.** Keep Sync's default loopback ports (no `compose.proxy.yaml`) and use `127.0.0.1` with `HTTP_PORT` (default `8080`) instead, and `127.0.0.1:8081` / `127.0.0.1:8082` for the locations below.
 
 Select or request a certificate in the **SSL** tab and enable **Force SSL**. NPMplus forwards the original host through its generated proxy configuration.
 
-For the Reacher Link hub and the web app, paste [npmplus-link-web-locations.conf](examples/npmplus-link-web-locations.conf) into the Proxy Host's **Advanced** tab, below any WAF settings you already have there. It adds `location /link/` (WebSocket, 1 hour timeouts) and `location /web/` for the loopback ports 8081 and 8082. Change the ports if you set `LINK_HUB_PORT` or `WEB_APP_PORT`, and delete the `/web/` block if you don't run the web app. Use these blocks rather than the **Custom locations** tab, which does not set the WebSocket timeouts.
+The Reacher Link hub and the web app need their own locations on the same Proxy Host. Add them in either of two ways:
+
+- **Custom locations tab.** Add a location for each part. NPMplus strips the location path before proxying, so put the path back after the host name, as shown; the services expect requests under `/link/` and `/web/`.
+
+  | Location | Scheme | Forward Hostname / IP | Port | Advanced (gear icon) |
+  | --- | --- | --- | --- | --- |
+  | `/link/` | `http` | `reachersync-link-hub/link/` | `8081` | `proxy_read_timeout 1h;` `proxy_send_timeout 1h;` `proxy_buffering off;` |
+  | `/web/` | `http` | `reachersync-web/web/` | `8082` | (empty) |
+
+  NPMplus always passes WebSocket upgrades. The gear settings keep agent connections open longer than nginx's default 60 seconds; without them agents reconnect every minute or so.
+- **Advanced tab.** Paste [npmplus-link-web-locations.conf](examples/npmplus-link-web-locations.conf) below any WAF settings you already have there. It holds the same two locations with the WebSocket headers and timeouts written out, and also redirects `/web` to `/web/`. It is written for the Docker network; with host networking, replace the names with `127.0.0.1`.
+
+Delete the `/web/` location if you don't run the web app, and change the ports if you set `LINK_HUB_PORT` or `WEB_APP_PORT` (host networking only).
 
 If NPMplus runs on a different machine, save this as `compose.npmplus-remote.yaml` on the Sync host and append it to `COMPOSE_FILE`. Replace `192.0.2.10` with the Sync host's private or VPN address, and restrict inbound TCP port 8080 to the proxy using firewall rules that apply to Docker-published ports. Use that address as the forwarding address in NPMplus.
 
@@ -404,7 +426,7 @@ services:
       - "192.0.2.10:8082:8082"
 ```
 
-Restrict ports 8081 and 8082 to the proxy as well, and use `192.0.2.10` in place of `127.0.0.1` in the Advanced locations.
+Restrict ports 8081 and 8082 to the proxy as well, and use `192.0.2.10` as the forward address of the locations.
 
 [NPMplus host networking](https://github.com/ZoeyVid/NPMplus/discussions/691)
 
