@@ -111,7 +111,7 @@ jobs:
           {
             echo "APP_IMAGE=$image:$GITHUB_REF_NAME"
             echo "BACKUP_IMAGE=$image-backup:$GITHUB_REF_NAME"
-            echo "LINK_AGENT_IMAGE=$image-link-agent:$GITHUB_REF_NAME"
+            echo "LINK_AGENT_IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/reachercm-link-agent:$GITHUB_REF_NAME"
           } >> "$GITHUB_ENV"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -160,7 +160,7 @@ jobs:
             reachersync-linux-amd64.tar.gz reachersync-source.tar.gz SHA256SUMS IMAGE-DIGESTS
             reacherlink-linux-amd64.tar.gz reacherlink-linux-arm64.tar.gz
             reachersync-linux-amd64.cdx.json reachercm-sync.cdx.json reachercm-sync-backup.cdx.json
-            reacherlink-linux-amd64.cdx.json reachercm-sync-link-agent.cdx.json
+            reacherlink-linux-amd64.cdx.json reachercm-link-agent.cdx.json
           )
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             release_args=()
@@ -216,7 +216,7 @@ jobs:
           DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/ghcr-latest.XXXXXX")
           trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
           printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          for name in "$image" "$image-backup" "$image-link-agent"; do
+          for name in "$image" "$image-backup" "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/reachercm-link-agent"; do
             docker buildx imagetools create --prefer-index=false --tag "$name:latest" "$name:$latest_tag"
           done
 
