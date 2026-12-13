@@ -40,6 +40,7 @@ type SettingsDefaults struct {
 	// settings key, and the public address of the hub. Link is off without a key.
 	LinkPassKey       ed25519.PrivateKey
 	LinkHubURL        string
+	WebAppURL         string
 	LinkAgentNetworks []netip.Prefix
 }
 

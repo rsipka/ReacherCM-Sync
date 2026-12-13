@@ -20,6 +20,7 @@ var serverFeatures = []string{
 	"sync_events",
 	"vault_link_reasons",
 	"reacher_link",
+	"web_app",
 }
 
 type serverInfo struct {

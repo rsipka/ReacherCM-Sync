@@ -7,7 +7,7 @@ Reacher CM Sync is the self-hosted account portal and sync server for [Reacher C
 | Who | Start here |
 | --- | --- |
 | Server operators | [Self-hosting](docs/self-hosting.md) covers setup, HTTPS, sign-in, upgrades, and backups. Start with [building from source](docs/self-hosting.md#build-from-source) if you do not have access to the published images. |
-| Reacher CM users | [Device enrollment](docs/device-enrollment.md), [personal vault sync and restore](docs/vault-bundles.md), [organization vaults](docs/organizations.md), and [Reacher Link agents](docs/reacher-link.md) for reaching private networks. |
+| Reacher CM users | [Device enrollment](docs/device-enrollment.md), [personal vault sync and restore](docs/vault-bundles.md), [organization vaults](docs/organizations.md), and [Reacher Link agents](docs/reacher-link.md) for reaching private networks, and the [web app (beta)](docs/web-app.md). |
 | Operators and users planning an upgrade | [Server and client compatibility](docs/compatibility.md) and [data visibility and recovery](docs/data-and-recovery.md). |
 | Contributors and client developers | [OpenAPI 3.1 contract](docs/openapi.yaml), [preferences API](docs/preferences-api.md), [terminal history relay](docs/terminal-history.md), and [synthetic integration tests](docs/synthetic-sync-tests.md). |
 

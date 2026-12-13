@@ -7,6 +7,10 @@ services:
     networks:
       default: {}
       proxy: {}
+  web:
+    networks:
+      default: {}
+      proxy: {}
 
 networks:
   proxy:

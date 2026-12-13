@@ -15,6 +15,10 @@ var ErrMobileAuthorizationDenied = errors.New("mobile authorization was denied")
 
 const MobileAuthorizationTarget = "urn:reachercm:mobile"
 
+// WebPlatform marks a browser signed in through the web app. Such a device
+// keeps working only while its account has two-factor sign-in or a passkey.
+const WebPlatform = "Web"
+
 const AccessLifetime = 15 * time.Minute
 const refreshLifetime = 30 * 24 * time.Hour
 
@@ -242,7 +246,8 @@ func (s *Store) RefreshDeviceWithRetry(ctx context.Context, token, retry string)
 		var device string
 		err := tx.QueryRow(ctx, `SELECT d.id FROM devices d JOIN device_tokens t ON d.id=t.device_id
 			WHERE t.token_digest=$1 AND t.purpose='refresh' AND t.expires_at > now()
-			AND d.revoked_at IS NULL FOR UPDATE OF d`, tokenDigest).Scan(&device)
+			AND d.revoked_at IS NULL AND (d.platform <> $2 OR EXISTS (SELECT 1 FROM accounts a
+				WHERE a.id=d.account_id AND `+linkTwoFactor+`)) FOR UPDATE OF d`, tokenDigest, WebPlatform).Scan(&device)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrDeviceToken
 		}
@@ -365,4 +370,12 @@ func (s *Store) RevokeByToken(ctx context.Context, token string) error {
 		WHERE d.id=t.device_id AND t.token_digest=$1 AND t.expires_at > now()
 		AND t.used_at IS NULL AND d.revoked_at IS NULL`, digest(token))
 	return err
+}
+
+// HasSecondFactor reports whether an account signs in with two-factor
+// authentication or has a passkey.
+func (s *Store) HasSecondFactor(ctx context.Context, accountID int64) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM accounts a WHERE a.id=$1 AND `+linkTwoFactor+`)`, accountID).Scan(&ok)
+	return ok, err
 }
