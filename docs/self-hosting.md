@@ -175,9 +175,17 @@ Replace `sync.example.com` in the examples with your hostname. Forward requests 
 
 For Caddy and Traefik, save the examples beside `compose.yaml` and add the chosen override to the end of `COMPOSE_FILE` in `.env`. The proxy and app share a Docker network. The app's host port is removed and the database remains on the default network.
 
-### Reacher Link hub
+### Reacher Link hub and web app
 
-The `link-hub` service carries Reacher Link connections. Route `/link/` on the same hostname to `link-hub:8081` (or `127.0.0.1:8081` from the host) with WebSocket upgrades allowed. See [Reacher Link](reacher-link.md#run-the-link-hub) for proxy examples and agent setup.
+Two more services answer on the same hostname, under their own paths. Route them before the catch-all route to the app and keep the path prefix (don't strip it):
+
+| Path | Service | Host port (loopback) | Notes |
+| --- | --- | --- | --- |
+| `/link/` | `link-hub:8081` | `LINK_HUB_PORT`, default 8081 | WebSocket upgrades, long-lived connections (1 hour read/send timeout or more) |
+| `/web/` | `web:8082` | `WEB_APP_PORT`, default 8082 | Only with `COMPOSE_PROFILES=web`; see [Web app](web-app.md) |
+| everything else | `app:8080` | `HTTP_PORT`, default 8080 | |
+
+The hub always runs. The web app is optional. Each example below routes all three; leave out `/web/` if you don't run the web app. See [Reacher Link](reacher-link.md) for agents and access rules, and `.env.example` for the `LINK_*` and `WEB_APP_*` settings. Check the routes with `curl -fsS https://sync.example.com/link/v1/healthz` and `curl -fsS https://sync.example.com/web/healthz`.
 
 ### Stream sync change hints through a proxy
 
@@ -224,6 +232,12 @@ services:
   app:
     ports: !reset []
     networks: [default, proxy]
+  link-hub:
+    ports: !reset []
+    networks: [default, proxy]
+  web:
+    ports: !reset []
+    networks: [default, proxy]
   caddy:
     image: docker.io/library/caddy:2
     restart: unless-stopped
@@ -244,9 +258,14 @@ Save this as `Caddyfile`. Caddy obtains and renews the certificate when ports 80
 
 ```caddyfile
 sync.example.com {
+    reverse_proxy /link/* link-hub:8081
+    reverse_proxy /web/* web:8082
+    redir /web /web/ permanent
     reverse_proxy app:8080
 }
 ```
+
+Caddy passes WebSocket upgrades and keeps them open without extra settings.
 
 [Caddy reverse proxy documentation](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)
 
@@ -257,6 +276,12 @@ Save this as `compose.traefik.yaml` and set `COMPOSE_FILE=compose.yaml:compose.r
 ```yaml
 services:
   app:
+    ports: !reset []
+    networks: [default, proxy]
+  link-hub:
+    ports: !reset []
+    networks: [default, proxy]
+  web:
     ports: !reset []
     networks: [default, proxy]
   traefik:
@@ -294,13 +319,39 @@ http:
       service: reachercm-sync
       tls:
         certResolver: letsencrypt
+    reachercm-link:
+      rule: Host(`sync.example.com`) && PathPrefix(`/link/`)
+      priority: 100
+      entryPoints: [websecure]
+      service: reachercm-link
+      tls:
+        certResolver: letsencrypt
+    reachercm-web:
+      rule: Host(`sync.example.com`) && (Path(`/web`) || PathPrefix(`/web/`))
+      priority: 100
+      entryPoints: [websecure]
+      service: reachercm-web
+      tls:
+        certResolver: letsencrypt
   services:
     reachercm-sync:
       loadBalancer:
         passHostHeader: true
         servers:
           - url: http://app:8080
+    reachercm-link:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: http://link-hub:8081
+    reachercm-web:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: http://web:8082
 ```
+
+Traefik passes WebSocket upgrades through by default. Remove the `reachercm-web` router and service if you don't run the web app.
 
 [Traefik file provider documentation](https://doc.traefik.io/traefik/reference/dynamic-configuration/file/)
 
@@ -317,6 +368,8 @@ This example uses an existing NPMplus container with `network_mode: host` on the
 
 Select or request a certificate in the **SSL** tab and enable **Force SSL**. NPMplus forwards the original host through its generated proxy configuration.
 
+For the Reacher Link hub and the web app, paste [npmplus-link-web-locations.conf](examples/npmplus-link-web-locations.conf) into the Proxy Host's **Advanced** tab, below any WAF settings you already have there. It adds `location /link/` (WebSocket, 1 hour timeouts) and `location /web/` for the loopback ports 8081 and 8082. Change the ports if you set `LINK_HUB_PORT` or `WEB_APP_PORT`, and delete the `/web/` block if you don't run the web app. Use these blocks rather than the **Custom locations** tab, which does not set the WebSocket timeouts.
+
 If NPMplus runs on a different machine, save this as `compose.npmplus-remote.yaml` on the Sync host and append it to `COMPOSE_FILE`. Replace `192.0.2.10` with the Sync host's private or VPN address, and restrict inbound TCP port 8080 to the proxy using firewall rules that apply to Docker-published ports. Use that address as the forwarding address in NPMplus.
 
 ```yaml
@@ -324,7 +377,15 @@ services:
   app:
     ports: !override
       - "192.0.2.10:8080:8080"
+  link-hub:
+    ports: !override
+      - "192.0.2.10:8081:8081"
+  web:
+    ports: !override
+      - "192.0.2.10:8082:8082"
 ```
+
+Restrict ports 8081 and 8082 to the proxy as well, and use `192.0.2.10` in place of `127.0.0.1` in the Advanced locations.
 
 [NPMplus host networking](https://github.com/ZoeyVid/NPMplus/discussions/691)
 

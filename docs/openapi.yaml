@@ -55,7 +55,9 @@ paths:
         Open in the system browser. To start approval, provide all parameters except request. The portal
         subsequently supplies request for browser continuation. Desktop uses reachercm-desktop, a loopback
         redirect URI, and a desktop platform. Mobile uses reachercm-mobile, urn:reachercm:mobile, iOS
-        or Android, and an opaque token for state.
+        or Android, and an opaque token for state. The web app uses reachercm-web, the server's web app
+        callback (WEB_APP_URL + /oauth/callback, by default PUBLIC_URL + /web/oauth/callback) and platform
+        Web; approving it needs two-factor sign-in or a passkey, and its refresh stops working without one.
       security: []
       parameters:
         - name: client_id
@@ -64,7 +66,7 @@ paths:
           description: Native application type.
           schema:
             type: string
-            enum: [reachercm-desktop, reachercm-mobile]
+            enum: [reachercm-desktop, reachercm-mobile, reachercm-web]
         - name: response_type
           in: query
           required: false
@@ -217,7 +219,7 @@ paths:
       description: >-
         Send the credentials in the form body. The Authorization header is rejected. The desktop code
         uses its original callback and PKCE verifier. Both desktop and mobile installations refresh using
-        client_id=reachercm-desktop. A refresh token is valid for 30 days and rotates on use. Reuse of
+        client_id=reachercm-desktop (reachercm-web for the web app). A refresh token is valid for 30 days and rotates on use. Reuse of
         a spent token revokes its installation.
       security: []
       requestBody:

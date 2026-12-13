@@ -74,7 +74,7 @@ docker run -d --name reacher-link --restart unless-stopped \
 
 The Compose file starts the hub as the `link-hub` service from the app image. It listens on port 8081 inside the stack and binds `127.0.0.1:${LINK_HUB_PORT:-8081}` on the host. It reads the same database and settings key as the app.
 
-Route `/link/` on the Sync hostname to the hub without stripping the prefix, and allow WebSocket upgrades with long-lived connections. Everything else stays on the app.
+Route `/link/` on the Sync hostname to the hub without stripping the prefix, and allow WebSocket upgrades with long-lived connections. Everything else stays on the app. [Self-hosting](self-hosting.md#reacher-link-hub-and-web-app) has complete Caddy, Traefik and NPMplus setups with the hub and the web app.
 
 Caddy:
 

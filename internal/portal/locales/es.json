@@ -858,5 +858,6 @@
   "The agent address list is too long.": "La lista de direcciones del agente es demasiado larga.",
   "Check the agent addresses: {0}": "Revise las direcciones del agente: {0}",
   "from {0}": "desde {0}",
-  "Show on phones and tablets": "Mostrar en móviles y tabletas"
+  "Show on phones and tablets": "Mostrar en móviles y tabletas",
+  "The web app needs two-factor sign-in or a passkey on your account. Set one up under Account, then sign in again.": "La aplicación web requiere inicio de sesión en dos pasos o una llave de acceso en su cuenta. Configure uno en Cuenta y vuelva a iniciar sesión."
 }

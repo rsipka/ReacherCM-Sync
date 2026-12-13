@@ -858,5 +858,6 @@
   "The agent address list is too long.": "Списъкът с адреси на агента е твърде дълъг.",
   "Check the agent addresses: {0}": "Проверете адресите на агента: {0}",
   "from {0}": "от {0}",
-  "Show on phones and tablets": "Показване на телефони и таблети"
+  "Show on phones and tablets": "Показване на телефони и таблети",
+  "The web app needs two-factor sign-in or a passkey on your account. Set one up under Account, then sign in again.": "Уеб приложението изисква двуфакторно влизане или ключ за достъп в профила ви. Настройте ги в Профил и влезте отново."
 }

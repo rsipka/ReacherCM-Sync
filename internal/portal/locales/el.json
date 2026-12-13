@@ -858,5 +858,6 @@
   "The agent address list is too long.": "Η λίστα διευθύνσεων του πράκτορα είναι πολύ μεγάλη.",
   "Check the agent addresses: {0}": "Ελέγξτε τις διευθύνσεις του πράκτορα: {0}",
   "from {0}": "από {0}",
-  "Show on phones and tablets": "Εμφάνιση σε κινητά και tablet"
+  "Show on phones and tablets": "Εμφάνιση σε κινητά και tablet",
+  "The web app needs two-factor sign-in or a passkey on your account. Set one up under Account, then sign in again.": "Η εφαρμογή ιστού απαιτεί σύνδεση δύο παραγόντων ή κλειδί πρόσβασης στον λογαριασμό σας. Ρυθμίστε ένα στον Λογαριασμό και συνδεθείτε ξανά."
 }
