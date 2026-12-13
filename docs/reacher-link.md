@@ -50,6 +50,49 @@ Everyone also needs portal two-factor authentication or a passkey. The audit log
 
 ## Run the agent
 
+The agent comes as a Linux package (apt or dnf repository, or the `.deb` and `.rpm` attached to each release), a Docker image, or a plain binary. All run the same `reacherlink` program.
+
+### Install from the package repository
+
+The packages are for x86-64 and arm64 and install `reacherlink`, a `reacherlink` system user and a hardened `reacherlink.service` that runs as that user. They share the signing key of the Reacher CM app's own package repositories. Use `apt-dev`/`rpm-dev` instead of `apt`/`rpm` to follow pre-releases.
+
+Debian and Ubuntu:
+
+```sh
+curl -fsSL https://rsipka.github.io/ReacherCM-Sync/reachercm-packages.asc | sudo gpg --dearmor -o /usr/share/keyrings/reachercm-packages.gpg
+echo 'deb [signed-by=/usr/share/keyrings/reachercm-packages.gpg] https://rsipka.github.io/ReacherCM-Sync/apt ./' | sudo tee /etc/apt/sources.list.d/reacher-link-agent.list
+sudo apt update && sudo apt install reacher-link-agent
+```
+
+Fedora, RHEL and openSUSE (`zypper` instead of `dnf`):
+
+```sh
+sudo tee /etc/yum.repos.d/reacher-link-agent.repo <<'REPO'
+[reacher-link-agent]
+name=Reacher Link agent
+baseurl=https://rsipka.github.io/ReacherCM-Sync/rpm
+enabled=1
+gpgcheck=0
+repo_gpgcheck=1
+gpgkey=https://rsipka.github.io/ReacherCM-Sync/reachercm-packages.asc
+REPO
+sudo dnf install reacher-link-agent
+```
+
+The repository metadata is signed and lists every package's checksum (`repo_gpgcheck`); the packages themselves are not signed separately.
+
+Then link it: put the server and one-time code from the portal in `/etc/reacherlink/reacherlink.env` and start the service.
+
+```sh
+sudoedit /etc/reacherlink/reacherlink.env   # REACHERLINK_SERVER=https://sync.example.com, REACHERLINK_CODE=CODE
+sudo systemctl enable --now reacherlink
+journalctl -u reacherlink -f
+```
+
+The service links on its first start and keeps running; delete the code from the file afterwards. Updates come with the system's own upgrades and restart a running agent. `sudo -u reacherlink reacherlink status` shows the link. When the agent is removed in the portal, the service stops and stays stopped.
+
+### Binary
+
 Binaries for Linux x86-64 and arm64 are attached to each Sync release as `reacherlink-linux-<arch>.tar.gz`.
 
 ```sh
@@ -58,6 +101,8 @@ sudo reacherlink run
 ```
 
 The agent keeps its key and token in `/var/lib/reacherlink/agent.json` (mode `0600`). Set `REACHERLINK_STATE_DIR` to use another directory. `reacherlink status` shows the link and `reacherlink unlink` forgets it.
+
+### Docker
 
 With Docker (x86-64):
 

@@ -100,6 +100,8 @@ jobs:
     permissions:
       contents: write
       packages: write
+      # To start pages.yml, which publishes the agent's package repositories.
+      actions: write
     steps:
       - name: Validate version and name images
         run: |
@@ -128,6 +130,37 @@ jobs:
 
       - name: Generate release SBOMs
         run: bash scripts/release-sbom.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/release"
+
+      # The agent as .deb and .rpm (amd64, arm64), and signed apt and dnf
+      # repositories for them when the signing key is set (secrets
+      # APT_GPG_PRIVATE_KEY, APT_GPG_PASSPHRASE; the same key as the app's
+      # repositories). pages.yml publishes the repositories.
+      - name: Build the agent's Linux packages
+        run: |
+          set -euo pipefail
+          if ! command -v rpmbuild >/dev/null || ! command -v createrepo_c >/dev/null || ! command -v apt-ftparchive >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq rpm createrepo-c apt-utils
+          fi
+          bash scripts/package-agent.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/release" "$RUNNER_TEMP/packages"
+
+      - name: Sign the agent's apt and dnf repositories
+        id: repos
+        env:
+          REPO_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+          REPO_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$REPO_GPG_PRIVATE_KEY" ]; then
+            echo "::warning::APT_GPG_PRIVATE_KEY is not set: the agent's .deb and .rpm are attached without signed apt and dnf repositories."
+            exit 0
+          fi
+          bash scripts/package-repos.sh "$RUNNER_TEMP/packages" "$RUNNER_TEMP/repo" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          tar -C "$RUNNER_TEMP/repo/rpm" -czf "$RUNNER_TEMP/packages/rpm-repodata.tar.gz" repodata
+          cp "$RUNNER_TEMP/repo/apt/"{InRelease,Release,Release.gpg,Packages,Packages.gz} \
+            "$RUNNER_TEMP/repo/reachercm-packages.asc" "$RUNNER_TEMP/packages/"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Install Skopeo
         if: runner.environment == 'github-hosted'
@@ -162,12 +195,13 @@ jobs:
             reachersync-linux-amd64.cdx.json reachercm-sync.cdx.json reachercm-sync-backup.cdx.json
             reacherlink-linux-amd64.cdx.json reachercm-link-agent.cdx.json
           )
+          assets+=("$RUNNER_TEMP"/packages/*)
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             release_args=()
             if [[ "$GITHUB_REF_NAME" == *-* ]]; then
               release_args+=(--prerelease)
             fi
-            notes=$(printf 'Container images (Linux x86-64)\n\n- %s\n- %s\n- %s (Reacher Link agent)\n\nThe Reacher Link agent for Linux x86-64 and ARM64 is attached as reacherlink-linux-*.tar.gz.\n\nCorresponding source, including vendored Go modules, is attached as reachersync-source.tar.gz.\n' "\`$APP_IMAGE\`" "\`$BACKUP_IMAGE\`" "\`$LINK_AGENT_IMAGE\`")
+            notes=$(printf 'Container images (Linux x86-64)\n\n- %s\n- %s\n- %s (Reacher Link agent)\n\nThe Reacher Link agent for Linux x86-64 and ARM64 is attached as reacherlink-linux-*.tar.gz and as .deb and .rpm packages (reacher-link-agent).\n\nCorresponding source, including vendored Go modules, is attached as reachersync-source.tar.gz.\n' "\`$APP_IMAGE\`" "\`$BACKUP_IMAGE\`" "\`$LINK_AGENT_IMAGE\`")
             if gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
               --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --notes "$notes" \
               "${release_args[@]}"; then
@@ -179,6 +213,12 @@ jobs:
           fi
 
           gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Publish the agent's package repositories
+        if: steps.repos.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
 
 
   promote-latest:

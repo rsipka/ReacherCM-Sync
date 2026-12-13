@@ -21,13 +21,13 @@ Push a version tag such as `v1.2.3` to publish a GitHub release with the Linux x
 
 - App image `ghcr.io/rsipka/reachercm-sync:v1.2.3`
 - Backup worker image `ghcr.io/rsipka/reachercm-sync-backup:v1.2.3`
-- Reacher Link agent image `ghcr.io/rsipka/reachercm-link-agent:v1.2.3`, plus `reacherlink` binaries for Linux x86-64 and arm64 as release assets
+- Reacher Link agent image `ghcr.io/rsipka/reachercm-link-agent:v1.2.3`, plus `reacherlink` binaries and `reacher-link-agent` .deb/.rpm packages for Linux x86-64 and arm64 as release assets; with the `APT_GPG_PRIVATE_KEY` and `APT_GPG_PASSPHRASE` secrets set, also signed apt and dnf repositories that `pages.yml` publishes on GitHub Pages (see [Reacher Link](docs/reacher-link.md#install-from-the-package-repository))
 
 GitHub repository visibility and GHCR package visibility are configured separately. See the [public release runbook](docs/public-release.md) for publishing and contribution settings, and [reproduce a published build](docs/public-release.md#reproduce-a-published-build) to verify its checksums and image digests. The [installation guide](docs/self-hosting.md#install-from-ghcr) covers authenticated pulls when the packages are private.
 
 ### Use your own GitHub Actions runner
 
-GitHub-hosted runners are the default. For a trusted private repository that needs a dedicated runner, register a Linux x86-64 runner with the custom label `reachercm-sync`. It needs Docker with Buildx, GitHub CLI (`gh`), jq, and Skopeo on its PATH, access to the Docker daemon, and outbound access to GitHub, Go modules, Docker Hub, and GHCR.
+GitHub-hosted runners are the default. For a trusted private repository that needs a dedicated runner, register a Linux x86-64 runner with the custom label `reachercm-sync`. It needs Docker with Buildx, GitHub CLI (`gh`), jq, Skopeo, rpmbuild, createrepo_c and apt-ftparchive on its PATH, access to the Docker daemon, and outbound access to GitHub, Go modules, Docker Hub, and GHCR.
 
 Set the repository variable `SELF_HOSTED_RUNNER` to `true` under **Settings → Secrets and variables → Actions → Variables** to use that runner for pushes to `main` and release tags. Pull requests and feature branches use GitHub-hosted runners. Public repository jobs always use GitHub-hosted runners.
 
