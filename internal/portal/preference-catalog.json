@@ -30,6 +30,7 @@
 	"terminalScrollback": {"label": "settings.scrollback", "group": "terminal", "kind": "integer", "min": 0, "max": 9007199254740991},
 	"terminalLineNumbers": {"label": "settings.line_numbers", "group": "terminal", "kind": "boolean", "reportValue": true},
 	"terminalTimestamps": {"label": "settings.timestamps", "group": "terminal", "kind": "boolean", "reportValue": true},
+	"terminalGutterPhones": {"label": "settings.gutter_phones", "group": "terminal", "kind": "boolean", "reportValue": true},
 	"terminalHighlight": {"label": "highlight.setting", "group": "terminal", "kind": "boolean"},
 	"terminalHighlightKinds": {"label": "highlight.kinds", "group": "terminal", "kind": "list", "choices": ["error", "warning", "success", "ipv4", "ipv6", "mac"]},
 	"terminalHighlightCustom": {"label": "highlight.custom", "group": "terminal", "kind": "text", "maxBytes": 16384},

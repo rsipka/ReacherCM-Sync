@@ -858,5 +858,6 @@
   "The agent address list is too long.": "Seznam adres agenta je příliš dlouhý.",
   "Check the agent addresses: {0}": "Zkontrolujte adresy agenta: {0}",
   "from {0}": "z {0}",
+  "Show on phones and tablets": "Zobrazit na telefonech a tabletech",
   "The web app needs two-factor sign-in or a passkey on your account. Set one up under Account, then sign in again.": "Webová aplikace vyžaduje dvoufázové přihlášení nebo přístupový klíč k vašemu účtu. Nastavte je v sekci Účet a pak se přihlaste znovu."
 }
