@@ -78,8 +78,8 @@ func webAppHandler(dir string) http.Handler {
 			return
 		}
 		clean := path.Clean(rel)
-		// Hashed build files never change; everything else is checked each time.
-		if strings.HasPrefix(clean, "/_app/immutable/") {
+		// Hashed build files (Vite's assets/) never change; everything else is checked each time.
+		if strings.HasPrefix(clean, "/assets/") {
 			h.Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else {
 			h.Set("Cache-Control", "no-cache")

@@ -14,10 +14,13 @@ func TestWebAppHandler(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<!doctype html>app"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(dir, "_app", "immutable"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "_app", "immutable", "a.js"), []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "assets", "a.js"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "assets", "reader.wasm"), []byte("\x00asm"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	h := webAppHandler(dir)
@@ -32,8 +35,12 @@ func TestWebAppHandler(t *testing.T) {
 			t.Fatalf("%s: HTTP %d", path, w.Code)
 		}
 	}
-	if w := get("/web/_app/immutable/a.js"); w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
+	if w := get("/web/assets/a.js"); w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
 		t.Fatalf("asset: HTTP %d %q", w.Code, w.Header().Get("Cache-Control"))
+	}
+	// Browsers compile WebAssembly while it streams only when it is served as such.
+	if w := get("/web/assets/reader.wasm"); w.Header().Get("Content-Type") != "application/wasm" {
+		t.Fatalf("wasm served as %q", w.Header().Get("Content-Type"))
 	}
 	if w := get("/web/../../etc/passwd"); strings.Contains(w.Body.String(), "root:") {
 		t.Fatal("a file outside the web build was served")
