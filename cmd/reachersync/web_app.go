@@ -22,18 +22,32 @@ const webAppPolicy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; 
 	"img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; " +
 	"object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
-// runWebApp serves the Reacher CM web app's files from WEB_APP_DIR under
-// /web/. It holds no secrets and needs no database: the app signs in to the
-// Sync server and opens vaults in the browser.
+// runWebApp serves the Reacher CM web app's files under /web/. It holds no
+// secrets and needs no database: the app signs in to the Sync server and
+// opens vaults in the browser. Unless WEB_APP_RELEASE is off, it installs
+// the signed web build from the app's GitHub releases into WEB_APP_DIR and
+// keeps it up to date (see web_app_update.go).
 func runWebApp() error {
 	dir := env("WEB_APP_DIR", "/web")
-	if _, err := os.Stat(path.Join(dir, "index.html")); err != nil {
-		return fmt.Errorf("WEB_APP_DIR (%s) has no index.html; mount the Reacher CM web build there", dir)
+	source, err := webAppSourceFromEnv(dir)
+	if err != nil {
+		return err
+	}
+	root := func() string { return dir }
+	if source == nil {
+		if _, err := os.Stat(path.Join(dir, "index.html")); err != nil {
+			return fmt.Errorf("WEB_APP_DIR (%s) has no index.html; mount the Reacher CM web build there or set WEB_APP_RELEASE", dir)
+		}
+	} else {
+		root = source.current
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	if source != nil {
+		go source.keepUpdated(ctx)
+	}
 	address := env("WEB_APP_ADDR", ":8082")
-	server := &http.Server{Addr: address, Handler: webAppHandler(dir), ReadHeaderTimeout: 5 * time.Second,
+	server := &http.Server{Addr: address, Handler: webAppRootHandler(root), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
@@ -53,6 +67,12 @@ func runWebApp() error {
 }
 
 func webAppHandler(dir string) http.Handler {
+	return webAppRootHandler(func() string { return dir })
+}
+
+// webAppRootHandler serves the build in root(), which changes when an
+// update is installed; an empty root means none is installed yet.
+func webAppRootHandler(root func() string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", webAppPolicy)
@@ -75,6 +95,13 @@ func webAppHandler(dir string) http.Handler {
 		}
 		if rel == "" {
 			http.Redirect(w, r, "/web/", http.StatusMovedPermanently)
+			return
+		}
+		dir := root()
+		if dir == "" {
+			h.Set("Cache-Control", "no-store")
+			h.Set("Retry-After", "30")
+			http.Error(w, "The Reacher CM web app is being installed. Try again in a minute.", http.StatusServiceUnavailable)
 			return
 		}
 		clean := path.Clean(rel)

@@ -23,7 +23,8 @@ RUN for arch in amd64 arm64; do \
 RUN CGO_ENABLED=0 bash scripts/release-notices.sh /out/licenses
 
 RUN install -d -m 0700 -o 65532 -g 65532 /out/settings && touch /out/settings/.keep \
-    && install -d -m 0700 -o 65532 -g 65532 /out/link-state && touch /out/link-state/.keep
+    && install -d -m 0700 -o 65532 -g 65532 /out/link-state && touch /out/link-state/.keep \
+    && install -d -m 0755 -o 65532 -g 65532 /out/web
 
 FROM docker.io/library/postgres:19-trixie@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e AS postgres-next
 
@@ -68,6 +69,8 @@ COPY --from=build /usr/share/doc/ca-certificates/copyright /licenses/base/ca-cer
 COPY --from=build /out/licenses /licenses
 COPY --from=build /out/reachersync /reachersync
 COPY --from=build --chown=65532:65532 /out/settings /settings
+# The web service installs the web app's build here (a volume in Compose).
+COPY --from=build --chown=65532:65532 /out/web /web
 COPY --from=backup --chown=999:999 /backups /backups
 USER 65532:65532
 EXPOSE 8080
