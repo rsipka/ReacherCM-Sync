@@ -87,7 +87,7 @@ func TestRecoverPublishedBackup(t *testing.T) {
 	}
 }
 
-func TestForgetMissingArchives(t *testing.T) {
+func TestCheckRetainedArchives(t *testing.T) {
 	databaseURL := os.Getenv("REACHERSYNC_TEST_DATABASE_URL")
 	if databaseURL == "" {
 		t.Skip("set REACHERSYNC_TEST_DATABASE_URL to run the Postgres integration test")
@@ -143,7 +143,7 @@ func TestForgetMissingArchives(t *testing.T) {
 		}
 		ids[onDisk] = id
 	}
-	if err := forgetMissingArchives(ctx, db, directory); err != nil {
+	if err := checkRetainedArchives(ctx, db, directory); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := db.RetainedBackup(ctx, ids[true]); err != nil {
@@ -160,5 +160,20 @@ func TestForgetMissingArchives(t *testing.T) {
 		if run.Missing() != (run.ID == ids[false]) {
 			t.Fatalf("run %d: missing=%t detail=%q", run.ID, run.Missing(), run.Detail)
 		}
+	}
+
+	// The volume is mounted again: the archive is offered again.
+	lost := fmt.Sprintf("reacher-sync-20261214T000000.000000000Z-%019d.dump", ids[false])
+	if err := os.WriteFile(filepath.Join(directory, lost), archive, 0640); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkRetainedArchives(ctx, db, directory); err != nil {
+		t.Fatal(err)
+	}
+	if name, _, err := db.RetainedBackup(ctx, ids[false]); err != nil || name != lost {
+		t.Fatalf("archive back on disk is not retained again: %q %v", name, err)
+	}
+	if runs, err := db.BackupRuns(ctx); err != nil || runs[0].Missing() || runs[0].Detail != "" {
+		t.Fatalf("archive back on disk still marked missing: %+v %v", runs, err)
 	}
 }

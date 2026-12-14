@@ -47,7 +47,7 @@ func Run(ctx context.Context, db *store.Store, directory string) error {
 		if err := db.ForfeitInterruptedBackups(ctx); err != nil {
 			return err
 		}
-		if err := forgetMissingArchives(ctx, db, directory); err != nil {
+		if err := checkRetainedArchives(ctx, db, directory); err != nil {
 			return err
 		}
 		entries, err := os.ReadDir(directory)
@@ -131,6 +131,10 @@ func recoverPublishedBackup(ctx context.Context, db *store.Store, directory stri
 	}
 	if !info.Mode().IsRegular() || info.Size() != archive.Size || archive.Size <= 0 {
 		return false, nil
+	}
+	// The worker may have stopped between the rename and the directory sync.
+	if err := syncDirectory(directory); err != nil {
+		return false, err
 	}
 	err = db.FinishBackup(ctx, archive.ID, archive.Filename, archive.Size, "")
 	return err == nil, err
@@ -229,27 +233,35 @@ func syncDirectory(directory string) error {
 	return dir.Sync()
 }
 
-// forgetMissingArchives marks retained archives that are no longer in the
-// directory (lost in a crash, or deleted by hand) so the history does not
-// offer them for download.
-func forgetMissingArchives(ctx context.Context, db *store.Store, directory string) error {
-	names, err := db.RetainedBackupFiles(ctx)
+// checkRetainedArchives marks retained archives that are no longer in the
+// directory (lost in a crash, deleted by hand, or on a volume that is not
+// mounted) so the history does not offer them for download. The mark is
+// reversible: an archive marked missing that is back is retained again.
+func checkRetainedArchives(ctx context.Context, db *store.Store, directory string) error {
+	archives, err := db.BackupArchivesToCheck(ctx)
 	if err != nil {
 		return err
 	}
-	for _, name := range names {
-		if !ValidArchiveName(name) {
+	for _, archive := range archives {
+		if !ValidArchiveName(archive.Filename) {
 			continue
 		}
-		_, err := os.Lstat(filepath.Join(directory, name))
-		if err == nil {
-			continue
-		}
-		if !errors.Is(err, os.ErrNotExist) {
+		info, err := os.Lstat(filepath.Join(directory, archive.Filename))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		slog.Warn("A retained backup archive is missing from the backup directory", "file", name)
-		if err := db.MarkBackupMissing(ctx, name); err != nil {
+		present := err == nil && info.Mode().IsRegular() && info.Size() == archive.Size
+		switch {
+		case archive.Missing && present:
+			slog.Info("A backup archive marked missing is back in the backup directory", "file", archive.Filename)
+			err = db.MarkBackupFound(ctx, archive.Filename)
+		case !archive.Missing && !present:
+			slog.Warn("A retained backup archive is missing from the backup directory", "file", archive.Filename)
+			err = db.MarkBackupMissing(ctx, archive.Filename)
+		default:
+			continue
+		}
+		if err != nil {
 			return err
 		}
 	}

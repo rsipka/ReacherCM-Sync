@@ -201,13 +201,28 @@ func (r BackupRun) Missing() bool {
 	return r.Status == "succeeded" && !r.Retained && r.Detail == BackupArchiveMissing
 }
 
-func (s *Store) RetainedBackupFiles(ctx context.Context) ([]string, error) {
-	rows, err := s.pool.Query(ctx, `SELECT filename FROM backup_runs
-        WHERE retained AND status='succeeded' AND filename IS NOT NULL ORDER BY id`)
+type BackupArchiveCheck struct {
+	Filename string
+	Size     int64
+	Missing  bool
+}
+
+// BackupArchivesToCheck lists retained archives and those marked missing,
+// whose files the worker checks at start.
+func (s *Store) BackupArchivesToCheck(ctx context.Context) ([]BackupArchiveCheck, error) {
+	rows, err := s.pool.Query(ctx, `SELECT filename, size_bytes, NOT retained FROM backup_runs
+        WHERE status='succeeded' AND filename IS NOT NULL AND size_bytes IS NOT NULL
+          AND (retained OR detail=$1) ORDER BY id`, BackupArchiveMissing)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[BackupArchiveCheck])
+}
+
+func (s *Store) MarkBackupFound(ctx context.Context, name string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE backup_runs SET retained=true, detail=NULL
+        WHERE filename=$1 AND NOT retained AND status='succeeded' AND detail=$2`, name, BackupArchiveMissing)
+	return err
 }
 
 func (s *Store) MarkBackupMissing(ctx context.Context, name string) error {
