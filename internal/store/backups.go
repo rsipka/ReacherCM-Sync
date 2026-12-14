@@ -232,8 +232,12 @@ func (s *Store) MarkBackupMissing(ctx context.Context, name string) error {
 }
 
 func (s *Store) TrimBackupHistory(ctx context.Context) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM backup_runs WHERE NOT retained AND id < (SELECT min(id)
-		FROM (SELECT id FROM backup_runs ORDER BY id DESC LIMIT 100) AS recent)`)
+	// Runs whose archive is marked missing stay, so the archive can be
+	// retained again when its file comes back.
+	_, err := s.pool.Exec(ctx, `DELETE FROM backup_runs WHERE NOT retained
+		AND NOT (status='succeeded' AND detail IS NOT DISTINCT FROM $1)
+		AND id < (SELECT min(id) FROM (SELECT id FROM backup_runs ORDER BY id DESC LIMIT 100) AS recent)`,
+		BackupArchiveMissing)
 	return err
 }
 

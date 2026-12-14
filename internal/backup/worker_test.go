@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -162,6 +163,16 @@ func TestCheckRetainedArchives(t *testing.T) {
 		}
 	}
 
+	// More than 100 newer runs while the volume is still absent: history
+	// trimming keeps the run whose archive is missing.
+	if _, err := conn.Exec(ctx, `INSERT INTO backup_runs (trigger,status)
+        SELECT 'manual','failed' FROM generate_series(1,120)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.TrimBackupHistory(ctx); err != nil {
+		t.Fatal(err)
+	}
+
 	// The volume is mounted again: the archive is offered again.
 	lost := fmt.Sprintf("reacher-sync-20261214T000000.000000000Z-%019d.dump", ids[false])
 	if err := os.WriteFile(filepath.Join(directory, lost), archive, 0640); err != nil {
@@ -173,7 +184,9 @@ func TestCheckRetainedArchives(t *testing.T) {
 	if name, _, err := db.RetainedBackup(ctx, ids[false]); err != nil || name != lost {
 		t.Fatalf("archive back on disk is not retained again: %q %v", name, err)
 	}
-	if runs, err := db.BackupRuns(ctx); err != nil || runs[0].Missing() || runs[0].Detail != "" {
-		t.Fatalf("archive back on disk still marked missing: %+v %v", runs, err)
+	if runs, err := db.BackupRuns(ctx); err != nil || !slices.ContainsFunc(runs, func(run store.BackupRun) bool {
+		return run.ID == ids[false] && run.Retained && !run.Missing() && run.Detail == ""
+	}) {
+		t.Fatalf("archive back on disk still marked missing: %v", err)
 	}
 }
