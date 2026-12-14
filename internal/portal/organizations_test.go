@@ -2,6 +2,7 @@ package portal
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -15,11 +16,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
 
 func TestOrganizationsAndSharedVaults(t *testing.T) {
-	db, _ := testStore(t)
+	db, databaseURL := testStore(t)
 	ctx := t.Context()
 	setup, err := db.IssueGrant(ctx, "setup", "", time.Minute)
 	if err != nil {
@@ -188,6 +190,31 @@ func TestOrganizationsAndSharedVaults(t *testing.T) {
 	put(bundle, outsiderDevice.Access, "outsider", "If-None-Match", "*", http.StatusNotFound)
 	initialBundle := `{"format":1,"header":[{"t":"` + vault + `"},{"t":"Staging <Lab>"}],"body":"opaque shared body"}`
 	etag := put(bundle, ownerDevice.Access, initialBundle, "If-None-Match", "*", http.StatusNoContent)
+	apiCall("GET", bundle, outsiderDevice.Access, "", "If-None-Match", "*", http.StatusNotFound)
+	if body, tag := apiCall("GET", bundle, ownerDevice.Access, "", "If-None-Match", "W/"+etag, http.StatusNotModified); body != "" || tag != etag {
+		t.Fatal("shared conditional download lost the revision or returned data")
+	}
+	t.Run("readers share the organization lock", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		conn, err := pgx.Connect(ctx, databaseURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close(t.Context())
+		tx, err := conn.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(t.Context())
+		if _, err := tx.Exec(ctx, "SELECT id FROM organizations WHERE id=$1 FOR SHARE", org); err != nil {
+			t.Fatal(err)
+		}
+		result, err := db.ReadSharedVault(ctx, ownerDevice.Access, org, vault, []string{etag})
+		if err != nil || result.Bytes != nil || result.ETag != etag {
+			t.Fatalf("cached read should return only metadata: %v", err)
+		}
+	})
 	if page := vaultPage(owner); !strings.Contains(page, "Staging &lt;Lab&gt;") || !strings.Contains(page, "Last upload") ||
 		strings.Contains(page, "opaque shared body") {
 		t.Fatal("owner portal did not show safe vault metadata")

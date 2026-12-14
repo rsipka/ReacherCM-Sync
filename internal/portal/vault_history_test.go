@@ -175,6 +175,7 @@ func TestPersonalVaultHistoryAndRestore(t *testing.T) {
 	restored := response.Header.Get("ETag")
 	call("PUT", api+"/restore", "", token, "replayed revision", http.StatusPreconditionFailed, confirm)
 	call("GET", api+"/bundle", "", token, "", http.StatusUpgradeRequired, nil)
+	call("GET", api+"/bundle", "", token, "", http.StatusUpgradeRequired, map[string]string{"If-None-Match": restored})
 	call("PUT", api+"/bundle", "", token, "legacy upload", http.StatusUpgradeRequired, map[string]string{"If-Match": restored})
 	_, current := call("GET", api+"/bundle", "", token, "", http.StatusOK, map[string]string{"X-Reacher-Vault-History": "1"})
 	if current != "resealed restored revision" {

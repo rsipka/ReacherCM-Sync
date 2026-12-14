@@ -29,6 +29,14 @@ const (
 	recheckInterval    = time.Minute
 )
 
+// NetConn disables the WebSocket read limit. Restore it after wrapping
+// so it applies to each binary message in both directions of the relay.
+func streamConn(ctx context.Context, ws *websocket.Conn, limit int64) net.Conn {
+	conn := websocket.NetConn(ctx, ws, websocket.MessageBinary)
+	ws.SetReadLimit(limit)
+	return conn
+}
+
 // ErrAgent is returned by an AgentAuthenticator for an unknown or removed agent.
 var ErrAgent = errors.New("unknown agent")
 
@@ -265,11 +273,10 @@ func (h *Hub) agentStream(w http.ResponseWriter, r *http.Request) {
 		close(stream.ready)
 		return
 	}
-	conn.SetReadLimit(readLimit)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go keepAlive(ctx, conn)
-	stream.ready <- websocket.NetConn(ctx, conn, websocket.MessageBinary)
+	stream.ready <- streamConn(ctx, conn, readLimit)
 	<-stream.done
 }
 
@@ -362,11 +369,10 @@ func (h *Hub) connect(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	conn.SetReadLimit(readLimit)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go keepAlive(ctx, conn)
-	clientConn := websocket.NetConn(ctx, conn, websocket.MessageBinary)
+	clientConn := streamConn(ctx, conn, readLimit)
 	stop := context.AfterFunc(session.revoked, func() {
 		_ = clientConn.Close()
 		_ = agentConn.Close()
