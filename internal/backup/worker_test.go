@@ -172,6 +172,11 @@ func TestCheckRetainedArchives(t *testing.T) {
 	if err := db.TrimBackupHistory(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if runs, err := db.BackupRuns(ctx); err != nil || !slices.ContainsFunc(runs, func(run store.BackupRun) bool {
+		return run.ID == ids[false] && run.Missing()
+	}) {
+		t.Fatalf("an older missing archive is not listed as missing: %v", err)
+	}
 
 	// The volume is mounted again: the archive is offered again.
 	lost := fmt.Sprintf("reacher-sync-20261214T000000.000000000Z-%019d.dump", ids[false])

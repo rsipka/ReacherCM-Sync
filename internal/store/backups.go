@@ -44,8 +44,9 @@ func (s *Store) BackupRuns(ctx context.Context) ([]BackupRun, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id, trigger, status, started_at, finished_at, COALESCE(filename, ''),
 		COALESCE(size_bytes, 0), retained, COALESCE(detail, '')
 		FROM backup_runs
-        WHERE retained OR id IN (SELECT id FROM backup_runs ORDER BY id DESC LIMIT 20)
-        ORDER BY id DESC`)
+        WHERE retained OR (status='succeeded' AND detail IS NOT DISTINCT FROM $1)
+           OR id IN (SELECT id FROM backup_runs ORDER BY id DESC LIMIT 20)
+        ORDER BY id DESC`, BackupArchiveMissing)
 	if err != nil {
 		return nil, err
 	}
