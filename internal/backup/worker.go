@@ -47,6 +47,9 @@ func Run(ctx context.Context, db *store.Store, directory string) error {
 		if err := db.ForfeitInterruptedBackups(ctx); err != nil {
 			return err
 		}
+		if err := forgetMissingArchives(ctx, db, directory); err != nil {
+			return err
+		}
 		entries, err := os.ReadDir(directory)
 		if err != nil {
 			return err
@@ -204,10 +207,53 @@ func dump(ctx context.Context, directory string, id int64, major int, stage func
 	if err := stage(filename, info.Size()); err != nil {
 		return "", 0, errors.New("Could not record the verified archive before publishing it.")
 	}
-	if err := os.Rename(file.Name(), filepath.Join(directory, filename)); err != nil {
+	published := filepath.Join(directory, filename)
+	if err := os.Rename(file.Name(), published); err != nil {
 		return "", 0, errors.New("Could not publish the verified archive.")
 	}
+	// The rename is durable only once the directory is synced. Success is
+	// recorded, and older archives pruned, only after that.
+	if err := syncDirectory(directory); err != nil {
+		_ = os.Remove(published)
+		return "", 0, errors.New("Could not flush the backup directory to disk.")
+	}
 	return filename, info.Size(), nil
+}
+
+func syncDirectory(directory string) error {
+	dir, err := os.Open(directory)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
+}
+
+// forgetMissingArchives marks retained archives that are no longer in the
+// directory (lost in a crash, or deleted by hand) so the history does not
+// offer them for download.
+func forgetMissingArchives(ctx context.Context, db *store.Store, directory string) error {
+	names, err := db.RetainedBackupFiles(ctx)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		if !ValidArchiveName(name) {
+			continue
+		}
+		_, err := os.Lstat(filepath.Join(directory, name))
+		if err == nil {
+			continue
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		slog.Warn("A retained backup archive is missing from the backup directory", "file", name)
+		if err := db.MarkBackupMissing(ctx, name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func prune(ctx context.Context, db *store.Store, directory string) error {

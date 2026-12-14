@@ -864,5 +864,20 @@
   "Shared vaults of this organization that you own or have a grant for. Reacher CM creates and shares them.": "Споделени трезори на тази организация, които притежавате или до които имате достъп. Създават се и се споделят в Reacher CM.",
   "You have no shared vaults in this organization.": "Нямате споделени трезори в тази организация.",
   "Issue a new code when the agent must be linked again, for example after reinstalling it.": "Издайте нов код, когато агентът трябва да бъде свързан отново, например след преинсталиране.",
-  "Removing the agent stops its connections within a minute.": "Премахването на агента прекратява връзките му до една минута."
+  "Removing the agent stops its connections within a minute.": "Премахването на агента прекратява връзките му до една минута.",
+  "Missing": "Липсва",
+  "The archive was missing from the backup directory when the backup worker started.": "Архивът липсваше в папката с резервни копия при стартиране на услугата за резервни копия.",
+  "The worker stopped before finishing.": "Услугата спря, преди да завърши.",
+  "Could not create a temporary archive in the backup directory.": "Не може да се създаде временен архив в папката с резервни копия.",
+  "Database dump timed out.": "Времето за дъмп на базата данни изтече.",
+  "PostgreSQL dump failed. Check database access and disk space.": "Дъмпът на PostgreSQL е неуспешен. Проверете достъпа до базата данни и мястото на диска.",
+  "Could not flush the archive to disk.": "Архивът не може да бъде записан на диска.",
+  "The archive is empty or could not be read.": "Архивът е празен или не може да бъде прочетен.",
+  "Could not close the archive.": "Архивът не може да бъде затворен.",
+  "The archive did not pass the PostgreSQL catalog check.": "Архивът не премина проверката на каталога на PostgreSQL.",
+  "The backup was interrupted.": "Резервното копиране беше прекъснато.",
+  "Could not set archive permissions.": "Правата на архива не могат да бъдат зададени.",
+  "Could not record the verified archive before publishing it.": "Провереният архив не може да бъде записан преди публикуването му.",
+  "Could not publish the verified archive.": "Провереният архив не може да бъде публикуван.",
+  "Could not flush the backup directory to disk.": "Папката с резервни копия не може да бъде записана на диска."
 }

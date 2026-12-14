@@ -864,5 +864,20 @@
   "Shared vaults of this organization that you own or have a grant for. Reacher CM creates and shares them.": "Voûtes partagées de cette organisation dont vous êtes propriétaire ou auxquelles vous avez accès. Elles sont créées et partagées dans Reacher CM.",
   "You have no shared vaults in this organization.": "Vous n’avez aucune voûte partagée dans cette organisation.",
   "Issue a new code when the agent must be linked again, for example after reinstalling it.": "Émettez un nouveau code lorsque l’agent doit être relié à nouveau, par exemple après sa réinstallation.",
-  "Removing the agent stops its connections within a minute.": "La suppression de l’agent arrête ses connexions en moins d’une minute."
+  "Removing the agent stops its connections within a minute.": "La suppression de l’agent arrête ses connexions en moins d’une minute.",
+  "Missing": "Manquante",
+  "The archive was missing from the backup directory when the backup worker started.": "L’archive était absente du dossier des sauvegardes au démarrage du service de sauvegarde.",
+  "The worker stopped before finishing.": "Le service s’est arrêté avant la fin.",
+  "Could not create a temporary archive in the backup directory.": "Impossible de créer une archive temporaire dans le dossier des sauvegardes.",
+  "Database dump timed out.": "Le vidage de la base de données a expiré.",
+  "PostgreSQL dump failed. Check database access and disk space.": "Le vidage PostgreSQL a échoué. Vérifiez l’accès à la base de données et l’espace disque.",
+  "Could not flush the archive to disk.": "Impossible d’écrire l’archive sur le disque.",
+  "The archive is empty or could not be read.": "L’archive est vide ou illisible.",
+  "Could not close the archive.": "Impossible de fermer l’archive.",
+  "The archive did not pass the PostgreSQL catalog check.": "L’archive n’a pas passé la vérification du catalogue PostgreSQL.",
+  "The backup was interrupted.": "La sauvegarde a été interrompue.",
+  "Could not set archive permissions.": "Impossible de définir les autorisations de l’archive.",
+  "Could not record the verified archive before publishing it.": "Impossible d’enregistrer l’archive vérifiée avant sa publication.",
+  "Could not publish the verified archive.": "Impossible de publier l’archive vérifiée.",
+  "Could not flush the backup directory to disk.": "Impossible d’écrire le dossier des sauvegardes sur le disque."
 }

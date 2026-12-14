@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/rsipka/ReacherCM-Sync/internal/store"
 )
 
 func TestAdminBackups(t *testing.T) {
@@ -170,6 +171,21 @@ func TestAdminBackups(t *testing.T) {
 	get(admin, downloadPath, http.StatusNotFound)
 	if strings.Contains(get(admin, backupsPath, http.StatusOK), downloadPath) {
 		t.Fatal("pruned backup shows a download link")
+	}
+	var lost int64
+	if err := conn.QueryRow(ctx, `INSERT INTO backup_runs (trigger) VALUES ('manual') RETURNING id`).Scan(&lost); err != nil {
+		t.Fatal(err)
+	}
+	lostName := fmt.Sprintf("reacher-sync-20261128T000000.000000000Z-%019d.dump", lost)
+	if err := db.FinishBackup(ctx, lost, lostName, 10, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MarkBackupMissing(ctx, lostName); err != nil {
+		t.Fatal(err)
+	}
+	if body := get(admin, backupsPath, http.StatusOK); !strings.Contains(body, ">Missing<") ||
+		!strings.Contains(body, store.BackupArchiveMissing) || strings.Contains(body, fmt.Sprintf("%s/%d/download", backupsPath, lost)) {
+		t.Fatal("a missing archive is not shown as missing")
 	}
 
 	form.Set("revision", "0")

@@ -864,5 +864,20 @@
   "Shared vaults of this organization that you own or have a grant for. Reacher CM creates and shares them.": "Κοινόχρηστα θησαυροφυλάκια αυτού του οργανισμού που σας ανήκουν ή στα οποία έχετε πρόσβαση. Δημιουργούνται και κοινοποιούνται στο Reacher CM.",
   "You have no shared vaults in this organization.": "Δεν έχετε κοινόχρηστα θησαυροφυλάκια σε αυτόν τον οργανισμό.",
   "Issue a new code when the agent must be linked again, for example after reinstalling it.": "Εκδώστε νέο κωδικό όταν ο πράκτορας πρέπει να συνδεθεί ξανά, για παράδειγμα μετά από επανεγκατάσταση.",
-  "Removing the agent stops its connections within a minute.": "Η αφαίρεση του πράκτορα τερματίζει τις συνδέσεις του μέσα σε ένα λεπτό."
+  "Removing the agent stops its connections within a minute.": "Η αφαίρεση του πράκτορα τερματίζει τις συνδέσεις του μέσα σε ένα λεπτό.",
+  "Missing": "Λείπει",
+  "The archive was missing from the backup directory when the backup worker started.": "Το αρχείο έλειπε από τον φάκελο αντιγράφων όταν ξεκίνησε η υπηρεσία αντιγράφων ασφαλείας.",
+  "The worker stopped before finishing.": "Η υπηρεσία σταμάτησε πριν ολοκληρωθεί.",
+  "Could not create a temporary archive in the backup directory.": "Δεν ήταν δυνατή η δημιουργία προσωρινού αρχείου στον φάκελο αντιγράφων.",
+  "Database dump timed out.": "Η εξαγωγή της βάσης δεδομένων έληξε.",
+  "PostgreSQL dump failed. Check database access and disk space.": "Η εξαγωγή PostgreSQL απέτυχε. Ελέγξτε την πρόσβαση στη βάση δεδομένων και τον χώρο στον δίσκο.",
+  "Could not flush the archive to disk.": "Δεν ήταν δυνατή η εγγραφή του αρχείου στον δίσκο.",
+  "The archive is empty or could not be read.": "Το αρχείο είναι κενό ή δεν ήταν δυνατή η ανάγνωσή του.",
+  "Could not close the archive.": "Δεν ήταν δυνατό το κλείσιμο του αρχείου.",
+  "The archive did not pass the PostgreSQL catalog check.": "Το αρχείο δεν πέρασε τον έλεγχο καταλόγου PostgreSQL.",
+  "The backup was interrupted.": "Η δημιουργία αντιγράφου διακόπηκε.",
+  "Could not set archive permissions.": "Δεν ήταν δυνατός ο ορισμός δικαιωμάτων του αρχείου.",
+  "Could not record the verified archive before publishing it.": "Δεν ήταν δυνατή η καταγραφή του επαληθευμένου αρχείου πριν από τη δημοσίευσή του.",
+  "Could not publish the verified archive.": "Δεν ήταν δυνατή η δημοσίευση του επαληθευμένου αρχείου.",
+  "Could not flush the backup directory to disk.": "Δεν ήταν δυνατή η εγγραφή του φακέλου αντιγράφων στον δίσκο."
 }

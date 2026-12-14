@@ -192,6 +192,30 @@ func (s *Store) MarkBackupPruned(ctx context.Context, name string) error {
 	return err
 }
 
+// BackupArchiveMissing is the detail of a succeeded run whose archive the
+// worker did not find in the backup directory when it started.
+const BackupArchiveMissing = "The archive was missing from the backup directory when the backup worker started."
+
+// Missing reports a succeeded run whose archive was not found later.
+func (r BackupRun) Missing() bool {
+	return r.Status == "succeeded" && !r.Retained && r.Detail == BackupArchiveMissing
+}
+
+func (s *Store) RetainedBackupFiles(ctx context.Context) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT filename FROM backup_runs
+        WHERE retained AND status='succeeded' AND filename IS NOT NULL ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+func (s *Store) MarkBackupMissing(ctx context.Context, name string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE backup_runs SET retained=false, detail=$2 WHERE filename=$1 AND retained`,
+		name, BackupArchiveMissing)
+	return err
+}
+
 func (s *Store) TrimBackupHistory(ctx context.Context) error {
 	_, err := s.pool.Exec(ctx, `DELETE FROM backup_runs WHERE NOT retained AND id < (SELECT min(id)
 		FROM (SELECT id FROM backup_runs ORDER BY id DESC LIMIT 100) AS recent)`)
