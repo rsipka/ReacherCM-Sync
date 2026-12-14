@@ -87,12 +87,25 @@ func (p *Portal) getVaultBundle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { <-p.bundleSlots }()
+	var cached []string
+	for _, line := range r.Header.Values("If-None-Match") {
+		for item := range strings.SplitSeq(line, ",") {
+			tag := strings.TrimSpace(item)
+			if tag == "*" {
+				cached = []string{"*"}
+				break
+			}
+			if tag = strings.TrimPrefix(tag, "W/"); vaultETag.MatchString(tag) {
+				cached = append(cached, tag)
+			}
+		}
+	}
 	var bundle store.VaultBundle
 	var err error
 	if org == "" {
-		bundle, err = p.store.ReadVaultBundle(r.Context(), token, id)
+		bundle, err = p.store.ReadVaultBundle(r.Context(), token, id, cached)
 	} else {
-		bundle, err = p.store.ReadSharedVault(r.Context(), token, org, id)
+		bundle, err = p.store.ReadSharedVault(r.Context(), token, org, id, cached)
 	}
 	switch {
 	case errors.Is(err, store.ErrDeviceToken):
@@ -117,12 +130,9 @@ func (p *Portal) getVaultBundle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("ETag", bundle.ETag)
-	for _, tag := range strings.Split(strings.Join(r.Header.Values("If-None-Match"), ","), ",") {
-		tag = strings.TrimSpace(tag)
-		if tag == "*" || strings.TrimPrefix(tag, "W/") == bundle.ETag {
-			w.WriteHeader(http.StatusNotModified)
-			return
-		}
+	if bundle.Bytes == nil {
+		w.WriteHeader(http.StatusNotModified)
+		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	bundleDeadline(w, false, int64(len(bundle.Bytes)))

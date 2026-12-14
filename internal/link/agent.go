@@ -372,14 +372,13 @@ func (a *Agent) serveStream(ctx context.Context, id string) {
 		a.logger().Warn("Could not open a stream from the hub", "error", err.Error())
 		return
 	}
-	ws.SetReadLimit(readLimit)
 	streamCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	go keepAlive(streamCtx, ws)
 	a.mu.Lock()
 	tlsConfig := a.tls
 	a.mu.Unlock()
-	conn := tls.Server(websocket.NetConn(streamCtx, ws, websocket.MessageBinary), tlsConfig)
+	conn := tls.Server(streamConn(streamCtx, ws, readLimit), tlsConfig)
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(15 * time.Second))
 	if err := conn.HandshakeContext(streamCtx); err != nil {
@@ -488,8 +487,7 @@ func DialAgent(ctx context.Context, client *http.Client, hubURL, pass string, ag
 		}
 		return nil, err
 	}
-	ws.SetReadLimit(readLimit)
-	conn := tls.Client(websocket.NetConn(context.WithoutCancel(ctx), ws, websocket.MessageBinary), PinnedTLSConfig(agentKey))
+	conn := tls.Client(streamConn(context.WithoutCancel(ctx), ws, readLimit), PinnedTLSConfig(agentKey))
 	if deadline, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(deadline)
 	}

@@ -17,6 +17,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 )
 
 func TestAllowList(t *testing.T) {
@@ -389,5 +391,39 @@ func TestAgentNetworks(t *testing.T) {
 	hub.AgentNetworks = []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24")}
 	if got := status(); got != http.StatusForbidden {
 		t.Fatalf("hub-wide list ignored: HTTP %d", got)
+	}
+}
+
+func TestStreamMessageLimit(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ws, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer ws.CloseNow()
+		for _, data := range []string{"abcd", "efgh", "123456"} {
+			if err := ws.Write(ctx, websocket.MessageBinary, []byte(data)); err != nil {
+				t.Error(err)
+				return
+			}
+		}
+		_, _, _ = ws.Read(ctx)
+	}))
+	defer server.Close()
+	ws, _, err := websocket.Dial(ctx, server.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+	conn := streamConn(ctx, ws, 4)
+	var allowed [8]byte
+	if _, err := io.ReadFull(conn, allowed[:]); err != nil || string(allowed[:]) != "abcdefgh" {
+		t.Fatalf("limit must apply per message: %v", err)
+	}
+	if _, err := io.Copy(io.Discard, conn); !errors.Is(err, websocket.ErrMessageTooBig) {
+		t.Fatalf("expected the message limit, got %v", err)
 	}
 }

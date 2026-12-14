@@ -34,6 +34,25 @@ func organizationDevice(ctx context.Context, tx pgx.Tx, token, org string) (Acco
 	return account, err
 }
 
+// Readers can share the organization lock. Membership and grant changes
+// still take FOR UPDATE, so neither can change during an authorized read.
+func organizationReader(ctx context.Context, tx pgx.Tx, token, org string) (Account, error) {
+	account, _, err := deviceAccount(ctx, tx, token)
+	if err != nil {
+		return Account{}, err
+	}
+	var id string
+	err = tx.QueryRow(ctx, `SELECT id FROM organizations WHERE id=$1 FOR SHARE`, org).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Account{}, ErrOrganization
+	}
+	if err != nil {
+		return Account{}, err
+	}
+	_, err = organizationRole(ctx, tx, org, account.ID)
+	return account, err
+}
+
 func sharedVaultRole(ctx context.Context, tx pgx.Tx, org, vault string, accountID int64) (string, error) {
 	var role string
 	err := tx.QueryRow(ctx, `SELECT CASE WHEN v.owner_account_id=$3 THEN 'owner' ELSE g.role END
@@ -58,7 +77,7 @@ func (s *Store) DeviceOrganizations(ctx context.Context, token string) ([]Organi
 func (s *Store) SharedVaults(ctx context.Context, token, org string) ([]SharedVault, error) {
 	vaults := []SharedVault{}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		account, err := organizationDevice(ctx, tx, token, org)
+		account, err := organizationReader(ctx, tx, token, org)
 		if err != nil {
 			return err
 		}
@@ -227,18 +246,22 @@ func (s *Store) CanWriteSharedVault(ctx context.Context, token, org, vault strin
 	})
 }
 
-func (s *Store) ReadSharedVault(ctx context.Context, token, org, vault string) (VaultBundle, error) {
+// ReadSharedVault returns nil Bytes for a cached revision. Select the payload
+// conditionally in the same snapshot as its revision and restore flag.
+func (s *Store) ReadSharedVault(ctx context.Context, token, org, vault string, cached []string) (VaultBundle, error) {
 	var bundle VaultBundle
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		account, err := organizationDevice(ctx, tx, token, org)
+		account, err := organizationReader(ctx, tx, token, org)
 		if err != nil {
 			return err
 		}
 		if _, err := sharedVaultRole(ctx, tx, org, vault, account.ID); err != nil {
 			return err
 		}
-		err = tx.QueryRow(ctx, `SELECT etag,bundle,was_restored FROM organization_vaults
-			WHERE organization_id=$1 AND vault_id=$2 AND bundle IS NOT NULL`, org, vault).Scan(&bundle.ETag, &bundle.Bytes, &bundle.WasRestored)
+		err = tx.QueryRow(ctx, `SELECT etag,
+			CASE WHEN etag=ANY($3::text[]) OR '*'=ANY($3::text[]) THEN NULL ELSE bundle END,
+			was_restored FROM organization_vaults
+			WHERE organization_id=$1 AND vault_id=$2 AND bundle IS NOT NULL`, org, vault, cached).Scan(&bundle.ETag, &bundle.Bytes, &bundle.WasRestored)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrVaultBundleMissing
 		}

@@ -229,12 +229,16 @@ func TestDeviceEnrollment(t *testing.T) {
 	if body, tag := getBundle(second.Access, "", http.StatusOK); body != encrypted || tag != oldETag || !vaultETag.MatchString(tag) {
 		t.Fatal("bundle did not round trip byte for byte")
 	}
-	getBundle(second.Access, "W/"+oldETag, http.StatusNotModified)
+	for _, match := range []string{"W/" + oldETag, "*", `"old", ` + oldETag} {
+		if body, tag := getBundle(second.Access, match, http.StatusNotModified); body != "" || tag != oldETag {
+			t.Fatal("conditional download lost the revision or returned data")
+		}
+	}
 	putBundle(vault, second.Access, "If-None-Match", "*", "duplicate", http.StatusPreconditionFailed)
 	putBundle(otherVault, second.Access, "If-None-Match", "*", "different id", http.StatusConflict)
 	newETag := putBundle(vault, first.Access, "If-Match", oldETag, "updated opaque data", http.StatusNoContent)
 	putBundle(vault, second.Access, "If-Match", oldETag, "stale opaque data", http.StatusPreconditionFailed)
-	if body, tag := getBundle(second.Access, "", http.StatusOK); body != "updated opaque data" || tag != newETag || tag == oldETag {
+	if body, tag := getBundle(second.Access, oldETag, http.StatusOK); body != "updated opaque data" || tag != newETag || tag == oldETag {
 		t.Fatal("stale write replaced the newer bundle")
 	}
 	listed, _ := bundle(http.MethodGet, "/api/v1/vaults", second.Access, "", "", "", http.StatusOK)
@@ -441,7 +445,7 @@ func TestDeviceEnrollment(t *testing.T) {
 	refresh(first.Refresh, http.StatusBadRequest)
 	getBundle(first.Access, "", http.StatusUnauthorized)
 	putBundle(vault, first.Access, "If-Match", newETag, "revoked", http.StatusUnauthorized)
-	if body, _ := getBundle(second.Access, "", http.StatusOK); body != "updated opaque data" {
+	if body, _ := getBundle(second.Access, oldETag, http.StatusOK); body != "updated opaque data" {
 		t.Fatal("revocation affected a different device or modified the bundle")
 	}
 	preferences(native, get, first.Access, "", http.StatusUnauthorized)

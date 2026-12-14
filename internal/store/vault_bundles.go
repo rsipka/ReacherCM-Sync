@@ -38,15 +38,19 @@ func (s *Store) VaultIDs(ctx context.Context, token string) ([]string, error) {
 	return ids, err
 }
 
-func (s *Store) ReadVaultBundle(ctx context.Context, token, vault string) (VaultBundle, error) {
+// ReadVaultBundle returns nil Bytes for a cached revision. Select the payload
+// conditionally in the same snapshot as its revision and restore flag.
+func (s *Store) ReadVaultBundle(ctx context.Context, token, vault string, cached []string) (VaultBundle, error) {
 	var bundle VaultBundle
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		account, _, err := deviceAccount(ctx, tx, token)
 		if err != nil {
 			return err
 		}
-		err = tx.QueryRow(ctx, `SELECT etag,bundle,was_restored FROM personal_vault_bundles WHERE account_id=$1 AND vault_id=$2`,
-			account.ID, vault).Scan(&bundle.ETag, &bundle.Bytes, &bundle.WasRestored)
+		err = tx.QueryRow(ctx, `SELECT etag,
+			CASE WHEN etag=ANY($3::text[]) OR '*'=ANY($3::text[]) THEN NULL ELSE bundle END,
+			was_restored FROM personal_vault_bundles WHERE account_id=$1 AND vault_id=$2`,
+			account.ID, vault, cached).Scan(&bundle.ETag, &bundle.Bytes, &bundle.WasRestored)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrVaultBundleMissing
 		}
