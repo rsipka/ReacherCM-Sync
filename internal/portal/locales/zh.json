@@ -56,7 +56,6 @@
   "Awaiting verification: {0}": "等待验证:{0}",
   "Back to account": "返回账户",
   "Back to devices": "返回设备",
-  "Back to organization": "回到组织",
   "Back to organizations": "回到组织",
   "Back to sign in": "返回登录",
   "Back to users": "返回给用户",
@@ -791,7 +790,6 @@
   "viewer": "查看器",
   "writer": "作家",
   "{0} ({1} synced)": "{0}（{1} 已同步）",
-  "{0} audit log": "{0} 审计日志",
   "{0} bytes": "{0} 字节",
   "{0} will lose access to this sync server. Data already downloaded stays on the installation.": "{0} 将失去对此同步服务器的访问权限。 已下载的数据已保存在安装中。",
   "Atuin history from this computer": "本机的 Atuin 历史",
@@ -852,7 +850,6 @@
   "This organization has reached its agent limit.": "此组织已达到代理数量上限。",
   "Waiting to be linked": "等待关联",
   "Who can use it": "谁可以使用",
-  "{0} · Reacher Link agents": "{0} · Reacher Link 代理",
   "Agent addresses": "代理地址",
   "Public IP addresses or networks the agent may connect from, such as 203.0.113.7 or 198.51.100.0/24. Leave empty to allow any address.": "代理可以从中连接的公网 IP 地址或网络，例如 203.0.113.7 或 198.51.100.0/24。留空则允许任何地址。",
   "The agent address list is too long.": "代理地址列表过长。",
@@ -861,5 +858,11 @@
   "Show on phones and tablets": "在手机和平板上显示",
   "The web app needs two-factor sign-in or a passkey on your account. Set one up under Account, then sign in again.": "网页版需要您的账户开启两步登录或拥有通行密钥。请在“账户”中设置后重新登录。",
   "Web app": "网页版",
-  "Open Reacher CM in your browser": "在浏览器中打开 Reacher CM"
+  "Open Reacher CM in your browser": "在浏览器中打开 Reacher CM",
+  "Organization sections": "组织分区",
+  "Reacher Link sections": "Reacher Link 分区",
+  "Shared vaults of this organization that you own or have a grant for. Reacher CM creates and shares them.": "此组织中由您拥有或已授予您访问权限的共享金库。它们在 Reacher CM 中创建和共享。",
+  "You have no shared vaults in this organization.": "您在此组织中没有共享金库。",
+  "Issue a new code when the agent must be linked again, for example after reinstalling it.": "当代理需要重新关联时（例如重新安装后），请签发新代码。",
+  "Removing the agent stops its connections within a minute.": "移除代理后，其连接会在一分钟内停止。"
 }

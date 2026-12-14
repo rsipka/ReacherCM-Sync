@@ -15,9 +15,9 @@ Reacher CM ──WSS──► link hub (Sync server) ◄──WSS── reacherl
 
 ## Add an agent
 
-Organization owners and admins manage agents under **Organizations → Reacher Link agents** in the portal.
+Organization owners and admins manage agents on the **Reacher Link agents** tab of an organization in the portal. Each agent has its own page with its settings, a new linking code and removal.
 
-1. Choose **Add agent**. Give it a name, a mode, its rules and who may use it.
+1. Open the **Add an agent** tab. Give it a name, a mode, its rules and who may use it.
 2. Copy the one-time code from the next page. It is valid for 15 minutes.
 3. Run one of the shown commands inside the network.
 

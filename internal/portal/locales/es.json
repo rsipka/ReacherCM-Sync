@@ -56,7 +56,6 @@
   "Awaiting verification: {0}": "A la espera de la verificación: {0}",
   "Back to account": "Volver a la cuenta",
   "Back to devices": "Volver a los dispositivos",
-  "Back to organization": "Volver a la organización",
   "Back to organizations": "Volver a las organizaciones",
   "Back to sign in": "Volver a iniciar sesión",
   "Back to users": "Volver a los usuarios",
@@ -791,7 +790,6 @@
   "viewer": "El espectador",
   "writer": "Escritor",
   "{0} ({1} synced)": "{0} ({1} sincronizado)",
-  "{0} audit log": "{0} registro de auditoría",
   "{0} bytes": "{0} bytes",
   "{0} will lose access to this sync server. Data already downloaded stays on the installation.": "{0} perderá el acceso a este servidor de sincronización. Los datos ya descargados permanecen en la instalación.",
   "Atuin history from this computer": "Historial de Atuin de este equipo",
@@ -852,7 +850,6 @@
   "This organization has reached its agent limit.": "Esta organización alcanzó su límite de agentes.",
   "Waiting to be linked": "Esperando vinculación",
   "Who can use it": "Quién puede usarlo",
-  "{0} · Reacher Link agents": "{0} · Agentes de Reacher Link",
   "Agent addresses": "Direcciones del agente",
   "Public IP addresses or networks the agent may connect from, such as 203.0.113.7 or 198.51.100.0/24. Leave empty to allow any address.": "Direcciones IP públicas o redes desde las que el agente puede conectarse, como 203.0.113.7 o 198.51.100.0/24. Déjelo vacío para permitir cualquier dirección.",
   "The agent address list is too long.": "La lista de direcciones del agente es demasiado larga.",
@@ -861,5 +858,11 @@
   "Show on phones and tablets": "Mostrar en móviles y tabletas",
   "The web app needs two-factor sign-in or a passkey on your account. Set one up under Account, then sign in again.": "La aplicación web requiere inicio de sesión en dos pasos o una llave de acceso en su cuenta. Configure uno en Cuenta y vuelva a iniciar sesión.",
   "Web app": "Aplicación web",
-  "Open Reacher CM in your browser": "Abrir Reacher CM en el navegador"
+  "Open Reacher CM in your browser": "Abrir Reacher CM en el navegador",
+  "Organization sections": "Secciones de la organización",
+  "Reacher Link sections": "Secciones de Reacher Link",
+  "Shared vaults of this organization that you own or have a grant for. Reacher CM creates and shares them.": "Bóvedas compartidas de esta organización que posees o a las que tienes acceso. Se crean y comparten en Reacher CM.",
+  "You have no shared vaults in this organization.": "No tienes bóvedas compartidas en esta organización.",
+  "Issue a new code when the agent must be linked again, for example after reinstalling it.": "Emite un código nuevo cuando haya que volver a vincular el agente, por ejemplo tras reinstalarlo.",
+  "Removing the agent stops its connections within a minute.": "Al quitar el agente, sus conexiones se cierran en menos de un minuto."
 }

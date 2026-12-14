@@ -74,13 +74,35 @@ func (p *Portal) createOrganization(w http.ResponseWriter, r *http.Request, acco
 }
 
 func (p *Portal) viewOrganization(w http.ResponseWriter, r *http.Request, account store.Account) {
-	data := page{}
+	data := page{OrgSection: "members"}
 	if account.ServerAdmin && r.URL.Query().Get("saved") == "renamed" {
 		data.Message = "Organization renamed."
 	}
 	p.renderOrganization(w, r, account, http.StatusOK, data)
 }
 
+func (p *Portal) organizationInvitePage(w http.ResponseWriter, r *http.Request, account store.Account) {
+	p.renderOrganization(w, r, account, http.StatusOK, page{OrgSection: "invite"})
+}
+
+func (p *Portal) organizationAdminPage(w http.ResponseWriter, r *http.Request, account store.Account) {
+	if !account.ServerAdmin {
+		http.NotFound(w, r)
+		return
+	}
+	data := page{OrgSection: "admin"}
+	if r.URL.Query().Get("saved") == "renamed" {
+		data.Message = "Organization renamed."
+	}
+	p.renderOrganization(w, r, account, http.StatusOK, data)
+}
+
+func (p *Portal) organizationVaults(w http.ResponseWriter, r *http.Request, account store.Account) {
+	p.renderOrganization(w, r, account, http.StatusOK, page{OrgSection: "vaults"})
+}
+
+// renderOrganization shows one organization tab. Server administrators who
+// are not members only get the administration tab.
 func (p *Portal) renderOrganization(w http.ResponseWriter, r *http.Request, account store.Account, status int, data page) {
 	id := r.PathValue("org")
 	if !vaultID.MatchString(id) {
@@ -92,6 +114,9 @@ func (p *Portal) renderOrganization(w http.ResponseWriter, r *http.Request, acco
 		organizationPageError(w, r, err)
 		return
 	}
+	if data.OrgSection == "" {
+		data.OrgSection = "members"
+	}
 	if account.ServerAdmin {
 		summary, err := p.store.AdminOrganization(r.Context(), id)
 		if err != nil {
@@ -100,6 +125,27 @@ func (p *Portal) renderOrganization(w http.ResponseWriter, r *http.Request, acco
 		}
 		data.AdminOrganization = &summary
 		org.Name = summary.Name
+		if org.Role == "" {
+			data.OrgSection = "admin"
+		}
+	}
+	switch data.OrgSection {
+	case "invite":
+		if org.Role != "owner" && org.Role != "admin" {
+			organizationPageError(w, r, store.ErrOrganizationRole)
+			return
+		}
+	case "vaults":
+		vaults, err := p.store.VaultStatuses(r.Context(), account.ID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		for _, vault := range vaults {
+			if vault.OrganizationID == id {
+				data.VaultStatuses = append(data.VaultStatuses, vault)
+			}
+		}
 	}
 	data.TitleName, data.View, data.Session = org.Name, "organization", account.Username
 	data.Organization, data.OrgMembers = org, members
@@ -128,7 +174,7 @@ func (p *Portal) issueOrganizationInvite(w http.ResponseWriter, r *http.Request,
 	link := *p.publicURL
 	link.Path = "/organizations/join"
 	link.Fragment = token
-	p.renderOrganization(w, r, account, http.StatusOK, page{InviteURL: link.String()})
+	p.renderOrganization(w, r, account, http.StatusOK, page{OrgSection: "invite", InviteURL: link.String()})
 }
 
 func (p *Portal) joinOrganizationPage(w http.ResponseWriter, r *http.Request) {
@@ -258,11 +304,16 @@ func (p *Portal) organizationAudit(w http.ResponseWriter, r *http.Request, accou
 			return
 		}
 	}
-	name, events, next, err := p.store.OrganizationAudit(r.Context(), org, account.ID, before)
+	organization, _, err := p.store.Organization(r.Context(), org, account.ID)
 	if err != nil {
 		organizationPageError(w, r, err)
 		return
 	}
-	p.render(w, r, http.StatusOK, page{Title: "{0} audit log", TitleName: name, View: "organization-audit",
-		Session: account.Username, Organization: store.Organization{ID: org}, AuditEvents: events, AuditNext: next})
+	_, events, next, err := p.store.OrganizationAudit(r.Context(), org, account.ID, before)
+	if err != nil {
+		organizationPageError(w, r, err)
+		return
+	}
+	p.render(w, r, http.StatusOK, page{TitleName: organization.Name, View: "organization-audit", OrgSection: "audit",
+		Session: account.Username, Organization: organization, AuditEvents: events, AuditNext: next})
 }

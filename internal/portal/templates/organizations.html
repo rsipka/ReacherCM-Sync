@@ -53,48 +53,95 @@
   {{end}}
 {{end}}
 
-{{define "organization"}}
+{{define "organization-nav"}}
   <p><a href="/organizations">{{$.T "Back to organizations"}}</a></p>
-  {{if .Organization.Role}}
-    <p class="muted">{{$.T "Your role · {0}" ($.T .Organization.Role)}}</p>
-    {{if ne .Organization.Role "member"}}<p><a href="/organizations/{{.Organization.ID}}/audit">{{$.T "Audit log"}}</a> · <a href="/organizations/{{.Organization.ID}}/link">{{$.T "Reacher Link agents"}}</a></p>{{end}}
-    <h2>{{$.T "Members"}}</h2>
-    <ul class="device-list">
-      {{range .OrgMembers}}
-        <li>
-          <strong>{{.Username}}</strong> <span class="muted">· {{$.T .Role}}</span>
-          {{if and (ne .Role "owner") (or (eq $.Organization.Role "owner") (and (eq $.Organization.Role "admin") (eq .Role "member")))}}
-            <form class="actions" action="/organizations/{{$.Organization.ID}}/members" method="post">
-              {{template "csrf" $}}
-              <input type="hidden" name="username" value="{{.Username}}">
-              {{if eq $.Organization.Role "owner"}}
-                {{if eq .Role "admin"}}
-                  <button class="button secondary" name="role" value="member" type="submit">{{$.T "Make member"}}</button>
-                {{else}}
-                  <button class="button secondary" name="role" value="admin" type="submit">{{$.T "Make admin"}}</button>
-                {{end}}
+  <nav class="links" aria-label="{{$.T "Organization sections"}}">
+    {{if .Organization.Role}}
+      <a href="/organizations/{{.Organization.ID}}"{{if eq .OrgSection "members"}} aria-current="page"{{end}}>{{template "nav-icon" "users"}}{{$.T "Members"}}</a>
+      <a href="/organizations/{{.Organization.ID}}/vaults"{{if eq .OrgSection "vaults"}} aria-current="page"{{end}}>{{template "nav-icon" "vaults"}}{{$.T "Shared vaults"}}</a>
+      {{if ne .Organization.Role "member"}}
+        <a href="/organizations/{{.Organization.ID}}/invite"{{if eq .OrgSection "invite"}} aria-current="page"{{end}}>{{template "nav-icon" "email"}}{{$.T "Invite a member"}}</a>
+        <a href="/organizations/{{.Organization.ID}}/link"{{if eq .OrgSection "agents"}} aria-current="page"{{end}}>{{template "nav-icon" "link"}}{{$.T "Reacher Link agents"}}</a>
+        <a href="/organizations/{{.Organization.ID}}/audit"{{if eq .OrgSection "audit"}} aria-current="page"{{end}}>{{template "nav-icon" "audit"}}{{$.T "Audit log"}}</a>
+      {{end}}
+    {{end}}
+    {{if .ServerAdmin}}
+      <a href="/organizations/{{.Organization.ID}}/admin"{{if eq .OrgSection "admin"}} aria-current="page"{{end}}>{{template "nav-icon" "settings"}}{{$.T "Server administration"}}</a>
+    {{end}}
+  </nav>
+{{end}}
+
+{{define "organization"}}
+  {{if eq .OrgSection "admin"}}
+    {{if .AdminOrganization}}{{template "organization-server-administration" .}}{{end}}
+  {{else if eq .OrgSection "vaults"}}
+    {{template "organization-vaults" .}}
+  {{else if eq .OrgSection "invite"}}
+    {{template "organization-invite" .}}
+  {{else}}
+    {{template "organization-members" .}}
+  {{end}}
+{{end}}
+
+{{define "organization-members"}}
+  <p class="muted">{{$.T "Your role · {0}" ($.T .Organization.Role)}}</p>
+  <h2>{{$.T "Members"}}</h2>
+  <ul class="device-list">
+    {{range .OrgMembers}}
+      <li>
+        <strong>{{.Username}}</strong> <span class="muted">· {{$.T .Role}}</span>
+        {{if and (ne .Role "owner") (or (eq $.Organization.Role "owner") (and (eq $.Organization.Role "admin") (eq .Role "member")))}}
+          <form class="actions" action="/organizations/{{$.Organization.ID}}/members" method="post">
+            {{template "csrf" $}}
+            <input type="hidden" name="username" value="{{.Username}}">
+            {{if eq $.Organization.Role "owner"}}
+              {{if eq .Role "admin"}}
+                <button class="button secondary" name="role" value="member" type="submit">{{$.T "Make member"}}</button>
+              {{else}}
+                <button class="button secondary" name="role" value="admin" type="submit">{{$.T "Make admin"}}</button>
               {{end}}
-              <button class="button secondary" name="role" value="remove" type="submit">{{$.T "Remove access"}}</button>
-            </form>
-          {{end}}
+            {{end}}
+            <button class="button secondary" name="role" value="remove" type="submit">{{$.T "Remove access"}}</button>
+          </form>
+        {{end}}
+      </li>
+    {{end}}
+  </ul>
+{{end}}
+
+{{define "organization-invite"}}
+  <h2>{{$.T "Invite a member"}}</h2>
+  <p class="muted">{{$.T "Generate a one-time link for the username you want to invite."}}</p>
+  <form class="fields account-form" action="/organizations/{{.Organization.ID}}/invites" method="post">
+    {{template "csrf" .}}
+    <div><label for="invite-username">{{$.T "Recipient username"}}</label><input id="invite-username" name="username" maxlength="32" required></div>
+    <button class="button primary" type="submit">{{$.T "Generate invitation"}}</button>
+  </form>
+  {{if .InviteURL}}
+    <p class="notice success" role="status">{{$.T "Invitation created. Share it privately. It expires in 24 hours."}}</p>
+    <p><label for="invitation-link">{{$.T "Invitation link"}}</label><input id="invitation-link" type="url" value="{{.InviteURL}}" readonly></p>
+  {{end}}
+{{end}}
+
+{{define "organization-vaults"}}
+  <p class="muted">{{$.T "Shared vaults of this organization that you own or have a grant for. Reacher CM creates and shares them."}}</p>
+  {{if .VaultStatuses}}
+    <ul class="vault-grid">
+      {{range .VaultStatuses}}
+        <li class="vault-card">
+          <div class="card-header">
+            <h2>{{template "vault-title" (localizedVault $.Locale .)}}</h2>
+            <span class="badge">{{$.T .Role}}</span>
+          </div>
+          <dl class="vault-meta"><div><dt>{{$.T "Last upload"}}</dt><dd>{{template "vault-upload" (localizedVault $.Locale .)}}</dd></div><div><dt>{{$.T "Bundle size"}}</dt><dd title="{{$.T "{0} bytes" .BundleBytes}}">{{bundleSize $.Locale .BundleBytes}}</dd></div></dl>
+          {{if .RotationRequired}}<p class="notice warning">{{$.T "Uploads paused pending key rotation."}}</p>{{end}}
+          <a class="button secondary compact button-link" href="{{template "vault-path" .}}/devices">{{if eq .Role "owner"}}{{$.T "Manage vault"}}{{else}}{{$.T "View device status"}}{{end}}</a>
         </li>
       {{end}}
     </ul>
-    {{if ne .Organization.Role "member"}}
-      <h2>{{$.T "Invite a member"}}</h2>
-      <p class="muted">{{$.T "Generate a one-time link for the username you want to invite."}}</p>
-      <form class="fields account-form" action="/organizations/{{.Organization.ID}}/invites" method="post">
-        {{template "csrf" .}}
-        <div><label for="invite-username">{{$.T "Recipient username"}}</label><input id="invite-username" name="username" maxlength="32" required></div>
-        <button class="button primary" type="submit">{{$.T "Generate invitation"}}</button>
-      </form>
-      {{if .InviteURL}}
-        <p class="notice success" role="status">{{$.T "Invitation created. Share it privately. It expires in 24 hours."}}</p>
-        <p><label for="invitation-link">{{$.T "Invitation link"}}</label><input id="invitation-link" type="url" value="{{.InviteURL}}" readonly></p>
-      {{end}}
-    {{end}}
+  {{else}}
+    <p class="empty-state">{{$.T "You have no shared vaults in this organization."}}</p>
   {{end}}
-  {{if .AdminOrganization}}{{template "organization-server-administration" .}}{{end}}
 {{end}}
 
 {{define "join-organization"}}
@@ -120,7 +167,6 @@
 {{end}}
 
 {{define "organization-audit"}}
-  <p><a href="/organizations/{{.Organization.ID}}">{{$.T "Back to organization"}}</a></p>
   {{if .AuditEvents}}
     <ol class="device-list">
       {{range .AuditEvents}}

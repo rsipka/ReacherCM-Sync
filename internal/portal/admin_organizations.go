@@ -31,7 +31,7 @@ func (p *Portal) changeAdminOrganization(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	hash, ok := p.confirmCurrentPassword(w, r, account, func() {
-		p.renderOrganization(w, r, account, http.StatusForbidden, page{Error: "Enter your current password to manage this organization."})
+		p.renderOrganization(w, r, account, http.StatusForbidden, page{OrgSection: "admin", Error: "Enter your current password to manage this organization."})
 	})
 	if !ok {
 		return
@@ -39,12 +39,12 @@ func (p *Portal) changeAdminOrganization(w http.ResponseWriter, r *http.Request,
 
 	var err error
 	session := p.cookie(r, "session")
-	destination := organizationsPath + "/" + id + "?saved=renamed"
+	destination := organizationsPath + "/" + id + "/admin?saved=renamed"
 	switch action {
 	case "rename":
 		name := strings.TrimSpace(r.PostForm.Get("name"))
 		if !validLabel(name) {
-			p.renderOrganization(w, r, account, http.StatusBadRequest, page{Error: "Enter an organization name of up to 64 characters."})
+			p.renderOrganization(w, r, account, http.StatusBadRequest, page{OrgSection: "admin", Error: "Enter an organization name of up to 64 characters."})
 			return
 		}
 		err = p.store.RenameOrganization(r.Context(), account.ID, session, hash, id, name)
@@ -53,7 +53,7 @@ func (p *Portal) changeAdminOrganization(w http.ResponseWriter, r *http.Request,
 		members, memberErr := strconv.Atoi(r.PostForm.Get("members"))
 		vaults, vaultErr := strconv.Atoi(r.PostForm.Get("vaults"))
 		if name == "" || memberErr != nil || vaultErr != nil || members < 0 || vaults < 0 {
-			p.renderOrganization(w, r, account, http.StatusBadRequest, page{Error: "Type the organization name to confirm deletion."})
+			p.renderOrganization(w, r, account, http.StatusBadRequest, page{OrgSection: "admin", Error: "Type the organization name to confirm deletion."})
 			return
 		}
 		err = p.store.DeleteOrganization(r.Context(), account.ID, session, hash, id, name, members, vaults)
@@ -69,9 +69,9 @@ func (p *Portal) changeAdminOrganization(w http.ResponseWriter, r *http.Request,
 	case errors.Is(err, store.ErrServerAdmin):
 		localizedError(w, r, "Server administrator access required.", http.StatusForbidden)
 	case errors.Is(err, store.ErrOrganizationName):
-		p.renderOrganization(w, r, account, http.StatusConflict, page{Error: "An organization already uses that name."})
+		p.renderOrganization(w, r, account, http.StatusConflict, page{OrgSection: "admin", Error: "An organization already uses that name."})
 	case errors.Is(err, store.ErrOrganizationChanged):
-		p.renderOrganization(w, r, account, http.StatusConflict, page{Error: "The organization name or counts did not match. Review the current details and try again."})
+		p.renderOrganization(w, r, account, http.StatusConflict, page{OrgSection: "admin", Error: "The organization name or counts did not match. Review the current details and try again."})
 	default:
 		fail(w, err)
 	}

@@ -56,7 +56,6 @@
   "Awaiting verification: {0}": "Čekání na ověření: {0}",
   "Back to account": "Zpět na účet",
   "Back to devices": "Zpět na seznam zařízení",
-  "Back to organization": "Zpět na organizaci",
   "Back to organizations": "Zpět k organizacím",
   "Back to sign in": "Zpět k přihlášení",
   "Back to users": "Zpět na uživatele",
@@ -791,7 +790,6 @@
   "viewer": "pro čtení",
   "writer": "pro zápis",
   "{0} ({1} synced)": "{0} ({1} synchronizováno)",
-  "{0} audit log": "Protokol auditu – {0}",
   "{0} bytes": "{0} bytů",
   "{0} will lose access to this sync server. Data already downloaded stays on the installation.": "{0} ztratí přístup k tomuto synchronizačnímu serveru. Data již stažená zůstávají na instalaci.",
   "Atuin history from this computer": "Historie Atuin z tohoto počítače",
@@ -852,7 +850,6 @@
   "This organization has reached its agent limit.": "Organizace dosáhla limitu agentů.",
   "Waiting to be linked": "Čeká na propojení",
   "Who can use it": "Kdo ho může používat",
-  "{0} · Reacher Link agents": "{0} · agenti Reacher Link",
   "Agent addresses": "Adresy agenta",
   "Public IP addresses or networks the agent may connect from, such as 203.0.113.7 or 198.51.100.0/24. Leave empty to allow any address.": "Veřejné IP adresy nebo sítě, ze kterých se agent smí připojit, například 203.0.113.7 nebo 198.51.100.0/24. Prázdné pole povolí jakoukoli adresu.",
   "The agent address list is too long.": "Seznam adres agenta je příliš dlouhý.",
@@ -861,5 +858,11 @@
   "Show on phones and tablets": "Zobrazit na telefonech a tabletech",
   "The web app needs two-factor sign-in or a passkey on your account. Set one up under Account, then sign in again.": "Webová aplikace vyžaduje dvoufázové přihlášení nebo přístupový klíč k vašemu účtu. Nastavte je v sekci Účet a pak se přihlaste znovu.",
   "Web app": "Webová aplikace",
-  "Open Reacher CM in your browser": "Otevřít Reacher CM v prohlížeči"
+  "Open Reacher CM in your browser": "Otevřít Reacher CM v prohlížeči",
+  "Organization sections": "Části organizace",
+  "Reacher Link sections": "Části Reacher Link",
+  "Shared vaults of this organization that you own or have a grant for. Reacher CM creates and shares them.": "Sdílené trezory této organizace, které vlastníte nebo ke kterým máte přístup. Vytvářejí se a sdílejí v aplikaci Reacher CM.",
+  "You have no shared vaults in this organization.": "V této organizaci nemáte žádné sdílené trezory.",
+  "Issue a new code when the agent must be linked again, for example after reinstalling it.": "Nový kód vydejte, když je potřeba agenta propojit znovu, například po jeho přeinstalaci.",
+  "Removing the agent stops its connections within a minute.": "Odebráním agenta se jeho spojení do minuty ukončí."
 }
