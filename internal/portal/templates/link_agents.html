@@ -1,63 +1,96 @@
 {{define "link-agents"}}
-  <p><a href="/organizations/{{.Organization.ID}}">{{$.T "Back to organization"}}</a></p>
-  <p class="muted">{{$.T "Reacher Link agents run inside your networks and carry Reacher CM connections to the machines you allow, without open ports or a VPN. Members need two-factor sign-in to use them."}}</p>
+  <nav class="links sub-links" aria-label="{{$.T "Reacher Link sections"}}">
+    <a href="/organizations/{{.Organization.ID}}/link"{{if eq .Link.Section "agents"}} aria-current="page"{{end}}>{{$.T "Agents"}}</a>
+    {{if .Link.Enabled}}<a href="/organizations/{{.Organization.ID}}/link/new"{{if eq .Link.Section "new"}} aria-current="page"{{end}}>{{$.T "Add an agent"}}</a>{{end}}
+    {{with .Link.Agent}}<a href="/organizations/{{$.Organization.ID}}/link/{{.ID}}" aria-current="page">{{.Name}}</a>{{end}}
+  </nav>
   {{if not .Link.Enabled}}
     <p class="notice warning" role="status">{{$.T "Reacher Link needs a settings key on this server."}}</p>
   {{end}}
-  {{if .Link.Code}}
-    <h2>{{$.T "Link {0}" .Link.CodeAgent}}</h2>
-    <p>{{$.T "Run one of these on the machine inside the network. The code works once, within 15 minutes."}}</p>
-    <p><label for="link-code">{{$.T "One-time code"}}</label><input id="link-code" value="{{.Link.Code}}" readonly></p>
-    <p><label for="link-command">{{$.T "Linux or macOS"}}</label>
-      <input id="link-command" value="printf '%s\n' '{{.Link.Code}}' | sudo reacherlink enroll --server {{.Link.Server}}" readonly></p>
-    <p><label for="link-docker">{{$.T "Docker"}}</label>
-      <input id="link-docker" value="docker run -d --name reacher-link --restart unless-stopped -v reacher-link:/var/lib/reacherlink -e REACHERLINK_SERVER={{.Link.Server}} -e REACHERLINK_CODE={{.Link.Code}} ghcr.io/rsipka/reachercm-link-agent:latest" readonly></p>
-    <p class="hint">{{$.T "In Docker, an agent in This computer only mode needs --network host to reach the machine's own services."}}</p>
-  {{end}}
-  <h2>{{$.T "Agents"}}</h2>
+  {{if eq .Link.Section "agent"}}{{template "link-agent" .}}
+  {{else if eq .Link.Section "new"}}{{template "link-agent-new" .}}
+  {{else}}{{template "link-agent-list" .}}{{end}}
+{{end}}
+
+{{define "link-agent-status"}}{{$t := .Page}}{{with .Agent}}
+  {{if not .Enrolled}}{{if .CodeActive}}{{$t.T "Waiting to be linked"}}{{else}}{{$t.T "Not linked. Issue a new code."}}{{end}}
+  {{else if .Online}}{{$t.T "Online"}}
+  {{else if .LastSeen}}{{$t.T "Offline since {0}" (deviceTime .LastSeen)}}
+  {{else}}{{$t.T "Offline"}}{{end}}
+  {{if .Hostname}} · {{.Hostname}}{{end}}{{if .LastAddress}} · {{$t.T "from {0}" .LastAddress}}{{end}}{{if .Version}} · {{.Version}}{{end}}{{if .Platform}} · {{.Platform}}{{end}}
+{{end}}{{end}}
+
+{{define "link-agent-list"}}
+  <p class="muted">{{$.T "Reacher Link agents run inside your networks and carry Reacher CM connections to the machines you allow, without open ports or a VPN. Members need two-factor sign-in to use them."}}</p>
   {{if .Link.Agents}}
     <ul class="device-list">
       {{range .Link.Agents}}
         <li>
-          <strong>{{.Name}}</strong>
+          <strong><a href="/organizations/{{$.Organization.ID}}/link/{{.ID}}">{{.Name}}</a></strong>
           <span class="muted">· {{if eq .Mode "host"}}{{$.T "This computer only"}}{{else}}{{$.T "Gateway into the network"}}{{end}}</span>
-          <div class="muted">
-            {{if not .Enrolled}}{{if .CodeActive}}{{$.T "Waiting to be linked"}}{{else}}{{$.T "Not linked. Issue a new code."}}{{end}}
-            {{else if .Online}}{{$.T "Online"}}
-            {{else if .LastSeen}}{{$.T "Offline since {0}" (deviceTime .LastSeen)}}
-            {{else}}{{$.T "Offline"}}{{end}}
-            {{if .Hostname}} · {{.Hostname}}{{end}}{{if .LastAddress}} · {{$.T "from {0}" .LastAddress}}{{end}}{{if .Version}} · {{.Version}}{{end}}{{if .Platform}} · {{.Platform}}{{end}}
-          </div>
-          <details>
-            <summary>{{$.T "Edit"}}</summary>
-            <form class="fields account-form" action="/organizations/{{$.Organization.ID}}/link/{{.ID}}/save" method="post">
-              {{template "csrf" $}}
-              {{template "link-agent-fields" (linkForm $ .ID .Name .Mode .Access .Allow .Networks .Members)}}
-              <button class="button primary" type="submit">{{$.T "Save"}}</button>
-            </form>
-            <form class="actions" action="/organizations/{{$.Organization.ID}}/link/{{.ID}}/code" method="post">
-              {{template "csrf" $}}
-              <button class="button secondary" type="submit">{{$.T "New code"}}</button>
-            </form>
-            <form class="actions" action="/organizations/{{$.Organization.ID}}/link/{{.ID}}/remove" method="post">
-              {{template "csrf" $}}
-              <button class="button secondary" type="submit">{{$.T "Remove agent"}}</button>
-            </form>
-          </details>
+          <div class="muted">{{template "link-agent-status" (linkStatus $ .)}}</div>
+          <a class="button secondary compact button-link" href="/organizations/{{$.Organization.ID}}/link/{{.ID}}">{{$.T "Edit"}}</a>
         </li>
       {{end}}
     </ul>
   {{else}}
-    <p class="muted">{{$.T "No agents yet."}}</p>
+    <p class="empty-state">{{$.T "No agents yet."}}</p>
   {{end}}
-  {{if .Link.Enabled}}
-    <h2>{{$.T "Add an agent"}}</h2>
-    <form class="fields account-form" action="/organizations/{{.Organization.ID}}/link" method="post">
+{{end}}
+
+{{define "link-agent-new"}}
+  <form class="fields account-form" action="/organizations/{{.Organization.ID}}/link" method="post">
+    {{template "csrf" .}}
+    {{template "link-agent-fields" (linkForm $ "new" .Link.Draft.Name .Link.Draft.Mode .Link.Draft.Access .Link.Draft.Allow .Link.Draft.Networks .Link.Draft.Members)}}
+    <button class="button primary" type="submit">{{$.T "Add agent"}}</button>
+  </form>
+{{end}}
+
+{{define "link-agent"}}
+  {{$agent := .Link.Agent}}
+  <p class="muted">{{if eq $agent.Mode "host"}}{{$.T "This computer only"}}{{else}}{{$.T "Gateway into the network"}}{{end}} · {{template "link-agent-status" (linkStatus $ $agent)}}</p>
+  {{if .Link.Code}}
+    <section class="settings-section">
+      <h2>{{$.T "Link {0}" .Link.CodeAgent}}</h2>
+      <p>{{$.T "Run one of these on the machine inside the network. The code works once, within 15 minutes."}}</p>
+      <p><label for="link-code">{{$.T "One-time code"}}</label><input id="link-code" value="{{.Link.Code}}" readonly></p>
+      <p><label for="link-command">{{$.T "Linux or macOS"}}</label>
+        <input id="link-command" value="printf '%s\n' '{{.Link.Code}}' | sudo reacherlink enroll --server {{.Link.Server}}" readonly></p>
+      <p><label for="link-docker">{{$.T "Docker"}}</label>
+        <input id="link-docker" value="docker run -d --name reacher-link --restart unless-stopped -v reacher-link:/var/lib/reacherlink -e REACHERLINK_SERVER={{.Link.Server}} -e REACHERLINK_CODE={{.Link.Code}} ghcr.io/rsipka/reachercm-link-agent:latest" readonly></p>
+      <p class="hint">{{$.T "In Docker, an agent in This computer only mode needs --network host to reach the machine's own services."}}</p>
+    </section>
+  {{end}}
+  <section class="settings-section">
+    <h2>{{$.T "Settings"}}</h2>
+    <form class="fields account-form" action="/organizations/{{.Organization.ID}}/link/{{$agent.ID}}/save" method="post">
       {{template "csrf" .}}
-      {{template "link-agent-fields" (linkForm $ "new" .Link.Draft.Name .Link.Draft.Mode .Link.Draft.Access .Link.Draft.Allow .Link.Draft.Networks .Link.Draft.Members)}}
-      <button class="button primary" type="submit">{{$.T "Add agent"}}</button>
+      {{with .Link.Edit}}
+        {{template "link-agent-fields" (linkForm $ $agent.ID .Name .Mode .Access .Allow .Networks .Members)}}
+      {{else}}
+        {{template "link-agent-fields" (linkForm $ $agent.ID $agent.Name $agent.Mode $agent.Access $agent.Allow $agent.Networks $agent.Members)}}
+      {{end}}
+      <button class="button primary" type="submit">{{$.T "Save"}}</button>
     </form>
+  </section>
+  {{if .Link.Enabled}}
+    <section class="settings-section">
+      <h2>{{$.T "New code"}}</h2>
+      <p class="muted">{{$.T "Issue a new code when the agent must be linked again, for example after reinstalling it."}}</p>
+      <form class="actions" action="/organizations/{{.Organization.ID}}/link/{{$agent.ID}}/code" method="post">
+        {{template "csrf" .}}
+        <button class="button secondary" type="submit">{{$.T "New code"}}</button>
+      </form>
+    </section>
   {{end}}
+  <section class="settings-section">
+    <h2>{{$.T "Remove agent"}}</h2>
+    <p class="muted">{{$.T "Removing the agent stops its connections within a minute."}}</p>
+    <form class="actions" action="/organizations/{{.Organization.ID}}/link/{{$agent.ID}}/remove" method="post">
+      {{template "csrf" .}}
+      <button class="button danger" type="submit">{{$.T "Remove agent"}}</button>
+    </form>
+  </section>
 {{end}}
 
 {{define "link-agent-fields"}}
@@ -72,7 +105,7 @@
   <div>
     <label for="allow-{{.ID}}">{{.Page.T "Allowed targets"}}</label>
     <textarea id="allow-{{.ID}}" name="allow" rows="4" spellcheck="false" aria-describedby="allow-hint-{{.ID}}">{{.Allow}}</textarea>
-    <p class="hint" id="allow-hint-{{.ID}}">{{.Page.T "One rule per line. This computer only: ports such as 22 or 5900-5905. Gateway: network and port such as 192.168.10.0/24:22 or 10.0.0.5:3389; * means any port."}}</p>
+    <p class="hint" id="allow-hint-{{.ID}}">{{.Page.T "One rule per line. This computer only: ports such as 22 or 5900-5905. Gateway: network and port such as 192.168.10.0/24:22 or 10.0.0.5:3389; * means any port. *:* allows every address and port."}}</p>
   </div>
   <div>
     <label for="networks-{{.ID}}">{{.Page.T "Agent addresses"}}</label>

@@ -1,10 +1,10 @@
 # Reacher CM web app (beta)
 
-The web app is Reacher CM in a browser, for when the desktop or phone app is not at hand. It signs in to this Sync server like another device, is approved from a device that already has your vaults (as a new phone is), opens your vaults in the browser with your master password, lists your sessions and opens SSH sessions through [Reacher Link](reacher-link.md) agents. The server never sees your vault keys or session passwords. What it can do and how it keeps vaults private is described in the app's [web app guide](https://github.com/rsipka/ReacherCM/blob/main/docs/web-app.md); this page covers running it.
+The web app is Reacher CM in a browser, for when the desktop or phone app is not at hand. It signs in to this Sync server like another device, is approved from a device that already has your vaults (as a new phone is), opens your vaults in the browser with your master password, lets you browse and edit your sessions, and opens SSH, Telnet, RDP and VNC sessions through [Reacher Link](reacher-link.md) agents. The server never sees your vault keys or session passwords. What it can do and how it keeps vaults private is described in the app's [web app guide](https://github.com/rsipka/ReacherCM/blob/main/docs/web-app.md); this page covers running it.
 
 ## Run it
 
-The `web` service in `compose.yaml` serves the web app under `/web/` on port 8080 inside the stack (`127.0.0.1:${WEB_APP_PORT:-8082}` on the host). It is off by default; turn it on with the `web` profile, and add `link` for SSH in the browser through [Reacher Link](reacher-link.md):
+The `web` service in `compose.yaml` serves the web app under `/web/` on port 8080 inside the stack (`127.0.0.1:${WEB_APP_PORT:-8082}` on the host). It is off by default; turn it on with the `web` profile, and add `link` for sessions in the browser through [Reacher Link](reacher-link.md):
 
 ```dotenv
 COMPOSE_PROFILES=link,web
@@ -16,7 +16,7 @@ Then run `docker compose up -d --wait`. The service needs no database or secrets
 
 ### Where the web build comes from
 
-Each Reacher CM app release carries the web app as `reachercm-web.tar.gz`, signed with the app's release key (the key that signs its updates). On first start the `web` service downloads the newest build of the chosen channel from the app's GitHub releases, checks the signature against that key (built in; `WEB_APP_PUBLIC_KEY` overrides it), unpacks it into the `web-app` volume and serves it. Until then it answers *503, being installed*. It needs outbound HTTPS to `api.github.com`, `github.com` and `objects.githubusercontent.com`.
+Each Reacher CM app release carries the web app as `reachercm-web.tar.gz`, signed with the app's release key (the key that signs its updates). On first start the `web` service downloads the newest build of the chosen channel from the app's GitHub releases, checks the signature against that key (built in; `WEB_APP_PUBLIC_KEY` overrides it), unpacks it into the `web-app` volume and serves it. Until then it answers *503, being installed*, and `docker compose ps` shows the service as unhealthy once the two-minute start period is over: its health check asks `/web/readyz`, which answers 204 only when a build's `index.html` can be read. `/web/healthz` only says the process runs. It needs outbound HTTPS to `api.github.com`, `github.com` and `objects.githubusercontent.com`.
 
 | `WEB_APP_RELEASE` | Serves |
 | --- | --- |
@@ -38,6 +38,8 @@ A build whose signature does not match is refused and the installed one stays. T
 To serve your own build instead, set `WEB_APP_RELEASE=off` and `WEB_APP_BUILD` to a host folder holding the output of `npm run web:build` from the Reacher CM repository (it must contain `index.html`).
 
 Route `/web/` on the Sync hostname to `web:8080` (`reachersync-web:8080` on a shared proxy network, `127.0.0.1:8082` from the host); [Reverse proxy, HTTPS and WAF](reverse-proxy.md#reacher-link-hub-and-web-app) has Caddy, Traefik, NPMplus and Nginx examples. Keep the web app on the same hostname as the Sync server: it calls the Sync API and the link hub on its own origin, and the server does not allow other origins. `WEB_APP_URL` changes the path the sign-in returns to when the proxy serves the app elsewhere on the same hostname.
+
+When the `web` profile is on (or `WEB_APP_URL` is set), the portal's sign-in page shows *Open Reacher CM in your browser* and the menu has *Web app*, both linking to the web app. `WEB_APP_LINK=true` or `false` overrides that, for example when the web service runs outside this Compose project.
 
 ## Sign-in
 

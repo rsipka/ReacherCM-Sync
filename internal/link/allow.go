@@ -32,6 +32,10 @@ func ValidMode(mode string) bool { return mode == ModeHost || mode == ModeGatewa
 //
 //	host mode:    22 | 5900-5905 | *
 //	gateway mode: 192.168.10.0/24:22 | 10.0.0.5:3389 | [fd00::/64]:5900-5905 | 10.1.0.0/16:*
+//	              *:* (any address, any port) = 0.0.0.0/0:* and [::/0]:*
+//
+// Even a rule for every address never lets an agent dial loopback,
+// link-local, multicast or broadcast addresses (see Forbidden).
 func ParseAllowList(mode, text string) (AllowList, error) {
 	if !ValidMode(mode) {
 		return nil, errors.New("unknown agent mode")
@@ -47,6 +51,20 @@ func ParseAllowList(mode, text string) (AllowList, error) {
 		}
 		if len(list) == maxAllowRules {
 			return nil, fmt.Errorf("at most %d rules are allowed", maxAllowRules)
+		}
+		if mode == ModeGateway && strings.HasPrefix(line, "*:") {
+			// Any address: both families.
+			if len(list)+2 > maxAllowRules {
+				return nil, fmt.Errorf("at most %d rules are allowed", maxAllowRules)
+			}
+			for _, every := range []string{"0.0.0.0/0", "[::/0]"} {
+				rule, err := parseRule(mode, every+line[1:])
+				if err != nil {
+					return nil, fmt.Errorf("line %d: %w", number+1, err)
+				}
+				list = append(list, rule)
+			}
+			continue
 		}
 		rule, err := parseRule(mode, line)
 		if err != nil {
@@ -79,7 +97,9 @@ func parseRule(mode, line string) (Rule, error) {
 		if err != nil {
 			return rule, err
 		}
-		if Forbidden(prefix.Addr()) {
+		// 0.0.0.0/0 and ::/0 start at the unspecified address but are
+		// fine: Allows still refuses each forbidden target.
+		if prefix.Bits() > 0 && Forbidden(prefix.Addr()) {
 			return rule, errors.New("loopback, link-local, multicast and unspecified addresses are never allowed")
 		}
 		rule.Prefix = prefix
@@ -97,9 +117,6 @@ func parsePrefix(value string) (netip.Prefix, error) {
 		prefix, err := netip.ParsePrefix(value)
 		if err != nil || prefix.Addr().Zone() != "" {
 			return netip.Prefix{}, fmt.Errorf("%q is not an IP network", value)
-		}
-		if prefix.Bits() == 0 {
-			return netip.Prefix{}, errors.New("a rule cannot allow every address")
 		}
 		return prefix.Masked(), nil
 	}

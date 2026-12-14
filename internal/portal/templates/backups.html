@@ -52,10 +52,10 @@
                 <td>{{.StartedAt.UTC.Format "02 Jan 2006, 15:04:05"}}</td>
                 <td>{{if eq .Trigger "manual"}}{{$.T "Manual"}}{{else}}{{$.T "Scheduled"}}{{end}}</td>
                 <td>{{if eq .Status "succeeded"}}<span class="badge success">{{$.T "Succeeded"}}</span>{{else if eq .Status "failed"}}<span class="badge warning">{{$.T "Failed"}}</span>{{else}}<span class="badge">{{$.T "Running"}}</span>{{end}}
-                  {{if .Detail}}<p class="hint">{{.Detail}}</p>{{end}}</td>
+                  {{if .Detail}}<p class="hint">{{$.T .Detail}}</p>{{end}}</td>
                 <td>{{if .Retained}}<code>{{.Filename}}</code><p class="hint">{{$.T "{0} bytes" .SizeBytes}}</p>
                     {{if and $.Backups.DownloadEnabled (eq .Status "succeeded")}}<a href="/admin/settings/backups/{{.ID}}/download" aria-label="{{$.T "Download {0}" .Filename}}">{{$.T "Download"}}</a>{{end}}
-                  {{else if and .Filename (eq .Status "succeeded")}}<span class="muted">{{$.T "Pruned"}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+                  {{else if .Missing}}<span class="muted">{{$.T "Missing"}}</span>{{else if and .Filename (eq .Status "succeeded")}}<span class="muted">{{$.T "Pruned"}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
               </tr>
             {{end}}
           </tbody>

@@ -154,8 +154,11 @@ func (s *webAppSource) latest(ctx context.Context) (webRelease, error) {
 		if r.Draft || !webTag.MatchString(r.Tag) || r.asset(webAppAsset) == "" || r.asset(webAppSignature) == "" {
 			continue
 		}
+		// Go by the tag as well as the pre-release flag: a dev or nightly
+		// release that was left unflagged must not reach stable servers.
 		nightly := strings.HasSuffix(r.Tag, ".nightly")
-		if (s.channel == "stable" && r.Prerelease) || (s.channel == "dev" && nightly) {
+		preview := r.Prerelease || strings.Contains(r.Tag, "-")
+		if (s.channel == "stable" && preview) || (s.channel == "dev" && nightly) {
 			continue
 		}
 		if best.Tag == "" || r.PublishedAt.After(best.PublishedAt) {

@@ -15,13 +15,13 @@ Reacher CM ──WSS──► link hub (Sync server) ◄──WSS── reacherl
 
 ## Set up an agent
 
-Organization owners and admins add agents in the portal under **Organizations → Reacher Link agents** and install them inside the network: see the step-by-step [Reacher Link agent setup](link-agent-setup.md) guide (portal, packages, binary, Docker, checks and troubleshooting).
+Organization owners and admins add agents on an organization's **Reacher Link agents** tab in the portal and install them inside the network: see the step-by-step [Reacher Link agent setup](link-agent-setup.md) guide (portal, packages, binary, Docker, checks and troubleshooting).
 
 ## Use an agent
 
 **In Reacher CM:** in a session's *Connect through*, add the *Reacher Link agent* step as the first step and pick one of the agents your organization lets you use (the list shows whether each is online and what it may reach). Proxies or SSH jump hosts can follow it. It works on every session type with *Connect through*, and on database connections and Kubernetes clusters. Older app versions hide a session with this step until they are updated.
 
-**In the [web app](web-app.md):** SSH sessions connect through an agent; a session without one in its route asks which agent to use.
+**In the [web app](web-app.md):** SSH, Telnet, RDP and VNC sessions connect through an agent, then any SSH jump hosts on the route; a session without one in its route asks which agent to use.
 
 ## Run the link hub
 

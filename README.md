@@ -9,7 +9,7 @@ Reacher CM Sync is the self-hosted account portal and sync server for [Reacher C
 | Server operators | [Self-hosting](docs/self-hosting.md): install, choose the parts, upgrade, accounts and administration, settings, backups. [Reverse proxy, HTTPS and WAF](docs/reverse-proxy.md). [Reacher Link](docs/reacher-link.md) hub and the [Reacher Link agent setup](docs/link-agent-setup.md) guide. [Web app](docs/web-app.md) service. |
 | Reacher CM users | The app's [Sync guide](https://github.com/rsipka/ReacherCM/blob/main/docs/sync.md): signing in, adding devices, organization vaults, restoring and recovering. |
 | App and client developers | [API](docs/api.md) and the [OpenAPI 3.1 contract](docs/openapi.yaml). |
-| Contributors and the maintainer | [Development and releases](docs/development.md). |
+| Contributors and the maintainer | [Development and releases](docs/development.md). Dated review reports such as [code review 2026-12-14](docs/code-review-2026-12-14.md) record findings and their fixes. |
 
 Report security issues privately as described in the [security policy](SECURITY.md).
 

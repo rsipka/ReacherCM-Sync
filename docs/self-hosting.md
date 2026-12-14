@@ -9,7 +9,7 @@ Run Reacher CM Sync with Docker Compose: the Sync server and web account portal,
 | Profile | Starts | Needed for |
 | --- | --- | --- |
 | (empty) | `app`, `db`, `backup` | Accounts, vault and settings sync |
-| `link` | `link-hub` | [Reacher Link](reacher-link.md) agents (*Connect through* in the apps, SSH in the web app) |
+| `link` | `link-hub` | [Reacher Link](reacher-link.md) agents (*Connect through* in the apps, sessions in the web app) |
 | `web` | `web` | The [web app](web-app.md) (beta) |
 
 ```dotenv
@@ -23,12 +23,12 @@ The registry, proxy, Caddy and Traefik overrides cover every part, so `COMPOSE_F
 
 ## Install from GHCR
 
-On the Docker host, use Docker Compose 2.24.4 or later. Choose a published tag from [GitHub Releases](https://github.com/rsipka/ReacherCM-Sync/releases) and check out that tag for its Compose files. The example uses `v0.2.3`. Use the same tag for the app and backup worker.
+On the Docker host, use Docker Compose 2.24.4 or later. Choose a published tag from [GitHub Releases](https://github.com/rsipka/ReacherCM-Sync/releases) and check out that tag for its Compose files. The example uses `v0.2.5`. Use the same tag for the app and backup worker.
 
 ```sh
 git clone https://github.com/rsipka/ReacherCM-Sync.git
 cd ReacherCM-Sync
-git switch --detach v0.2.3
+git switch --detach v0.2.5
 cp .env.example .env
 openssl rand -hex 32
 ```
@@ -37,7 +37,7 @@ Set `POSTGRES_PASSWORD` in `.env` to the generated value. Uncomment these two li
 
 ```dotenv
 COMPOSE_FILE=compose.yaml:compose.registry.yaml
-REACHERSYNC_IMAGE_TAG=v0.2.3
+REACHERSYNC_IMAGE_TAG=v0.2.5
 ```
 
 Pin a version for deployments you need to reproduce. Use `latest` to follow stable releases, `edge` to follow prereleases, or `nightly` to try the latest nightly build from `main`. A moving tag changes your running containers when you pull and recreate them. Nightly images are replaced, so choose a versioned release tag when you need a build you can pull again later.
@@ -104,7 +104,7 @@ Start with the latest available Reacher CM app and Sync server releases. The tab
 | Personal or shared vault snapshot restore | `v0.1.0-dev.3` | `v26.11.1-dev.12`. Upgrade devices before you request a restore. Shared vault owners can restore snapshots sealed under the current key. [Recovery](https://github.com/rsipka/ReacherCM/blob/main/docs/sync.md#check-sync-and-recover-data) |
 | Terminal history relay with restore-safe cursors | Server commit [`eb34172`](https://github.com/rsipka/ReacherCM-Sync/commit/eb34172) or a later build containing it | `v26.12.1-dev.3` (**Settings → Sessions → Sync history with your account**). [Relay contract](api.md#terminal-history-relay) |
 | Faster sync through change hints | Advertises `sync_events` on `GET /api/v1/me`. | Clients that support change hints check for updates while the desktop app runs or the mobile app is open. Other clients and servers use scheduled checks. |
-| Reacher Link agents (*Connect through*, SSH in the web app) | Advertises `reacher_link`. `v0.2.1` with the `link` profile | The first app release after `v26.12.1-dev.9` |
+| Reacher Link agents (*Connect through*, sessions in the web app) | Advertises `reacher_link`. `v0.2.1` with the `link` profile | The first app release after `v26.12.1-dev.9` |
 | Web app (beta) | Advertises `web_app`. `v0.2.1` with the `web` profile; `v0.2.2` installs and updates the signed web build by itself | Web builds are attached to app releases after `v26.12.1-dev.9` |
 
 If mobile browser sign-in reports that the server needs an update, use the portal's QR pairing (**Devices → Add device → Pair a phone or tablet**). QR enrollment and vault key transfer are separate steps. A green **Check connection** result verifies the account connection. The **Vaults** section in the app shows whether each vault has synced.

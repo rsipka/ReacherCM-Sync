@@ -144,7 +144,7 @@ func fakeGitHub(t *testing.T, releases *[]fakeRelease) *httptest.Server {
 func TestWebAppUpdates(t *testing.T) {
 	signer := newTestSigner(t)
 	build := func(tag string) fakeRelease {
-		archive := webTarball(t, map[string]string{"./index.html": "app " + tag, "./assets/a.js": "x"})
+		archive := webTarball(t, map[string]string{"./index.html": "app " + tag, "./assets/a.js": "x", "./assets/" + tag + ".js": tag})
 		return fakeRelease{tag: tag, archive: archive, signature: signer.sign(archive)}
 	}
 	stable := build("v1.0.0")
@@ -152,7 +152,8 @@ func TestWebAppUpdates(t *testing.T) {
 	dev := build("v1.1.0-dev.1")
 	dev.prerelease, dev.age = true, 2*time.Hour
 	nightly := build("v1.1.0-dev.1.nightly")
-	nightly.prerelease, nightly.age = true, time.Hour
+	// Not flagged as a pre-release, as an old nightly on GitHub is: the tag decides.
+	nightly.age = time.Hour
 	releases := []fakeRelease{nightly, dev, stable}
 	github := fakeGitHub(t, &releases)
 
@@ -163,7 +164,7 @@ func TestWebAppUpdates(t *testing.T) {
 	for channel, want := range map[string]string{"stable": "v1.0.0", "dev": "v1.1.0-dev.1", "nightly": "v1.1.0-dev.1.nightly", "v1.0.0": "v1.0.0"} {
 		dir := t.TempDir()
 		s := source(dir, channel)
-		if s.current() != "" {
+		if s.current() != "" || webAppReady(s.current()) {
 			t.Fatal("a build is served before one is installed")
 		}
 		tag, changed, err := s.update(ctx)
@@ -171,6 +172,9 @@ func TestWebAppUpdates(t *testing.T) {
 			t.Fatalf("%s: got %s %v %v, want %s", channel, tag, changed, err, want)
 		}
 		s.checked = time.Time{}
+		if !webAppReady(s.current()) {
+			t.Fatalf("%s: installed build not ready", channel)
+		}
 		body, err := os.ReadFile(filepath.Join(s.current(), "index.html"))
 		if err != nil || string(body) != "app "+want {
 			t.Fatalf("%s: serving %q %v", channel, body, err)
@@ -195,6 +199,16 @@ func TestWebAppUpdates(t *testing.T) {
 	kept, _ := os.ReadDir(filepath.Join(dir, webReleasesFolder))
 	if len(kept) != 2 || s.installed() != "v1.0.2" {
 		t.Fatalf("kept %d builds, installed %s", len(kept), s.installed())
+	}
+	// A page opened before the update still gets its own build's files.
+	s.checked = time.Time{}
+	h := webAppRootHandler(s.current)
+	for file, want := range map[string]int{"v1.0.2.js": http.StatusOK, "v1.0.1.js": http.StatusOK, "v1.0.0.js": http.StatusNotFound, "x.js": http.StatusNotFound} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/web/assets/"+file, nil))
+		if rec.Code != want || (want == http.StatusOK && rec.Body.String() != strings.TrimSuffix(file, ".js")) {
+			t.Fatalf("%s: HTTP %d %q, want %d", file, rec.Code, rec.Body.String(), want)
+		}
 	}
 
 	// A build signed by another key, or tampered with, is refused and the
@@ -244,5 +258,11 @@ func TestWebAppServesNothingBeforeInstall(t *testing.T) {
 	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/web/healthz", nil))
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("healthz HTTP %d", w.Code)
+	}
+	// The container probe asks readyz, so Compose shows the service unhealthy.
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/web/readyz", nil))
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("readyz HTTP %d", w.Code)
 	}
 }

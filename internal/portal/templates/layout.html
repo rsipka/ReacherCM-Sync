@@ -32,6 +32,7 @@
             <a href="/admin/settings" {{if eq .View "admin-settings"}}aria-current="page"{{end}}>{{template "nav-icon" "settings"}}{{$.T "Settings"}}</a>
           {{end}}
           <a href="/account/preferences" {{if eq .View "preferences"}}aria-current="page"{{end}}>{{template "nav-icon" "settings"}}{{$.T "Preferences"}}</a>
+          {{if .WebAppURL}}<a href="{{.WebAppURL}}/">{{template "nav-icon" "web"}}{{$.T "Web app"}}</a>{{end}}
           <details class="account-menu">
             <summary{{if .AccountSection}} class="account-menu-current"{{end}}>
               {{template "nav-icon" "account"}}<span class="account-menu-name">{{.Session}}</span>
@@ -53,6 +54,7 @@
       <h1>{{.DisplayTitle}}</h1>
       {{if eq .View "admin-settings"}}{{template "settings-nav" .}}{{end}}
       {{if .AccountSection}}{{template "account-settings-nav" .}}{{end}}
+      {{if .OrgSection}}{{template "organization-nav" .}}{{end}}
       {{if not .Session}}<p class="muted instance">{{.Host}}</p>{{end}}
       {{if .Error}}<p id="form-error" class="notice error" role="alert">{{.DisplayError}}</p>{{end}}
       {{if and .Session .ServerAdmin .Release.Different}}
@@ -173,6 +175,9 @@
     {{if .AllowRegistration}}<a href="/register{{if .Request}}?request={{.Request}}{{end}}">{{$.T "Create account"}}</a>{{end}}
     <a href="/reset-password{{if .Request}}?request={{.Request}}{{end}}">{{$.T "Reset password"}}</a>
   </div>
+  {{if and .WebAppURL (not .Request)}}
+    <p class="web-app-link"><a class="button secondary" href="{{.WebAppURL}}/">{{template "nav-icon" "web"}}{{$.T "Open Reacher CM in your browser"}}</a></p>
+  {{end}}
 {{end}}
 
 {{define "credentials"}}

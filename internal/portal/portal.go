@@ -24,7 +24,7 @@ var assets embed.FS
 
 var pages = template.Must(template.New("portal").Funcs(template.FuncMap{
 	"deviceTime": deviceTime, "bundleSize": bundleSize, "localizedVault": localizeVault,
-	"emphasis": emphasis, "codeText": codeText, "portalLink": portalLink, "linkForm": linkForm,
+	"emphasis": emphasis, "codeText": codeText, "portalLink": portalLink, "linkForm": linkForm, "linkStatus": linkStatus,
 }).ParseFS(assets, "templates/*.html"))
 var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{2,31}$`)
 var serverBuild = buildinfo.Read()
@@ -53,34 +53,38 @@ type Portal struct {
 type signedInAccountContextKey struct{}
 
 type page struct {
-	Build             buildinfo.Info
-	Release           buildinfo.ReleaseStatus
-	MFA               *mfaPage
-	SuggestMFA        bool
-	PasskeysEnabled   bool
-	Passkeys          []store.Passkey
-	SettingsSection   string
-	AccountSection    string
-	Settings          *settingsPage
-	Backups           *backupsPage
-	OIDCProviders     []oidcProviderPage
-	ServerAdmin       bool
-	Users             []store.AdminUser
-	ManagedUser       *store.AdminAccount
-	UserQuery         string
-	UserNext          string
-	AdminLink         string
-	AdminResetUser    string
-	VaultMembers      []store.VaultMember
-	VaultStatuses     []store.VaultStatus
-	VaultHistory      store.VaultHistory
-	RestoreSnapshot   *store.VaultSnapshot
-	VaultStatus       store.VaultStatus
-	VaultDevices      []store.VaultDeviceStatus
-	Organization      store.Organization
-	OrgMembers        []store.OrganizationMember
-	AuditEvents       []store.OrganizationAuditEvent
-	AuditNext         int64
+	Build           buildinfo.Info
+	Release         buildinfo.ReleaseStatus
+	MFA             *mfaPage
+	SuggestMFA      bool
+	PasskeysEnabled bool
+	// WebAppURL links to the web app when it runs.
+	WebAppURL       string
+	Passkeys        []store.Passkey
+	SettingsSection string
+	AccountSection  string
+	Settings        *settingsPage
+	Backups         *backupsPage
+	OIDCProviders   []oidcProviderPage
+	ServerAdmin     bool
+	Users           []store.AdminUser
+	ManagedUser     *store.AdminAccount
+	UserQuery       string
+	UserNext        string
+	AdminLink       string
+	AdminResetUser  string
+	VaultMembers    []store.VaultMember
+	VaultStatuses   []store.VaultStatus
+	VaultHistory    store.VaultHistory
+	RestoreSnapshot *store.VaultSnapshot
+	VaultStatus     store.VaultStatus
+	VaultDevices    []store.VaultDeviceStatus
+	Organization    store.Organization
+	OrgMembers      []store.OrganizationMember
+	AuditEvents     []store.OrganizationAuditEvent
+	AuditNext       int64
+	// OrgSection names the open organization tab.
+	OrgSection        string
 	Pair              store.DevicePairing
 	PairCode          string
 	PairQR            template.URL
@@ -252,10 +256,15 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("GET /organizations", p.signedIn(p.organizations))
 	mux.HandleFunc("POST /organizations", p.signedIn(p.createOrganization))
 	mux.HandleFunc("GET /organizations/{org}", p.signedIn(p.viewOrganization))
+	mux.HandleFunc("GET /organizations/{org}/vaults", p.signedIn(p.organizationVaults))
+	mux.HandleFunc("GET /organizations/{org}/invite", p.signedIn(p.organizationInvitePage))
+	mux.HandleFunc("GET /organizations/{org}/admin", p.signedIn(p.organizationAdminPage))
 	mux.HandleFunc("GET /organizations/{org}/audit", p.signedIn(p.organizationAudit))
 	mux.HandleFunc("POST /organizations/{org}/invites", p.signedIn(p.issueOrganizationInvite))
 	mux.HandleFunc("POST /organizations/{org}/members", p.signedIn(p.changeOrganizationMember))
 	mux.HandleFunc("GET /organizations/{org}/link", p.signedIn(p.linkAgentsPage))
+	mux.HandleFunc("GET /organizations/{org}/link/new", p.signedIn(p.newLinkAgentPage))
+	mux.HandleFunc("GET /organizations/{org}/link/{id}", p.signedIn(p.linkAgentPage))
 	mux.HandleFunc("POST /organizations/{org}/link", p.signedIn(p.addLinkAgent))
 	mux.HandleFunc("POST /organizations/{org}/link/{id}/{action}", p.signedIn(p.changeLinkAgent))
 	mux.HandleFunc("POST /api/v1/link/enroll", p.enrollLinkAgent)
@@ -359,6 +368,9 @@ func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data
 	data.SuggestMFA = data.View == "devices" && account.ID != 0 && account.MFAMethod == "" &&
 		(p.settings.key != nil || requestSettings(r).smtp.Enabled && smtpMailbox(account.Email))
 	data.Build = serverBuild
+	if p.settings.defaults.WebAppEnabled {
+		data.WebAppURL = p.webAppURL()
+	}
 	if data.ServerAdmin && data.Session != "" {
 		data.Release = p.settings.defaults.ReleaseCheck.Status(data.Build)
 	}

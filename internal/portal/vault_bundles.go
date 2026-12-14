@@ -98,7 +98,14 @@ func (p *Portal) getVaultBundle(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, store.ErrDeviceToken):
 		vaultUnauthorized(w)
 		return
-	case errors.Is(err, store.ErrVaultBundleMissing), errors.Is(err, store.ErrOrganization):
+	case errors.Is(err, store.ErrVaultBundleMissing):
+		// Marked, so that clients tell a vault with no bundle from a 404
+		// of a reverse proxy or of another service at the same address,
+		// which must not make them write the whole vault again.
+		w.Header().Set("X-Reacher-Vault-Missing", "1")
+		jsonResponse(w, http.StatusNotFound, map[string]string{"error": "vault_bundle_missing"})
+		return
+	case errors.Is(err, store.ErrOrganization):
 		http.NotFound(w, r)
 		return
 	case err != nil:

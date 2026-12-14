@@ -47,6 +47,9 @@ func Run(ctx context.Context, db *store.Store, directory string) error {
 		if err := db.ForfeitInterruptedBackups(ctx); err != nil {
 			return err
 		}
+		if err := checkRetainedArchives(ctx, db, directory); err != nil {
+			return err
+		}
 		entries, err := os.ReadDir(directory)
 		if err != nil {
 			return err
@@ -129,6 +132,10 @@ func recoverPublishedBackup(ctx context.Context, db *store.Store, directory stri
 	if !info.Mode().IsRegular() || info.Size() != archive.Size || archive.Size <= 0 {
 		return false, nil
 	}
+	// The worker may have stopped between the rename and the directory sync.
+	if err := syncDirectory(directory); err != nil {
+		return false, err
+	}
 	err = db.FinishBackup(ctx, archive.ID, archive.Filename, archive.Size, "")
 	return err == nil, err
 }
@@ -204,10 +211,61 @@ func dump(ctx context.Context, directory string, id int64, major int, stage func
 	if err := stage(filename, info.Size()); err != nil {
 		return "", 0, errors.New("Could not record the verified archive before publishing it.")
 	}
-	if err := os.Rename(file.Name(), filepath.Join(directory, filename)); err != nil {
+	published := filepath.Join(directory, filename)
+	if err := os.Rename(file.Name(), published); err != nil {
 		return "", 0, errors.New("Could not publish the verified archive.")
 	}
+	// The rename is durable only once the directory is synced. Success is
+	// recorded, and older archives pruned, only after that.
+	if err := syncDirectory(directory); err != nil {
+		_ = os.Remove(published)
+		return "", 0, errors.New("Could not flush the backup directory to disk.")
+	}
 	return filename, info.Size(), nil
+}
+
+func syncDirectory(directory string) error {
+	dir, err := os.Open(directory)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
+}
+
+// checkRetainedArchives marks retained archives that are no longer in the
+// directory (lost in a crash, deleted by hand, or on a volume that is not
+// mounted) so the history does not offer them for download. The mark is
+// reversible: an archive marked missing that is back is retained again.
+func checkRetainedArchives(ctx context.Context, db *store.Store, directory string) error {
+	archives, err := db.BackupArchivesToCheck(ctx)
+	if err != nil {
+		return err
+	}
+	for _, archive := range archives {
+		if !ValidArchiveName(archive.Filename) {
+			continue
+		}
+		info, err := os.Lstat(filepath.Join(directory, archive.Filename))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		present := err == nil && info.Mode().IsRegular() && info.Size() == archive.Size
+		switch {
+		case archive.Missing && present:
+			slog.Info("A backup archive marked missing is back in the backup directory", "file", archive.Filename)
+			err = db.MarkBackupFound(ctx, archive.Filename)
+		case !archive.Missing && !present:
+			slog.Warn("A retained backup archive is missing from the backup directory", "file", archive.Filename)
+			err = db.MarkBackupMissing(ctx, archive.Filename)
+		default:
+			continue
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func prune(ctx context.Context, db *store.Store, directory string) error {
