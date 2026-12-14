@@ -164,7 +164,7 @@ func TestWebAppUpdates(t *testing.T) {
 	for channel, want := range map[string]string{"stable": "v1.0.0", "dev": "v1.1.0-dev.1", "nightly": "v1.1.0-dev.1.nightly", "v1.0.0": "v1.0.0"} {
 		dir := t.TempDir()
 		s := source(dir, channel)
-		if s.current() != "" {
+		if s.current() != "" || webAppReady(s.current()) {
 			t.Fatal("a build is served before one is installed")
 		}
 		tag, changed, err := s.update(ctx)
@@ -172,6 +172,9 @@ func TestWebAppUpdates(t *testing.T) {
 			t.Fatalf("%s: got %s %v %v, want %s", channel, tag, changed, err, want)
 		}
 		s.checked = time.Time{}
+		if !webAppReady(s.current()) {
+			t.Fatalf("%s: installed build not ready", channel)
+		}
 		body, err := os.ReadFile(filepath.Join(s.current(), "index.html"))
 		if err != nil || string(body) != "app "+want {
 			t.Fatalf("%s: serving %q %v", channel, body, err)
@@ -255,5 +258,11 @@ func TestWebAppServesNothingBeforeInstall(t *testing.T) {
 	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/web/healthz", nil))
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("healthz HTTP %d", w.Code)
+	}
+	// The container probe asks readyz, so Compose shows the service unhealthy.
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/web/readyz", nil))
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("readyz HTTP %d", w.Code)
 	}
 }

@@ -864,5 +864,20 @@
   "Shared vaults of this organization that you own or have a grant for. Reacher CM creates and shares them.": "Volte condivise di questa organizzazione di cui sei proprietario o a cui hai accesso. Si creano e si condividono in Reacher CM.",
   "You have no shared vaults in this organization.": "Non hai volte condivise in questa organizzazione.",
   "Issue a new code when the agent must be linked again, for example after reinstalling it.": "Emetti un nuovo codice quando l’agente deve essere collegato di nuovo, ad esempio dopo averlo reinstallato.",
-  "Removing the agent stops its connections within a minute.": "Rimuovendo l’agente, le sue connessioni si chiudono entro un minuto."
+  "Removing the agent stops its connections within a minute.": "Rimuovendo l’agente, le sue connessioni si chiudono entro un minuto.",
+  "Missing": "Mancante",
+  "The archive was missing from the backup directory when the backup worker started.": "L’archivio mancava dalla cartella dei backup all’avvio del servizio di backup.",
+  "The worker stopped before finishing.": "Il servizio si è arrestato prima di terminare.",
+  "Could not create a temporary archive in the backup directory.": "Impossibile creare un archivio temporaneo nella cartella dei backup.",
+  "Database dump timed out.": "Il dump del database è scaduto.",
+  "PostgreSQL dump failed. Check database access and disk space.": "Dump di PostgreSQL non riuscito. Controlla l’accesso al database e lo spazio su disco.",
+  "Could not flush the archive to disk.": "Impossibile scrivere l’archivio su disco.",
+  "The archive is empty or could not be read.": "L’archivio è vuoto o non è leggibile.",
+  "Could not close the archive.": "Impossibile chiudere l’archivio.",
+  "The archive did not pass the PostgreSQL catalog check.": "L’archivio non ha superato il controllo del catalogo PostgreSQL.",
+  "The backup was interrupted.": "Il backup è stato interrotto.",
+  "Could not set archive permissions.": "Impossibile impostare i permessi dell’archivio.",
+  "Could not record the verified archive before publishing it.": "Impossibile registrare l’archivio verificato prima di pubblicarlo.",
+  "Could not publish the verified archive.": "Impossibile pubblicare l’archivio verificato.",
+  "Could not flush the backup directory to disk.": "Impossibile scrivere la cartella dei backup su disco."
 }

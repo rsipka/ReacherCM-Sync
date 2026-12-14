@@ -87,7 +87,18 @@ func webAppRootHandler(root func() string) http.Handler {
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-		if r.URL.Path == "/web/healthz" {
+		switch r.URL.Path {
+		case "/web/healthz":
+			// Liveness: the process answers.
+			w.WriteHeader(http.StatusNoContent)
+			return
+		case "/web/readyz":
+			// Readiness: a build is installed and its entry page can be read.
+			h.Set("Cache-Control", "no-store")
+			if !webAppReady(root()) {
+				http.Error(w, "no web build can be served", http.StatusServiceUnavailable)
+				return
+			}
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
@@ -112,12 +123,9 @@ func webAppRootHandler(root func() string) http.Handler {
 			return
 		}
 		clean := path.Clean(rel)
-		// Hashed build files (Vite's assets/) never change; everything else is checked each time.
-		if strings.HasPrefix(clean, "/assets/") {
-			h.Set("Cache-Control", "public, max-age=31536000, immutable")
-		} else {
-			h.Set("Cache-Control", "no-cache")
-		}
+		// Until a file is open, answers (404s above all) must not be cached:
+		// an asset missing during an update can appear a moment later.
+		h.Set("Cache-Control", "no-store")
 		if info, err := os.Stat(path.Join(dir, clean)); (err != nil || info.IsDir()) && strings.HasPrefix(clean, "/assets/") {
 			// A page loaded before an update asks for its own build's files
 			// later (the SSH engine, a language): serve them from the build
@@ -145,17 +153,40 @@ func webAppRootHandler(root func() string) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		// Hashed build files (Vite's assets/) never change; everything else is checked each time.
+		if strings.HasPrefix(clean, "/assets/") {
+			h.Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			h.Set("Cache-Control", "no-cache")
+		}
 		http.ServeContent(w, r, path.Base(clean), info.ModTime(), file)
 	})
 }
 
+// webAppReady reports whether dir holds a build whose index.html can be
+// opened, so pages are served rather than answered with 503.
+func webAppReady(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	file, err := os.Open(path.Join(dir, "index.html"))
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	return err == nil && info.Mode().IsRegular()
+}
+
+// webAppHealthcheck is the container probe: it checks readiness, so Compose
+// reports the service unhealthy while no build can be served.
 func webAppHealthcheck() error {
 	port := "8082"
 	if _, p, err := net.SplitHostPort(env("WEB_APP_ADDR", ":8082")); err == nil && p != "" {
 		port = p
 	}
 	client := http.Client{Timeout: 3 * time.Second}
-	response, err := client.Get("http://127.0.0.1:" + port + "/web/healthz")
+	response, err := client.Get("http://127.0.0.1:" + port + "/web/readyz")
 	if err != nil {
 		return err
 	}

@@ -864,5 +864,20 @@
   "Shared vaults of this organization that you own or have a grant for. Reacher CM creates and shares them.": "Совместные хранилища этой организации, которыми вы владеете или к которым у вас есть доступ. Они создаются и предоставляются в Reacher CM.",
   "You have no shared vaults in this organization.": "В этой организации у вас нет совместных хранилищ.",
   "Issue a new code when the agent must be linked again, for example after reinstalling it.": "Выпустите новый код, если агент нужно привязать заново, например после переустановки.",
-  "Removing the agent stops its connections within a minute.": "После удаления агента его соединения закроются в течение минуты."
+  "Removing the agent stops its connections within a minute.": "После удаления агента его соединения закроются в течение минуты.",
+  "Missing": "Отсутствует",
+  "The archive was missing from the backup directory when the backup worker started.": "Архив отсутствовал в папке резервных копий при запуске службы резервного копирования.",
+  "The worker stopped before finishing.": "Служба остановилась, не завершив работу.",
+  "Could not create a temporary archive in the backup directory.": "Не удалось создать временный архив в папке резервных копий.",
+  "Database dump timed out.": "Истекло время дампа базы данных.",
+  "PostgreSQL dump failed. Check database access and disk space.": "Дамп PostgreSQL не удался. Проверьте доступ к базе данных и свободное место на диске.",
+  "Could not flush the archive to disk.": "Не удалось записать архив на диск.",
+  "The archive is empty or could not be read.": "Архив пуст или не читается.",
+  "Could not close the archive.": "Не удалось закрыть архив.",
+  "The archive did not pass the PostgreSQL catalog check.": "Архив не прошёл проверку каталога PostgreSQL.",
+  "The backup was interrupted.": "Резервное копирование прервано.",
+  "Could not set archive permissions.": "Не удалось задать права доступа к архиву.",
+  "Could not record the verified archive before publishing it.": "Не удалось записать проверенный архив перед публикацией.",
+  "Could not publish the verified archive.": "Не удалось опубликовать проверенный архив.",
+  "Could not flush the backup directory to disk.": "Не удалось записать папку резервных копий на диск."
 }

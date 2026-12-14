@@ -18,7 +18,7 @@ Then run `docker compose up -d --wait`. The service needs no database or secrets
 
 ### Where the web build comes from
 
-Each Reacher CM app release carries the web app as `reachercm-web.tar.gz`, signed with the app's release key (the key that signs its updates). On first start the `web` service downloads the newest build of the chosen channel from the app's GitHub releases, checks the signature against that key (built in; `WEB_APP_PUBLIC_KEY` overrides it), unpacks it into the `web-app` volume and serves it. Until then it answers *503, being installed*. It needs outbound HTTPS to `api.github.com`, `github.com` and `objects.githubusercontent.com`.
+Each Reacher CM app release carries the web app as `reachercm-web.tar.gz`, signed with the app's release key (the key that signs its updates). On first start the `web` service downloads the newest build of the chosen channel from the app's GitHub releases, checks the signature against that key (built in; `WEB_APP_PUBLIC_KEY` overrides it), unpacks it into the `web-app` volume and serves it. Until then it answers *503, being installed*, and `docker compose ps` shows the service as unhealthy once the two-minute start period is over: its health check asks `/web/readyz`, which answers 204 only when a build's `index.html` can be read. `/web/healthz` only says the process runs. It needs outbound HTTPS to `api.github.com`, `github.com` and `objects.githubusercontent.com`.
 
 | `WEB_APP_RELEASE` | Serves |
 | --- | --- |

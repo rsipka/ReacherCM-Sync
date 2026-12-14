@@ -864,5 +864,20 @@
   "Shared vaults of this organization that you own or have a grant for. Reacher CM creates and shares them.": "Gemeinsame Tresore dieser Organisation, die Ihnen gehören oder für die Sie freigegeben sind. Reacher CM erstellt und teilt sie.",
   "You have no shared vaults in this organization.": "Sie haben in dieser Organisation keine gemeinsamen Tresore.",
   "Issue a new code when the agent must be linked again, for example after reinstalling it.": "Stellen Sie einen neuen Code aus, wenn der Agent erneut verknüpft werden muss, etwa nach einer Neuinstallation.",
-  "Removing the agent stops its connections within a minute.": "Wenn Sie den Agenten entfernen, enden seine Verbindungen innerhalb einer Minute."
+  "Removing the agent stops its connections within a minute.": "Wenn Sie den Agenten entfernen, enden seine Verbindungen innerhalb einer Minute.",
+  "Missing": "Fehlt",
+  "The archive was missing from the backup directory when the backup worker started.": "Das Archiv fehlte im Sicherungsverzeichnis, als der Sicherungsdienst startete.",
+  "The worker stopped before finishing.": "Der Dienst wurde vor dem Abschluss beendet.",
+  "Could not create a temporary archive in the backup directory.": "Im Sicherungsverzeichnis konnte kein temporäres Archiv angelegt werden.",
+  "Database dump timed out.": "Zeitüberschreitung beim Datenbank-Dump.",
+  "PostgreSQL dump failed. Check database access and disk space.": "PostgreSQL-Dump fehlgeschlagen. Prüfen Sie den Datenbankzugriff und den Speicherplatz.",
+  "Could not flush the archive to disk.": "Das Archiv konnte nicht auf die Festplatte geschrieben werden.",
+  "The archive is empty or could not be read.": "Das Archiv ist leer oder konnte nicht gelesen werden.",
+  "Could not close the archive.": "Das Archiv konnte nicht geschlossen werden.",
+  "The archive did not pass the PostgreSQL catalog check.": "Das Archiv hat die PostgreSQL-Katalogprüfung nicht bestanden.",
+  "The backup was interrupted.": "Die Sicherung wurde unterbrochen.",
+  "Could not set archive permissions.": "Die Archivberechtigungen konnten nicht gesetzt werden.",
+  "Could not record the verified archive before publishing it.": "Das geprüfte Archiv konnte vor der Veröffentlichung nicht erfasst werden.",
+  "Could not publish the verified archive.": "Das geprüfte Archiv konnte nicht veröffentlicht werden.",
+  "Could not flush the backup directory to disk.": "Das Sicherungsverzeichnis konnte nicht auf die Festplatte geschrieben werden."
 }

@@ -864,5 +864,20 @@
   "Shared vaults of this organization that you own or have a grant for. Reacher CM creates and shares them.": "Sdílené trezory této organizace, které vlastníte nebo ke kterým máte přístup. Vytvářejí se a sdílejí v aplikaci Reacher CM.",
   "You have no shared vaults in this organization.": "V této organizaci nemáte žádné sdílené trezory.",
   "Issue a new code when the agent must be linked again, for example after reinstalling it.": "Nový kód vydejte, když je potřeba agenta propojit znovu, například po jeho přeinstalaci.",
-  "Removing the agent stops its connections within a minute.": "Odebráním agenta se jeho spojení do minuty ukončí."
+  "Removing the agent stops its connections within a minute.": "Odebráním agenta se jeho spojení do minuty ukončí.",
+  "Missing": "Chybí",
+  "The archive was missing from the backup directory when the backup worker started.": "Archiv v adresáři záloh chyběl, když se spustil zálohovací proces.",
+  "The worker stopped before finishing.": "Proces se zastavil před dokončením.",
+  "Could not create a temporary archive in the backup directory.": "V adresáři záloh se nepodařilo vytvořit dočasný archiv.",
+  "Database dump timed out.": "Výpis databáze vypršel.",
+  "PostgreSQL dump failed. Check database access and disk space.": "Výpis PostgreSQL selhal. Zkontrolujte přístup k databázi a volné místo na disku.",
+  "Could not flush the archive to disk.": "Archiv se nepodařilo zapsat na disk.",
+  "The archive is empty or could not be read.": "Archiv je prázdný nebo ho nelze přečíst.",
+  "Could not close the archive.": "Archiv se nepodařilo zavřít.",
+  "The archive did not pass the PostgreSQL catalog check.": "Archiv neprošel kontrolou katalogu PostgreSQL.",
+  "The backup was interrupted.": "Záloha byla přerušena.",
+  "Could not set archive permissions.": "Nepodařilo se nastavit oprávnění archivu.",
+  "Could not record the verified archive before publishing it.": "Ověřený archiv se před zveřejněním nepodařilo zaznamenat.",
+  "Could not publish the verified archive.": "Ověřený archiv se nepodařilo zveřejnit.",
+  "Could not flush the backup directory to disk.": "Adresář záloh se nepodařilo zapsat na disk."
 }

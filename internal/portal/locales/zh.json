@@ -864,5 +864,20 @@
   "Shared vaults of this organization that you own or have a grant for. Reacher CM creates and shares them.": "此组织中由您拥有或已授予您访问权限的共享金库。它们在 Reacher CM 中创建和共享。",
   "You have no shared vaults in this organization.": "您在此组织中没有共享金库。",
   "Issue a new code when the agent must be linked again, for example after reinstalling it.": "当代理需要重新关联时（例如重新安装后），请签发新代码。",
-  "Removing the agent stops its connections within a minute.": "移除代理后，其连接会在一分钟内停止。"
+  "Removing the agent stops its connections within a minute.": "移除代理后，其连接会在一分钟内停止。",
+  "Missing": "缺失",
+  "The archive was missing from the backup directory when the backup worker started.": "备份进程启动时，备份目录中缺少该归档。",
+  "The worker stopped before finishing.": "进程在完成前停止。",
+  "Could not create a temporary archive in the backup directory.": "无法在备份目录中创建临时归档。",
+  "Database dump timed out.": "数据库转储超时。",
+  "PostgreSQL dump failed. Check database access and disk space.": "PostgreSQL 转储失败。请检查数据库访问权限和磁盘空间。",
+  "Could not flush the archive to disk.": "无法将归档写入磁盘。",
+  "The archive is empty or could not be read.": "归档为空或无法读取。",
+  "Could not close the archive.": "无法关闭归档。",
+  "The archive did not pass the PostgreSQL catalog check.": "归档未通过 PostgreSQL 目录检查。",
+  "The backup was interrupted.": "备份已中断。",
+  "Could not set archive permissions.": "无法设置归档权限。",
+  "Could not record the verified archive before publishing it.": "发布前无法记录已验证的归档。",
+  "Could not publish the verified archive.": "无法发布已验证的归档。",
+  "Could not flush the backup directory to disk.": "无法将备份目录写入磁盘。"
 }
