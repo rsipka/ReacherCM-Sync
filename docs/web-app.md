@@ -1,12 +1,10 @@
 # Reacher CM web app (beta)
 
-The web app is Reacher CM in a browser, for when the desktop or phone app is not at hand. It signs in to this Sync server like another device, opens your vaults in the browser and connects through [Reacher Link](reacher-link.md) agents. The server never sees your vault keys or session passwords.
-
-It is being built in phases. The first version signs in, is approved from a device that has your vaults (as a new phone is), and lists your sessions read-only. Later versions add SSH through Reacher Link agents.
+The web app is Reacher CM in a browser, for when the desktop or phone app is not at hand. It signs in to this Sync server like another device, is approved from a device that already has your vaults (as a new phone is), opens your vaults in the browser with your master password, lets you browse and edit your sessions, and opens SSH, Telnet, RDP and VNC sessions through [Reacher Link](reacher-link.md) agents. The server never sees your vault keys or session passwords. What it can do and how it keeps vaults private is described in the app's [web app guide](https://github.com/rsipka/ReacherCM/blob/main/docs/web-app.md); this page covers running it.
 
 ## Run it
 
-The `web` service in `compose.yaml` serves the web app under `/web/` on port 8080 inside the stack (`127.0.0.1:${WEB_APP_PORT:-8082}` on the host). It is off by default; turn it on with the `web` profile, and add `link` for SSH in the browser through [Reacher Link](reacher-link.md):
+The `web` service in `compose.yaml` serves the web app under `/web/` on port 8080 inside the stack (`127.0.0.1:${WEB_APP_PORT:-8082}` on the host). It is off by default; turn it on with the `web` profile, and add `link` for sessions in the browser through [Reacher Link](reacher-link.md):
 
 ```dotenv
 COMPOSE_PROFILES=link,web
@@ -15,6 +13,9 @@ WEB_APP_RELEASE=dev
 ```
 
 Then run `docker compose up -d --wait`. The service needs no database or secrets.
+
+> **Needs a published web build.** The automatic install only works once a Reacher CM app release of the chosen channel carries `reachercm-web.tar.gz`. Releases up to `v26.12.1-dev.9` have none, so until a newer app release is published the service stays *503, being installed*, turns unhealthy after two minutes and `--wait` fails. Until then, [serve your own build](#serve-your-own-build).
+
 
 ### Where the web build comes from
 
@@ -37,9 +38,20 @@ docker compose exec web /reachersync web update
 
 A build whose signature does not match is refused and the installed one stays. The volume keeps the current build and the one before it.
 
-To serve your own build instead, set `WEB_APP_RELEASE=off` and `WEB_APP_BUILD` to a host folder holding the output of `npm run web:build` from the Reacher CM repository (it must contain `index.html`).
+### Serve your own build
 
-Route `/web/` on the Sync hostname to `web:8080` (`reachersync-web:8080` on a shared proxy network, `127.0.0.1:8082` from the host); [self-hosting](self-hosting.md#reacher-link-hub-and-web-app) has Caddy, Traefik and NPMplus examples. Keep the web app on the same hostname as the Sync server: it calls the Sync API and the link hub on its own origin, and the server does not allow other origins. `WEB_APP_URL` changes the path the sign-in returns to when the proxy serves the app elsewhere on the same hostname.
+Build the web app from a Reacher CM checkout (`npm ci && npm run web:build`; it needs the tools listed in the app's [web app guide](https://github.com/rsipka/ReacherCM/blob/main/docs/web-app.md#build)), copy `build/web` to the Sync host and point the service at it:
+
+```dotenv
+WEB_APP_RELEASE=off
+WEB_APP_BUILD=./web
+```
+
+`WEB_APP_BUILD` is a host folder that must contain `index.html`. Run `docker compose up -d --wait web`; with `off` the service never downloads or updates by itself, so copy a new build there to update.
+
+### Route it
+
+Route `/web/` on the Sync hostname to `web:8080` (`reachersync-web:8080` on a shared proxy network, `127.0.0.1:8082` from the host); [Reverse proxy, HTTPS and WAF](reverse-proxy.md#reacher-link-hub-and-web-app) has Caddy, Traefik, NPMplus and Nginx examples. Keep the web app on the same hostname as the Sync server: it calls the Sync API and the link hub on its own origin, and the server does not allow other origins. `WEB_APP_URL` changes the path the sign-in returns to when the proxy serves the app elsewhere on the same hostname.
 
 When the `web` profile is on (or `WEB_APP_URL` is set), the portal's sign-in page shows *Open Reacher CM in your browser* and the menu has *Web app*, both linking to the web app. `WEB_APP_LINK=true` or `false` overrides that, for example when the web service runs outside this Compose project.
 

@@ -1,4 +1,53 @@
-# Public release
+# Development and releases
+
+For contributors and the maintainer: tests, CI, releases and repository settings. Client-facing endpoints are in [API](api.md).
+
+## Tests
+
+With Go 1.27 available, run `go test ./...` and `go vet ./...`. To include the PostgreSQL portal integration test, set `REACHERSYNC_TEST_DATABASE_URL` to a disposable, empty database before running the tests.
+
+The Go suite uses a disposable PostgreSQL database. It creates a separate schema for each database test. Set `REACHERSYNC_TEST_DATABASE_URL` to a test-only database and run the server tests from the Go repository.
+
+```sh
+go test -race -count=1 ./...
+```
+
+The test suite checks organization invitations, owner and admin permissions, grant isolation, audit visibility, viewer and editor access, stale writes, revocation, ownership transfer, key rotation, the portal vault inventory, and device receipt states and privacy.
+
+### Three native clients and the Go server
+
+Build the desktop library test executable from the matching Reacher CM app source checkout and find its path. This is a desktop test build. It needs no installed app, handset, or production account.
+
+```sh
+cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run --message-format=json |
+  jq -r 'select(.reason == "compiler-artifact" and .profile.test and .executable != null) | .executable'
+```
+
+In the server checkout, set `REACHER_NATIVE_SYNC_TEST_BIN` to the absolute path printed above, in addition to the test database URL, and run:
+
+```sh
+go test -race -count=1 -run TestThreeNativeClients -v ./internal/portal
+```
+
+The Go test starts the real HTTP portal on loopback and creates three synthetic accounts with enrolled devices. It passes their temporary credentials to the native test executable on standard input. Each client uses its own temporary vault directory. They edit the same session from the same starting revision, sync an independent addition and deletion, and compare their final records. The owner then revokes one client and rotates the key. The test verifies that the old key cannot open the new bundle, the revoked account loses visibility, the remaining editor's pending offline change syncs after rotation, and the server receives the final applied-revision receipt from both remaining clients.
+
+## Build and release
+
+GitHub Actions verifies Go modules, runs tests, and compiles the server on branch pushes, pull requests, and release tags. Branch and pull request checks also build the app and backup-worker images. Dependabot checks Go modules, GitHub Actions, Dockerfile images, and Docker Compose images weekly. Its pull requests run the same build checks.
+
+Push a version tag such as `v1.2.3` to publish a GitHub release with the Linux x86-64 server and corresponding source archives, their SHA-256 checksums, the Reacher Link agent binaries, the three OCI image digests, and CycloneDX SBOMs for the binaries and images. The workflow also pushes the corresponding images to GHCR. The latest published stable release also updates `:latest` for all three images. Prerelease tags such as `v1.2.3-dev.1` or `v1.2.3-rc.1` update `:edge`. The app and backup worker images also have a `:nightly` tag built from changed `main` commits at 03:17 Prague time (see [Nightly images](#nightly-images)).
+
+- App image `ghcr.io/rsipka/reachercm-sync:v1.2.3`
+- Backup worker image `ghcr.io/rsipka/reachercm-sync-backup:v1.2.3`
+- Reacher Link agent image `ghcr.io/rsipka/reachercm-link-agent:v1.2.3`, plus `reacherlink` binaries and `reacher-link-agent` .deb/.rpm packages for Linux x86-64 and arm64 as release assets; with the `APT_GPG_PRIVATE_KEY` and `APT_GPG_PASSPHRASE` secrets set, also signed apt and dnf repositories that `pages.yml` publishes on GitHub Pages (see [Reacher Link agent setup](link-agent-setup.md#install-from-the-package-repository))
+
+GitHub repository visibility and GHCR package visibility are configured separately. The sections below cover reproducing a published build, SBOMs, nightly images and repository settings. The [installation guide](self-hosting.md#install-from-ghcr) covers authenticated pulls when packages are private.
+
+## Use your own GitHub Actions runner
+
+GitHub-hosted runners are the default. For a trusted private repository that needs a dedicated runner, register a Linux x86-64 runner with the custom label `reachercm-sync`. It needs Docker with Buildx, GitHub CLI (`gh`), jq, Skopeo, rpmbuild, createrepo_c and apt-ftparchive on its PATH, access to the Docker daemon, and outbound access to GitHub, Go modules, Docker Hub, and GHCR.
+
+Set the repository variable `SELF_HOSTED_RUNNER` to `true` under **Settings → Secrets and variables → Actions → Variables** to use that runner for pushes to `main` and release tags. Pull requests and feature branches use GitHub-hosted runners. Public repository jobs always use GitHub-hosted runners.
 
 ## Prepare the release
 
@@ -51,6 +100,8 @@ Download the CycloneDX JSON SBOMs from the same GitHub release as the artifacts.
 | `reachersync-linux-amd64.cdx.json` | Standalone Linux server binary | The Linux archive's SHA-256 in `SHA256SUMS` |
 | `reachercm-sync.cdx.json` | App container image | `app` in `IMAGE-DIGESTS` |
 | `reachercm-sync-backup.cdx.json` | Backup worker image, including its Debian packages | `backup` in `IMAGE-DIGESTS` |
+| `reacherlink-linux-amd64.cdx.json` | Reacher Link agent binary | The agent archive's SHA-256 in `SHA256SUMS` |
+| `reachercm-link-agent.cdx.json` | Reacher Link agent image | `link-agent` in `IMAGE-DIGESTS` |
 
 Each SBOM records its distribution artifact digest in the `org.reachercm.distribution.sha256` metadata property. To regenerate the SBOMs after rebuilding a tagged release, run:
 
@@ -62,10 +113,10 @@ The workflow scans the finished artifacts with a pinned Syft image. It publishes
 
 ## Switch GitHub and GHCR visibility
 
-Repository visibility and package visibility are separate. Start with the repository so the release's corresponding source is available when the images become public.
+The repository is public. Repository visibility and package visibility are separate; for a new package, or a fork, start with the repository so the release's corresponding source is available when the images become public.
 
 1. In the repository's **Settings → General → Danger Zone**, make ReacherCM-Sync public.
-2. Open **Package settings → Danger Zone → Change visibility** separately for `reachercm-sync` and `reachercm-sync-backup`. Set both to **Public**. GitHub does not let you return a public package to private.
+2. Open **Package settings → Danger Zone → Change visibility** separately for `reachercm-sync`, `reachercm-sync-backup` and `reachercm-link-agent`. Set each to **Public**. GitHub does not let you return a public package to private.
 3. Pull both images using a new empty Docker config to verify anonymous access. Use the public release's exact tag. Check `latest` for the latest stable release, or `edge` for a prerelease.
 
 ```sh

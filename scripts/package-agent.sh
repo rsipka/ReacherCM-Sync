@@ -48,7 +48,7 @@ stage() { # stage <arch> <dir>: the installed file tree
 description="Reacher Link agent: carries Reacher CM connections into this network
  An outbound-only agent that connects to a Reacher CM Sync server's link hub
  and forwards approved connections to this host or to allowed machines on
- its network. See https://github.com/rsipka/ReacherCM-Sync/blob/main/docs/reacher-link.md"
+ its network. See https://github.com/rsipka/ReacherCM-Sync/blob/main/docs/link-agent-setup.md"
 
 for arch in amd64 arm64; do
 	# ---- deb ----
