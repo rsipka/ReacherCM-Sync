@@ -208,7 +208,19 @@ func TestDeviceEnrollment(t *testing.T) {
 		return etag
 	}
 
-	getBundle(first.Access, "", http.StatusNotFound)
+	if body, _ := getBundle(first.Access, "", http.StatusNotFound); !strings.Contains(body, "vault_bundle_missing") {
+		t.Fatalf("a missing vault is not marked as such: %q", body)
+	}
+	missing, err := http.NewRequest(http.MethodGet, server.URL+vault, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing.Header.Set("Authorization", "Bearer "+first.Access)
+	if res, err := native.Do(missing); err != nil || res.Header.Get("X-Reacher-Vault-Missing") != "1" {
+		t.Fatal("a missing vault's 404 lacks X-Reacher-Vault-Missing")
+	} else {
+		res.Body.Close()
+	}
 	getBundle("", "", http.StatusUnauthorized)
 	putBundle(vault, first.Access, "", "", "opaque", http.StatusPreconditionRequired)
 	putBundle(vault, first.Access, "If-None-Match", "*", strings.Repeat("a", 1025), http.StatusRequestEntityTooLarge)
