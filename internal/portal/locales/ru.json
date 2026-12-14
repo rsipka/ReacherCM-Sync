@@ -56,7 +56,6 @@
   "Awaiting verification: {0}": "В ожидании проверки: {0}",
   "Back to account": "Вернуться назад на счет",
   "Back to devices": "Назад к устройствам",
-  "Back to organization": "Вернуться назад на организацию",
   "Back to organizations": "Вернуться в организации",
   "Back to sign in": "Вернуться, чтобы войти",
   "Back to users": "Назад к пользователям",
@@ -791,7 +790,6 @@
   "viewer": "Зритель",
   "writer": "Писатель",
   "{0} ({1} synced)": "{0} ({1} синхронизировано)",
-  "{0} audit log": "{0} Журнал аудита",
   "{0} bytes": "{0} байт",
   "{0} will lose access to this sync server. Data already downloaded stays on the installation.": "{0} потеряет доступ к этому серверу синхронизации. Данные, уже загруженные, остаются на установке.",
   "Atuin history from this computer": "История Atuin этого компьютера",
@@ -852,7 +850,6 @@
   "This organization has reached its agent limit.": "Организация достигла лимита агентов.",
   "Waiting to be linked": "Ожидает подключения",
   "Who can use it": "Кто может использовать",
-  "{0} · Reacher Link agents": "{0} · Агенты Reacher Link",
   "Agent addresses": "Адреса агента",
   "Public IP addresses or networks the agent may connect from, such as 203.0.113.7 or 198.51.100.0/24. Leave empty to allow any address.": "Публичные IP-адреса или сети, с которых агент может подключаться, например 203.0.113.7 или 198.51.100.0/24. Оставьте пустым, чтобы разрешить любой адрес.",
   "The agent address list is too long.": "Список адресов агента слишком длинный.",
@@ -861,5 +858,11 @@
   "Show on phones and tablets": "Показывать на телефонах и планшетах",
   "The web app needs two-factor sign-in or a passkey on your account. Set one up under Account, then sign in again.": "Веб-приложению нужен двухфакторный вход или ключ доступа в вашей учётной записи. Настройте его в разделе «Учётная запись» и войдите снова.",
   "Web app": "Веб-приложение",
-  "Open Reacher CM in your browser": "Открыть Reacher CM в браузере"
+  "Open Reacher CM in your browser": "Открыть Reacher CM в браузере",
+  "Organization sections": "Разделы организации",
+  "Reacher Link sections": "Разделы Reacher Link",
+  "Shared vaults of this organization that you own or have a grant for. Reacher CM creates and shares them.": "Совместные хранилища этой организации, которыми вы владеете или к которым у вас есть доступ. Они создаются и предоставляются в Reacher CM.",
+  "You have no shared vaults in this organization.": "В этой организации у вас нет совместных хранилищ.",
+  "Issue a new code when the agent must be linked again, for example after reinstalling it.": "Выпустите новый код, если агент нужно привязать заново, например после переустановки.",
+  "Removing the agent stops its connections within a minute.": "После удаления агента его соединения закроются в течение минуты."
 }

@@ -177,7 +177,7 @@ func TestOrganizationDirectory(t *testing.T) {
 	post(adminClient, detail, legacyDetail+"/rename", rename, http.StatusConflict)
 	rename.Set("name", "Renamed Team")
 	post(adminClient, detail, legacyDetail+"/rename", rename, http.StatusSeeOther)
-	if body := get(adminClient, detail+"?saved=renamed", http.StatusOK); !strings.Contains(body, "Renamed Team") || !strings.Contains(body, "Organization renamed.") {
+	if body := get(adminClient, detail+"/admin?saved=renamed", http.StatusOK); !strings.Contains(body, "Renamed Team") || !strings.Contains(body, "Organization renamed.") {
 		t.Fatal("the updated name and status message did not appear")
 	}
 
@@ -188,6 +188,9 @@ func TestOrganizationDirectory(t *testing.T) {
 	grantee, err := db.AdminAccount(ctx, "recipient")
 	if err != nil || grantee.PersonalVaults != 0 || grantee.SharedVaults != 1 {
 		t.Fatalf("unexpected grantee vault counts: %+v, %v", grantee, err)
+	}
+	if body := get(ownerClient, detail+"/vaults", http.StatusOK); !strings.Contains(body, "1536 bytes") || strings.Contains(body, "31 bytes") {
+		t.Fatal("the organization vaults tab should list only that organization's vaults")
 	}
 	vaults := get(ownerClient, "/vaults", http.StatusOK)
 	if !strings.Contains(vaults, "31 bytes") || !strings.Contains(vaults, `title="1536 bytes">1.5 KiB`) {

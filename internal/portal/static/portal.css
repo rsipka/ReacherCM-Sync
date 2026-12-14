@@ -81,6 +81,7 @@ input, select, textarea { width: 100%; min-height: 2.65rem; padding: 0.5rem 0.7r
 .secondary:hover { background: var(--tint); }
 .compact { min-height: 2.15rem; font-size: 0.9rem; padding: 0.25rem 0.65rem; }
 .links { display: flex; flex-wrap: wrap; gap: 0.65rem 1rem; margin-top: 1rem; }
+.sub-links { gap: 0.35rem 0.6rem; margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--edge); font-size: 0.92rem; }
 .notice { border-left: 3px solid; padding: 0.5rem 0.75rem; border-radius: 0.25rem; }
 .error { color: var(--error); background: var(--error-surface); }
 .success { color: var(--success); background: var(--success-surface); }

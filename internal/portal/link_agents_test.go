@@ -218,7 +218,7 @@ func TestReacherLink(t *testing.T) {
 
 	// Only admins: the member loses access; the owner keeps it.
 	agentsPage := page(owner, home)
-	idPattern := regexp.MustCompile(`/link/([0-9a-f-]{36})/save`)
+	idPattern := regexp.MustCompile(`/link/([0-9a-f-]{36})"`)
 	agentID := idPattern.FindStringSubmatch(agentsPage)
 	if len(agentID) != 2 || agentID[1] != state.ID {
 		t.Fatal("agent edit form missing")
@@ -241,8 +241,14 @@ func TestReacherLink(t *testing.T) {
 	}
 	body = post(owner, home, home+"/"+state.ID+"/save", url.Values{"name": {"Lab"}, "mode": {"host"}, "access": {"admins"}, "allow": {"1-65535"},
 		"networks": {"example.com"}}, http.StatusBadRequest)
-	if !strings.Contains(body, "Check the agent addresses") {
-		t.Fatal("invalid agent address was not refused")
+	if !strings.Contains(body, "Check the agent addresses") || !strings.Contains(body, ">example.com</textarea>") {
+		t.Fatal("invalid agent address was not refused on the agent's page with the edit kept")
+	}
+	if agentPage := page(owner, home+"/"+state.ID); !strings.Contains(agentPage, home+"/"+state.ID+"/remove") || !strings.Contains(agentPage, `aria-current="page">Lab</a>`) {
+		t.Fatal("agent page misses its tab or actions")
+	}
+	if newPage := page(owner, home+"/new"); !strings.Contains(newPage, `action="`+home+`"`) {
+		t.Fatal("add agent tab misses its form")
 	}
 	post(owner, home, home+"/"+state.ID+"/save", url.Values{"name": {"Lab"}, "mode": {"host"}, "access": {"admins"}, "allow": {"1-65535"},
 		"networks": {"198.51.100.0/24"}}, http.StatusOK)

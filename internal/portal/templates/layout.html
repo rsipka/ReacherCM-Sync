@@ -54,6 +54,7 @@
       <h1>{{.DisplayTitle}}</h1>
       {{if eq .View "admin-settings"}}{{template "settings-nav" .}}{{end}}
       {{if .AccountSection}}{{template "account-settings-nav" .}}{{end}}
+      {{if .OrgSection}}{{template "organization-nav" .}}{{end}}
       {{if not .Session}}<p class="muted instance">{{.Host}}</p>{{end}}
       {{if .Error}}<p id="form-error" class="notice error" role="alert">{{.DisplayError}}</p>{{end}}
       {{if and .Session .ServerAdmin .Release.Different}}

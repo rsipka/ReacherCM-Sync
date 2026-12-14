@@ -30,6 +30,12 @@ type linkAgentsPage struct {
 	CodeAgent string
 	Server    string
 	Draft     store.LinkAgentChange
+	// Section is the open Reacher Link tab: agents, new or agent.
+	Section string
+	// Agent is the agent on its own page; Edit keeps changes that failed to save.
+	AgentID string
+	Agent   *store.LinkAgent
+	Edit    *store.LinkAgentChange
 }
 
 func (p *Portal) linkEnabled() bool {
@@ -44,7 +50,20 @@ func (p *Portal) linkHubURL() string {
 }
 
 func (p *Portal) linkAgentsPage(w http.ResponseWriter, r *http.Request, account store.Account) {
-	p.renderLinkAgents(w, r, account, http.StatusOK, page{})
+	p.renderLinkAgents(w, r, account, http.StatusOK, page{Link: &linkAgentsPage{Section: "agents"}})
+}
+
+func (p *Portal) newLinkAgentPage(w http.ResponseWriter, r *http.Request, account store.Account) {
+	p.renderLinkAgents(w, r, account, http.StatusOK, page{Link: &linkAgentsPage{Section: "new"}})
+}
+
+func (p *Portal) linkAgentPage(w http.ResponseWriter, r *http.Request, account store.Account) {
+	id := r.PathValue("id")
+	if !vaultID.MatchString(id) {
+		http.NotFound(w, r)
+		return
+	}
+	p.renderLinkAgents(w, r, account, http.StatusOK, page{Link: &linkAgentsPage{Section: "agent", AgentID: id}})
 }
 
 func (p *Portal) renderLinkAgents(w http.ResponseWriter, r *http.Request, account store.Account, status int, data page) {
@@ -70,7 +89,23 @@ func (p *Portal) renderLinkAgents(w http.ResponseWriter, r *http.Request, accoun
 	if data.Link.Draft.Mode == "" {
 		data.Link.Draft = store.LinkAgentChange{Mode: link.ModeHost, Access: "members", Allow: "22"}
 	}
-	data.Title, data.TitleName, data.View, data.Session = "{0} · Reacher Link agents", organization.Name, "link-agents", account.Username
+	switch data.Link.Section {
+	case "agent":
+		for i := range agents {
+			if agents[i].ID == data.Link.AgentID {
+				data.Link.Agent = &agents[i]
+			}
+		}
+		if data.Link.Agent == nil {
+			http.NotFound(w, r)
+			return
+		}
+		data.Link.CodeAgent = data.Link.Agent.Name
+	case "new":
+	default:
+		data.Link.Section = "agents"
+	}
+	data.TitleName, data.View, data.OrgSection, data.Session = organization.Name, "link-agents", "agents", account.Username
 	data.Organization = organization
 	p.render(w, r, status, data)
 }
@@ -118,14 +153,15 @@ func linkChange(r *http.Request) (store.LinkAgentChange, string, []any) {
 	return change, "", nil
 }
 
-func (p *Portal) linkAgentError(w http.ResponseWriter, r *http.Request, account store.Account, err error, draft *store.LinkAgentChange) {
+// linkAgentError shows a store error on the page the form came from.
+func (p *Portal) linkAgentError(w http.ResponseWriter, r *http.Request, account store.Account, err error, form *linkAgentsPage) {
 	message := ""
 	switch {
 	case errors.Is(err, store.ErrLinkAgentName):
 		message = "An agent in this organization already uses that name."
 	case errors.Is(err, store.ErrLinkAgentLimit):
 		message = "This organization has reached its agent limit."
-	case errors.Is(err, store.ErrOrganization) && draft != nil:
+	case errors.Is(err, store.ErrOrganization) && (form.Section == "new" || form.Edit != nil):
 		message = "Every listed username must be a member of this organization."
 	case errors.Is(err, store.ErrLinkAgent):
 		http.NotFound(w, r)
@@ -134,11 +170,7 @@ func (p *Portal) linkAgentError(w http.ResponseWriter, r *http.Request, account 
 		organizationPageError(w, r, err)
 		return
 	}
-	data := page{Error: message, Link: &linkAgentsPage{}}
-	if draft != nil {
-		data.Link.Draft = *draft
-	}
-	p.renderLinkAgents(w, r, account, http.StatusConflict, data)
+	p.renderLinkAgents(w, r, account, http.StatusConflict, page{Error: message, Link: form})
 }
 
 func (p *Portal) addLinkAgent(w http.ResponseWriter, r *http.Request, account store.Account) {
@@ -151,16 +183,16 @@ func (p *Portal) addLinkAgent(w http.ResponseWriter, r *http.Request, account st
 	}
 	change, message, args := linkChange(r)
 	if message != "" {
-		p.renderLinkAgents(w, r, account, http.StatusBadRequest, page{Error: message, ErrorArgs: args, Link: &linkAgentsPage{Draft: change}})
+		p.renderLinkAgents(w, r, account, http.StatusBadRequest, page{Error: message, ErrorArgs: args, Link: &linkAgentsPage{Section: "new", Draft: change}})
 		return
 	}
-	_, code, err := p.store.CreateLinkAgent(r.Context(), r.PathValue("org"), account.ID, change)
+	id, code, err := p.store.CreateLinkAgent(r.Context(), r.PathValue("org"), account.ID, change)
 	if err != nil {
-		p.linkAgentError(w, r, account, err, &change)
+		p.linkAgentError(w, r, account, err, &linkAgentsPage{Section: "new", Draft: change})
 		return
 	}
 	p.renderLinkAgents(w, r, account, http.StatusOK, page{Message: "Agent added. Link it within 15 minutes.",
-		Link: &linkAgentsPage{Code: code, CodeAgent: change.Name}})
+		Link: &linkAgentsPage{Section: "agent", AgentID: id, Code: code}})
 }
 
 func (p *Portal) changeLinkAgent(w http.ResponseWriter, r *http.Request, account store.Account) {
@@ -175,21 +207,24 @@ func (p *Portal) changeLinkAgent(w http.ResponseWriter, r *http.Request, account
 	switch r.PathValue("action") {
 	case "save":
 		change, message, args := linkChange(r)
+		edit := &linkAgentsPage{Section: "agent", AgentID: id, Edit: &change}
 		if message != "" {
-			p.renderLinkAgents(w, r, account, http.StatusBadRequest, page{Error: message, ErrorArgs: args})
+			p.renderLinkAgents(w, r, account, http.StatusBadRequest, page{Error: message, ErrorArgs: args, Link: edit})
 			return
 		}
 		if err := p.store.UpdateLinkAgent(r.Context(), org, account.ID, id, change); err != nil {
-			p.linkAgentError(w, r, account, err, nil)
+			p.linkAgentError(w, r, account, err, edit)
 			return
 		}
-		p.renderLinkAgents(w, r, account, http.StatusOK, page{Message: "Agent saved. It applies the change within a minute."})
+		p.renderLinkAgents(w, r, account, http.StatusOK, page{Message: "Agent saved. It applies the change within a minute.",
+			Link: &linkAgentsPage{Section: "agent", AgentID: id}})
 	case "remove":
 		if err := p.store.RemoveLinkAgent(r.Context(), org, account.ID, id); err != nil {
-			p.linkAgentError(w, r, account, err, nil)
+			p.linkAgentError(w, r, account, err, &linkAgentsPage{Section: "agents"})
 			return
 		}
-		p.renderLinkAgents(w, r, account, http.StatusOK, page{Message: "Agent removed. Its connections stop within a minute."})
+		p.renderLinkAgents(w, r, account, http.StatusOK, page{Message: "Agent removed. Its connections stop within a minute.",
+			Link: &linkAgentsPage{Section: "agents"}})
 	case "code":
 		if !p.linkEnabled() {
 			localizedError(w, r, "Reacher Link needs a settings key on this server.", http.StatusServiceUnavailable)
@@ -197,19 +232,11 @@ func (p *Portal) changeLinkAgent(w http.ResponseWriter, r *http.Request, account
 		}
 		code, err := p.store.IssueLinkAgentCode(r.Context(), org, account.ID, id)
 		if err != nil {
-			p.linkAgentError(w, r, account, err, nil)
+			p.linkAgentError(w, r, account, err, &linkAgentsPage{Section: "agent", AgentID: id})
 			return
 		}
-		name := ""
-		if agents, err := p.store.LinkAgents(r.Context(), org, account.ID); err == nil {
-			for _, agent := range agents {
-				if agent.ID == id {
-					name = agent.Name
-				}
-			}
-		}
 		p.renderLinkAgents(w, r, account, http.StatusOK, page{Message: "New code issued. The agent must be linked again within 15 minutes.",
-			Link: &linkAgentsPage{Code: code, CodeAgent: name}})
+			Link: &linkAgentsPage{Section: "agent", AgentID: id, Code: code}})
 	default:
 		http.NotFound(w, r)
 	}
@@ -449,6 +476,15 @@ type linkFormView struct {
 func linkForm(data *page, id, name, mode, access, allow, networks string, members []string) linkFormView {
 	return linkFormView{Page: data, ID: id, Name: name, Mode: mode, Access: access, Allow: allow, Networks: networks,
 		Members: strings.Join(members, ", ")}
+}
+
+type linkStatusView struct {
+	Page  *page
+	Agent store.LinkAgent
+}
+
+func linkStatus(data *page, agent store.LinkAgent) linkStatusView {
+	return linkStatusView{Page: data, Agent: agent}
 }
 
 type linkHubAuth struct{ store *store.Store }
