@@ -879,5 +879,6 @@
   "Could not set archive permissions.": "无法设置归档权限。",
   "Could not record the verified archive before publishing it.": "发布前无法记录已验证的归档。",
   "Could not publish the verified archive.": "无法发布已验证的归档。",
-  "Could not flush the backup directory to disk.": "无法将备份目录写入磁盘。"
+  "Could not flush the backup directory to disk.": "无法将备份目录写入磁盘。",
+  "Lock when hidden": "隐藏时锁定"
 }

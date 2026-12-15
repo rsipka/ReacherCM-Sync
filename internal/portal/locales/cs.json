@@ -879,5 +879,6 @@
   "Could not set archive permissions.": "Nepodařilo se nastavit oprávnění archivu.",
   "Could not record the verified archive before publishing it.": "Ověřený archiv se před zveřejněním nepodařilo zaznamenat.",
   "Could not publish the verified archive.": "Ověřený archiv se nepodařilo zveřejnit.",
-  "Could not flush the backup directory to disk.": "Adresář záloh se nepodařilo zapsat na disk."
+  "Could not flush the backup directory to disk.": "Adresář záloh se nepodařilo zapsat na disk.",
+  "Lock when hidden": "Zamknout při skrytí"
 }

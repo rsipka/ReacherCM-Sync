@@ -879,5 +879,6 @@
   "Could not set archive permissions.": "Impossibile impostare i permessi dell’archivio.",
   "Could not record the verified archive before publishing it.": "Impossibile registrare l’archivio verificato prima di pubblicarlo.",
   "Could not publish the verified archive.": "Impossibile pubblicare l’archivio verificato.",
-  "Could not flush the backup directory to disk.": "Impossibile scrivere la cartella dei backup su disco."
+  "Could not flush the backup directory to disk.": "Impossibile scrivere la cartella dei backup su disco.",
+  "Lock when hidden": "Blocca quando nascosto"
 }
