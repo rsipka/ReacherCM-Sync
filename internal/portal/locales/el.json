@@ -879,5 +879,6 @@
   "Could not set archive permissions.": "Δεν ήταν δυνατός ο ορισμός δικαιωμάτων του αρχείου.",
   "Could not record the verified archive before publishing it.": "Δεν ήταν δυνατή η καταγραφή του επαληθευμένου αρχείου πριν από τη δημοσίευσή του.",
   "Could not publish the verified archive.": "Δεν ήταν δυνατή η δημοσίευση του επαληθευμένου αρχείου.",
-  "Could not flush the backup directory to disk.": "Δεν ήταν δυνατή η εγγραφή του φακέλου αντιγράφων στον δίσκο."
+  "Could not flush the backup directory to disk.": "Δεν ήταν δυνατή η εγγραφή του φακέλου αντιγράφων στον δίσκο.",
+  "Lock when hidden": "Κλείδωμα όταν κρύβεται"
 }

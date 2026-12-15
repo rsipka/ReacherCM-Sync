@@ -879,5 +879,6 @@
   "Could not set archive permissions.": "Не удалось задать права доступа к архиву.",
   "Could not record the verified archive before publishing it.": "Не удалось записать проверенный архив перед публикацией.",
   "Could not publish the verified archive.": "Не удалось опубликовать проверенный архив.",
-  "Could not flush the backup directory to disk.": "Не удалось записать папку резервных копий на диск."
+  "Could not flush the backup directory to disk.": "Не удалось записать папку резервных копий на диск.",
+  "Lock when hidden": "Блокировать при скрытии"
 }

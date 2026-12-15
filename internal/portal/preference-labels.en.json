@@ -21,6 +21,7 @@
   "pqc.setting": "Post-quantum status of SSH connections",
   "security.auto_lock": "Auto-lock",
   "security.lock_on_system_lock": "Lock when the computer locks",
+  "security.lock_when_hidden": "Lock when hidden",
   "security.unlock_keys_at_start": "Unlock credential keys at start",
   "settings.appearance": "Appearance",
   "settings.bell_flash": "Flash the terminal",
