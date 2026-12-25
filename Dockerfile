@@ -28,7 +28,7 @@ RUN install -d -m 0700 -o 65532 -g 65532 /out/settings && touch /out/settings/.k
 
 FROM docker.io/library/postgres:19-trixie@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e AS postgres-next
 
-FROM docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 AS backup
+FROM docker.io/library/postgres:18-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579 AS backup
 COPY --from=build /out/reachersync /reachersync
 COPY --from=build /out/licenses /licenses
 # pg_dump and pg_restore of the next PostgreSQL major let the worker keep
