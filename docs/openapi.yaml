@@ -742,6 +742,44 @@ paths:
                 items: {$ref: '#/components/schemas/Organization'}
         '401': {$ref: '#/components/responses/DeviceSignInRequired'}
         '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/messages:
+    get:
+      tags: [Organizations]
+      summary: List the current messages of the device account's organizations
+      operationId: listOrganizationMessages
+      description: >-
+        Available when the server lists organization_messages. Newest first, at most 100.
+      responses:
+        '200':
+          description: Messages to show to this account.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages]
+                properties:
+                  messages:
+                    type: array
+                    items: {$ref: '#/components/schemas/OrganizationMessage'}
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/messages/{id}/seen:
+    post:
+      tags: [Organizations]
+      summary: Record that the device account has been shown a message
+      operationId: markOrganizationMessageSeen
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {$ref: '#/components/schemas/UUID'}
+      responses:
+        '204':
+          description: Recorded, or already recorded.
+        '401': {$ref: '#/components/responses/DeviceSignInRequired'}
+        '404':
+          description: No such message in the account's organizations.
+        '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/organizations/{org}/vaults:
     get:
       tags: [Organizations]
@@ -2056,6 +2094,29 @@ components:
         role:
           type: string
           enum: [owner, admin, member]
+    OrganizationMessage:
+      type: object
+      required: [id, organization_id, organization_name, title, body, persistent, created_at, seen]
+      properties:
+        id: {$ref: '#/components/schemas/UUID'}
+        organization_id: {$ref: '#/components/schemas/UUID'}
+        organization_name: {type: string}
+        title: {type: string, maxLength: 120}
+        body:
+          description: Plain text with "#" headings, "- " list items and web links.
+          type: string
+          maxLength: 4000
+        persistent:
+          description: Show at every app start. Otherwise show only while seen is false.
+          type: boolean
+        until:
+          description: Last day to show it, in the device's local time. Absent when it stays until removed.
+          type: string
+          format: date
+        created_at: {type: string, format: date-time}
+        seen:
+          description: Whether the account has been shown it on any device.
+          type: boolean
     SharedVault:
       type: object
       required: [id, role, key_epoch]

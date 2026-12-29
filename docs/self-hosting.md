@@ -105,6 +105,7 @@ Start with the latest available Reacher CM app and Sync server releases. The tab
 | Terminal history relay with restore-safe cursors | Server commit [`eb34172`](https://github.com/rsipka/ReacherCM-Sync/commit/eb34172) or a later build containing it | `v26.12.1-dev.3` (**Settings → Sessions → Sync history with your account**). [Relay contract](api.md#terminal-history-relay) |
 | Faster sync through change hints | Advertises `sync_events` on `GET /api/v1/me`. | Clients that support change hints check for updates while the desktop app runs or the mobile app is open. Other clients and servers use scheduled checks. |
 | Reacher Link agents (*Connect through*, sessions in the web app) | Advertises `reacher_link`. `v0.2.1` with the `link` profile | The first app release after `v26.12.1-dev.9` |
+| Organization messages | Advertises `organization_messages`. | The first app release after `v26.12.1-dev.12` |
 | Web app (beta) | Advertises `web_app`. `v0.2.1` with the `web` profile; `v0.2.2` installs and updates the signed web build by itself | Web builds are attached to app releases after `v26.12.1-dev.9` |
 
 If mobile browser sign-in reports that the server needs an update, use the portal's QR pairing (**Devices → Add device → Pair a phone or tablet**). QR enrollment and vault key transfer are separate steps. A green **Check connection** result verifies the account connection. The **Vaults** section in the app shows whether each vault has synced.
@@ -198,6 +199,8 @@ Deletion requires the exact username and the administrator's current password. I
 Everyone opens **Organizations** to find their organizations and see their role. Server administrators see every organization in the same searchable directory, with the owner, member count, and synced vault count. Open an organization for the membership actions available to your role. Server administrators also see a **Server administration** section with rename and delete controls. Organization names are checked for uniqueness regardless of case and surrounding whitespace. Existing duplicates keep their names until a server administrator renames them.
 
 To delete an organization, open it in **Organizations**, enter its current name and your current password, and select **Delete organization**. This permanently removes its shared vaults and their server-side history, memberships, and invitations. Member accounts and personal vaults remain. A deletion audit record stays on the server. Previously downloaded copies and server backup archives can still hold the data.
+
+Organization owners and admins can post messages to members on the organization's **Messages** page. Reacher CM shows a message in a popup at start: once per member, or at every start with **Show at every start**. A message ends after its last day (30 days unless changed) or when it is removed, and an organization can have 20 current ones. Posting and removing are in the audit log. The server can read messages, so leave out passwords and other secrets.
 
 The **Vaults** inventory shows the size of the current encrypted bundle for each synced vault you can access. Session records are encrypted before upload, and current clients supply no session count.
 

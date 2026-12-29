@@ -21,6 +21,7 @@ Reacher CM encrypts vault records on the device before upload. A Sync account au
 | --- | --- |
 | Vaults | Encrypted records and wrapped key material. The bundle header exposes metadata such as the vault name, ID, creator's identity ID, and creation time. The portal can also store a vault label and track revisions, device receipts, and upload times. |
 | Organizations and devices | Account and device metadata, organization and grant relationships, roles, audit events, and records of device access. |
+| Organization messages | Their full text, last day and author, and which accounts have seen them. They are not end-to-end encrypted. |
 | App preferences | Account values synced to the server and eligible local values a device explicitly shares. The portal displays those values. |
 | Terminal history relay | Encrypted history records and routing metadata, including grouping, order, size, and deletion status. The relay is scoped to the account's personal vault. |
 | Reacher Link | Agents, their rules and who may use them, and for each connection the account, agent, target host and port (kept in the audit log). The connection itself is TLS between the app and the agent; the hub only passes encrypted bytes. |

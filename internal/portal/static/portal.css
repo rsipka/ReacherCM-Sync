@@ -381,3 +381,5 @@ nav a:hover, summary:hover { color: var(--accent); background: var(--tint); }
     font-weight: 650;
   }
 }
+
+.message-body { margin: 0.35rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
