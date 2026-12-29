@@ -36,6 +36,8 @@ func TestPreferenceCatalogValidation(t *testing.T) {
 		{"terminalGutterPhones", "true", true},
 		{"lockWhenHidden", "false", true},
 		{"lockWhenHidden", "1", false},
+		{"showNews", "true", true},
+		{"showNews", `"on"`, false},
 		{"terminalGutterPhones", `"yes"`, false},
 		{"tabColors", "rainbow", false},
 		{"titlebarButtons", "left", true},

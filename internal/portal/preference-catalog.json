@@ -2,6 +2,7 @@
 	"locale": {"label": "settings.language", "group": "general", "kind": "enum", "choices": ["en", "cs", "de", "es", "fr", "el", "it", "bg", "ru", "zh"], "reportValue": true},
 	"checkForUpdates": {"label": "settings.check_updates", "group": "general", "kind": "boolean", "reportValue": true},
 	"updateChannel": {"label": "settings.update_channel", "group": "general", "kind": "enum", "choices": ["release", "prerelease", "nightly"], "reportValue": true},
+	"showNews": {"label": "settings.show_news", "group": "general", "kind": "boolean"},
 	"playSounds": {"label": "settings.play_sounds", "group": "general", "kind": "boolean", "reportValue": true},
 	"muted": {"label": "titlebar.mute", "group": "general", "kind": "boolean", "reportValue": true},
 	"toastPosition": {"label": "settings.toast_position", "group": "general", "kind": "local", "reportValue": true, "deviceValueKind": "enum", "choices": ["top-center", "top-left", "top-right", "bottom-left", "bottom-center", "bottom-right"]},
