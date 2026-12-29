@@ -880,5 +880,6 @@
   "Could not record the verified archive before publishing it.": "Провереният архив не може да бъде записан преди публикуването му.",
   "Could not publish the verified archive.": "Провереният архив не може да бъде публикуван.",
   "Could not flush the backup directory to disk.": "Папката с резервни копия не може да бъде записана на диска.",
-  "Lock when hidden": "Заключване при скриване"
+  "Lock when hidden": "Заключване при скриване",
+  "Show news at start": "Показване на новини при стартиране"
 }

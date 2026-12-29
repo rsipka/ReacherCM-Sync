@@ -66,6 +66,7 @@
   "settings.reopen_windows": "Reopen floating windows at start",
   "settings.scrollback": "Scrollback",
   "settings.security": "Security",
+  "settings.show_news": "Show news at start",
   "settings.start_layout": "Open at start",
   "settings.server_monitoring": "Server monitoring",
   "settings.shell_colors": "Type a colour setup into the shell",
