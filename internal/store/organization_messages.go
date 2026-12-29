@@ -116,22 +116,50 @@ func (s *Store) RemoveOrganizationMessage(ctx context.Context, org string, accou
 	})
 }
 
+// DeviceMessagePageSize keeps a full page of the longest messages below the
+// app's 2 MiB limit for a response.
+const DeviceMessagePageSize = 50
+
+// MessageCursor is the last message of a page. It stays valid when that
+// message is removed or marked seen before the next page is read.
+type MessageCursor struct {
+	CreatedAt time.Time
+	ID        string
+}
+
 // DeviceMessages lists the current messages of every organization the
-// device's account belongs to, with whether the account has seen them.
-func (s *Store) DeviceMessages(ctx context.Context, token string) ([]DeviceMessage, error) {
+// device's account belongs to, newest first, with whether the account has
+// seen them. With unseen, one-time messages the account has seen are left out
+// before the page is cut, so they cannot crowd out others. The returned
+// cursor is nil on the last page.
+func (s *Store) DeviceMessages(ctx context.Context, token string, unseen bool, after *MessageCursor) ([]DeviceMessage, *MessageCursor, error) {
 	account, _, err := s.DeviceAccount(ctx, token)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	var afterTime *time.Time
+	var afterID *string
+	if after != nil {
+		afterTime, afterID = &after.CreatedAt, &after.ID
 	}
 	rows, err := s.pool.Query(ctx, `SELECT m.id::text,o.id::text,o.name,m.title,m.body,m.persistent,COALESCE(m.until_day::text,''),m.created_at,
-		EXISTS(SELECT 1 FROM organization_message_receipts r WHERE r.message_id=m.id AND r.account_id=$1)
+		r.message_id IS NOT NULL
 		FROM organization_messages m JOIN organizations o ON o.id=m.organization_id
 		JOIN organization_members member ON member.organization_id=o.id AND member.account_id=$1
-		WHERE `+messageCurrent+` ORDER BY m.created_at DESC,m.id LIMIT 100`, account.ID)
+		LEFT JOIN organization_message_receipts r ON r.message_id=m.id AND r.account_id=$1
+		WHERE `+messageCurrent+` AND (NOT $2 OR m.persistent OR r.message_id IS NULL)
+		AND ($3::timestamptz IS NULL OR (m.created_at,m.id)<($3::timestamptz,$4::uuid))
+		ORDER BY m.created_at DESC,m.id DESC LIMIT $5`, account.ID, unseen, afterTime, afterID, DeviceMessagePageSize+1)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return pgx.AppendRows([]DeviceMessage{}, rows, pgx.RowToStructByPos[DeviceMessage])
+	messages, err := pgx.AppendRows([]DeviceMessage{}, rows, pgx.RowToStructByPos[DeviceMessage])
+	if err != nil || len(messages) <= DeviceMessagePageSize {
+		return messages, nil, err
+	}
+	messages = messages[:DeviceMessagePageSize]
+	last := messages[len(messages)-1]
+	return messages, &MessageCursor{CreatedAt: last.CreatedAt, ID: last.ID}, nil
 }
 
 // MarkMessageSeen records that a member's account has been shown a message.

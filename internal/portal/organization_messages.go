@@ -3,6 +3,7 @@ package portal
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -128,12 +129,41 @@ func (p *Portal) listDeviceMessages(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	messages, err := p.store.DeviceMessages(r.Context(), token)
+	query := r.URL.Query()
+	after, ok := parseMessageCursor(query.Get("after"))
+	unseen := query.Get("unseen")
+	if !ok || (unseen != "" && unseen != "true" && unseen != "false") {
+		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
+		return
+	}
+	messages, next, err := p.store.DeviceMessages(r.Context(), token, unseen == "true", after)
 	if err != nil {
 		sharedVaultError(w, err)
 		return
 	}
-	jsonResponse(w, http.StatusOK, map[string]any{"messages": messages})
+	answer := struct {
+		Messages []store.DeviceMessage `json:"messages"`
+		Next     string                `json:"next,omitempty"`
+	}{Messages: messages}
+	if next != nil {
+		answer.Next = strconv.FormatInt(next.CreatedAt.UnixMicro(), 10) + "." + next.ID
+	}
+	jsonResponse(w, http.StatusOK, answer)
+}
+
+// parseMessageCursor reads the "next" value of an earlier page. PostgreSQL
+// keeps timestamps in microseconds, so the cursor is exact.
+func parseMessageCursor(value string) (*store.MessageCursor, bool) {
+	if value == "" {
+		return nil, true
+	}
+	micros, id, _ := strings.Cut(value, ".")
+	created, err := strconv.ParseInt(micros, 10, 64)
+	// Up to the year 9999, which PostgreSQL can hold.
+	if err != nil || created < 0 || created > 253402300799999999 || !vaultID.MatchString(id) {
+		return nil, false
+	}
+	return &store.MessageCursor{CreatedAt: time.UnixMicro(created).UTC(), ID: id}, true
 }
 
 func (p *Portal) markDeviceMessageSeen(w http.ResponseWriter, r *http.Request) {

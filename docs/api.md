@@ -104,10 +104,10 @@ With `organization_messages`, owners and admins post messages in the portal and 
 
 | Method | Route | Result |
 | --- | --- | --- |
-| GET | `/api/v1/messages` | Current messages of all the caller's organizations, newest first, as `{"messages": [...]}` |
+| GET | `/api/v1/messages` | Current messages of all the caller's organizations, newest first, as `{"messages": [...], "next": "..."}`. `unseen=true` leaves out one-time messages the account has seen; `after=<next>` reads the next page |
 | POST | `/api/v1/messages/{id}/seen` | Record that the caller's account has been shown the message (`204`, also when repeated; `404` when it is gone) |
 
-Each message has `id`, `organization_id`, `organization_name`, `title`, `body` (plain text with `#` headings, `- ` lists and web links), `persistent`, `created_at`, `seen` and, unless it stays until removed, `until` (its last day, `YYYY-MM-DD`). Show a `persistent` message at every start and any other only while `seen` is false. `seen` follows the account across its devices. Compare `until` with the device's local date: the server keeps sending a message until that day has ended in every time zone.
+Each message has `id`, `organization_id`, `organization_name`, `title`, `body` (plain text with `#` headings, `- ` lists and web links), `persistent`, `created_at`, `seen` and, unless it stays until removed, `until` (its last day, `YYYY-MM-DD`). A page has up to 50 messages. While an answer has `next`, there are more: request again with the same `unseen` and `after` set to it. At start, read all pages with `unseen=true`. Show a `persistent` message at every start and any other only while `seen` is false. `seen` follows the account across its devices. Compare `until` with the device's local date: the server keeps sending a message until that day has ended in every time zone.
 
 ## Organization vaults
 

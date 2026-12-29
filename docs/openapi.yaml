@@ -748,7 +748,17 @@ paths:
       summary: List the current messages of the device account's organizations
       operationId: listOrganizationMessages
       description: >-
-        Available when the server lists organization_messages. Newest first, at most 100.
+        Available when the server lists organization_messages. Newest first, up to 50 per page.
+        Repeat with after set to next until an answer has no next.
+      parameters:
+        - name: unseen
+          description: Leave out one-time messages the account has been shown. Persistent messages stay.
+          in: query
+          schema: {type: boolean, default: false}
+        - name: after
+          description: The next value of the previous page.
+          in: query
+          schema: {type: string}
       responses:
         '200':
           description: Messages to show to this account.
@@ -761,6 +771,11 @@ paths:
                   messages:
                     type: array
                     items: {$ref: '#/components/schemas/OrganizationMessage'}
+                  next:
+                    description: Opaque cursor. Absent on the last page.
+                    type: string
+        '400':
+          description: Invalid query value.
         '401': {$ref: '#/components/responses/DeviceSignInRequired'}
         '503': {$ref: '#/components/responses/Unavailable'}
   /api/v1/messages/{id}/seen:

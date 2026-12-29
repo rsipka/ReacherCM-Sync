@@ -2,9 +2,12 @@ package portal
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -236,5 +239,165 @@ func TestOrganizationMessages(t *testing.T) {
 	}
 	if len(list(phone)) != 0 {
 		t.Fatal("a former member still receives messages")
+	}
+}
+
+// An account in many organizations gets every message, however many newer
+// ones it has already seen.
+func TestOrganizationMessagesAcrossOrganizations(t *testing.T) {
+	db, databaseURL := testStore(t)
+	ctx := t.Context()
+	setup, err := db.IssueGrant(ctx, "setup", "", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateAccount(ctx, "owner", "", hashPassword(testPassword), "setup", setup); err != nil {
+		t.Fatal(err)
+	}
+	account, _, err := db.Credentials(ctx, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The oldest organization's messages are the ones a limit would cut off.
+	const organizations = 6
+	const total = organizations * store.OrganizationMessageLimit
+	var titles []string
+	for i := range organizations {
+		org, err := db.CreateOrganization(ctx, account.ID, fmt.Sprintf("Team %d", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for j := range store.OrganizationMessageLimit {
+			title := fmt.Sprintf("%d-%d", i, j)
+			titles = append(titles, title)
+			if err := db.PostOrganizationMessage(ctx, org.ID, account.ID, store.OrganizationMessage{Title: title, Persistent: j%4 == 0}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	slices.Reverse(titles)
+	conn, err := pgx.Connect(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+
+	const callback = "http://127.0.0.1:35671/oauth/callback"
+	challenge, browser := store.NewToken(), store.NewToken()
+	id, err := db.BeginAuthorization(ctx, store.Authorization{RedirectURI: callback, Challenge: challenge, Label: "Test desktop", Platform: "Linux"}, browser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, code, err := db.DecideAuthorization(ctx, id, browser, testBrowserSession(t, db, account), account.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokens, err := db.ExchangeAuthorization(ctx, code, callback, challenge)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	origin, _ := url.Parse("http://localhost:8080")
+	server := httptest.NewServer(New(db, origin, "invite", 1024))
+	t.Cleanup(server.Close)
+	type answer struct {
+		Messages []store.DeviceMessage `json:"messages"`
+		Next     string                `json:"next"`
+	}
+	get := func(query url.Values, status int) answer {
+		t.Helper()
+		request, _ := http.NewRequest(http.MethodGet, server.URL+"/api/v1/messages?"+query.Encode(), nil)
+		request.Header.Set("Authorization", "Bearer "+tokens.Access)
+		res, err := http.DefaultClient.Do(request)
+		body := checkResponse(t, res, err, status)
+		var page answer
+		if err := json.Unmarshal([]byte(body), &page); err != nil {
+			t.Fatal(err)
+		}
+		return page
+	}
+	// list reads every page and calls between after each one.
+	list := func(unseen bool, between func(answer)) []string {
+		t.Helper()
+		found := []string{}
+		query := url.Values{"unseen": {strconv.FormatBool(unseen)}}
+		for range total {
+			page := get(query, http.StatusOK)
+			if len(page.Messages) > store.DeviceMessagePageSize {
+				t.Fatalf("a page has %d messages", len(page.Messages))
+			}
+			for _, message := range page.Messages {
+				found = append(found, message.Title)
+			}
+			if between != nil {
+				between(page)
+			}
+			if page.Next == "" {
+				return found
+			}
+			query.Set("after", page.Next)
+		}
+		t.Fatal("the pages do not end")
+		return nil
+	}
+
+	if found := list(true, nil); !slices.Equal(found, titles) {
+		t.Fatalf("got %d of %d unseen messages: %v", len(found), total, found)
+	}
+
+	// The newest five organizations' one-time messages were all seen.
+	if _, err := conn.Exec(ctx, `INSERT INTO organization_message_receipts(message_id,account_id)
+		SELECT m.id,$1 FROM organization_messages m JOIN organizations o ON o.id=m.organization_id
+		WHERE NOT m.persistent AND o.name<>'Team 0'`, account.ID); err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, title := range titles {
+		var i, j int
+		if _, err := fmt.Sscanf(title, "%d-%d", &i, &j); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 || j%4 == 0 {
+			want = append(want, title)
+		}
+	}
+	if first := get(url.Values{"unseen": {"true"}}, http.StatusOK); first.Next != "" || len(first.Messages) != len(want) {
+		t.Fatalf("seen messages took up the first page: %d messages", len(first.Messages))
+	}
+	if found := list(true, nil); !slices.Equal(found, want) {
+		t.Fatalf("unexpected unseen messages: %v", found)
+	}
+	if found := list(false, nil); !slices.Equal(found, titles) {
+		t.Fatalf("got %d of %d messages", len(found), total)
+	}
+
+	// Marking and removing messages between pages skips nothing, also when
+	// messages share a time.
+	if _, err := conn.Exec(ctx, `DELETE FROM organization_message_receipts`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, `UPDATE organization_messages SET created_at=date_trunc('hour',created_at)`); err != nil {
+		t.Fatal(err)
+	}
+	found := list(true, func(page answer) {
+		for i, message := range page.Messages {
+			if i == len(page.Messages)-1 {
+				_, err = conn.Exec(ctx, `DELETE FROM organization_messages WHERE id=$1`, message.ID)
+			} else {
+				err = db.MarkMessageSeen(ctx, tokens.Access, message.ID)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	slices.Sort(found)
+	slices.Sort(titles)
+	if !slices.Equal(found, titles) {
+		t.Fatalf("got %d of %d messages while they changed", len(found), total)
+	}
+
+	for _, query := range []url.Values{{"after": {"x"}}, {"after": {"1.x"}}, {"after": {"-1." + id}}, {"unseen": {"maybe"}}} {
+		get(query, http.StatusBadRequest)
 	}
 }
