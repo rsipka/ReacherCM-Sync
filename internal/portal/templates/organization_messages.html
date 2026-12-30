@@ -1,0 +1,43 @@
+{{define "organization-messages"}}
+  <p class="muted">{{$.T "Messages appear in a popup when members start Reacher CM. The server can read them, so leave out passwords and other secrets."}}</p>
+  {{if .Messages.Messages}}
+    <ul class="device-list">
+      {{range .Messages.Messages}}
+        <li>
+          <strong>{{.Title}}</strong>
+          <span class="muted">· {{if .Persistent}}{{$.T "Every start"}}{{else}}{{$.T "Once"}}{{end}}</span>
+          {{if .Body}}<p class="message-body">{{.Body}}</p>{{end}}
+          <div class="muted">{{.Author}} · {{deviceTime .CreatedAt}} · {{if .Until}}{{$.T "Shown until {0}" .Until}}{{else}}{{$.T "Shown until you remove it"}}{{end}}</div>
+          <form class="actions" action="/organizations/{{$.Organization.ID}}/messages/{{.ID}}/remove" method="post">
+            {{template "csrf" $}}
+            <button class="button secondary compact" type="submit" aria-label="{{$.T "Remove"}} {{.Title}}">{{$.T "Remove"}}</button>
+          </form>
+        </li>
+      {{end}}
+    </ul>
+  {{else}}
+    <p class="empty-state">{{$.T "No current messages."}}</p>
+  {{end}}
+  <section class="settings-section">
+    <h2>{{$.T "New message"}}</h2>
+    <form class="fields account-form" action="/organizations/{{.Organization.ID}}/messages" method="post">
+      {{template "csrf" .}}
+      <div><label for="message-title">{{$.T "Title"}}</label><input id="message-title" name="title" value="{{.Messages.Draft.Title}}" maxlength="120" required></div>
+      <div>
+        <label for="message-body">{{$.T "Message"}}</label>
+        <textarea id="message-body" name="body" rows="6" maxlength="4000" aria-describedby="message-body-hint">{{.Messages.Draft.Body}}</textarea>
+        <p class="hint" id="message-body-hint">{{$.T "Plain text. Start a line with # for a heading or - for a list item. Web links can be opened."}}</p>
+      </div>
+      <div>
+        <label for="message-until">{{$.T "Last day"}}</label>
+        <input type="date" id="message-until" name="until" value="{{.Messages.Draft.Until}}" aria-describedby="message-until-hint">
+        <p class="hint" id="message-until-hint">{{$.T "Leave empty to show it until you remove it."}}</p>
+      </div>
+      <div>
+        <label class="settings-toggle"><input type="checkbox" name="persistent" value="yes"{{if .Messages.Draft.Persistent}} checked{{end}} aria-describedby="message-persistent-hint"> {{$.T "Show at every start"}}</label>
+        <p class="hint" id="message-persistent-hint">{{$.T "Otherwise each member sees it once, on the first device they start."}}</p>
+      </div>
+      <button class="button primary" type="submit">{{$.T "Post message"}}</button>
+    </form>
+  </section>
+{{end}}

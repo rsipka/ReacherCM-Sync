@@ -62,6 +62,7 @@
       {{if ne .Organization.Role "member"}}
         <a href="/organizations/{{.Organization.ID}}/invite"{{if eq .OrgSection "invite"}} aria-current="page"{{end}}>{{template "nav-icon" "email"}}{{$.T "Invite a member"}}</a>
         <a href="/organizations/{{.Organization.ID}}/link"{{if eq .OrgSection "agents"}} aria-current="page"{{end}}>{{template "nav-icon" "link"}}{{$.T "Reacher Link agents"}}</a>
+        <a href="/organizations/{{.Organization.ID}}/messages"{{if eq .OrgSection "messages"}} aria-current="page"{{end}}>{{template "nav-icon" "messages"}}{{$.T "Messages"}}</a>
         <a href="/organizations/{{.Organization.ID}}/audit"{{if eq .OrgSection "audit"}} aria-current="page"{{end}}>{{template "nav-icon" "audit"}}{{$.T "Audit log"}}</a>
       {{end}}
     {{end}}
@@ -78,6 +79,8 @@
     {{template "organization-vaults" .}}
   {{else if eq .OrgSection "invite"}}
     {{template "organization-invite" .}}
+  {{else if eq .OrgSection "messages"}}
+    {{template "organization-messages" .}}
   {{else}}
     {{template "organization-members" .}}
   {{end}}

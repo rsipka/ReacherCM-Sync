@@ -128,6 +128,8 @@ type page struct {
 	DevicePreferences *store.DevicePreferences
 
 	Link *linkAgentsPage
+
+	Messages *messagesPage
 }
 
 func Username(value string) string {
@@ -267,6 +269,11 @@ func newPortal(s *store.Store, publicURL *url.URL, vaultMaxBytes int64, settings
 	mux.HandleFunc("GET /organizations/{org}/link/{id}", p.signedIn(p.linkAgentPage))
 	mux.HandleFunc("POST /organizations/{org}/link", p.signedIn(p.addLinkAgent))
 	mux.HandleFunc("POST /organizations/{org}/link/{id}/{action}", p.signedIn(p.changeLinkAgent))
+	mux.HandleFunc("GET /organizations/{org}/messages", p.signedIn(p.organizationMessages))
+	mux.HandleFunc("POST /organizations/{org}/messages", p.signedIn(p.postOrganizationMessage))
+	mux.HandleFunc("POST /organizations/{org}/messages/{id}/remove", p.signedIn(p.removeOrganizationMessage))
+	mux.HandleFunc("GET /api/v1/messages", p.listDeviceMessages)
+	mux.HandleFunc("POST /api/v1/messages/{id}/seen", p.markDeviceMessageSeen)
 	mux.HandleFunc("POST /api/v1/link/enroll", p.enrollLinkAgent)
 	mux.HandleFunc("GET /api/v1/link/agent", p.linkAgentConfig)
 	mux.HandleFunc("GET /api/v1/link/agents", p.listLinkAgents)

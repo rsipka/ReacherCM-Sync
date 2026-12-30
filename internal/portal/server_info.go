@@ -21,6 +21,7 @@ var serverFeatures = []string{
 	"vault_link_reasons",
 	"reacher_link",
 	"web_app",
+	"organization_messages",
 }
 
 type serverInfo struct {

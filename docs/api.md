@@ -4,7 +4,7 @@ For app and client developers. The [OpenAPI 3.1 contract](openapi.yaml) lists ev
 
 ## Server version and features
 
-`GET /api/v1/me` returns the account, the device ID and a `server` field with the build's `version`, `commit` and `features`. Apps compare `features` with what they use and warn in **Settings → Sync** when the server is older. The list only grows: `preferences`, `device_preferences`, `personal_vaults`, `organization_vaults`, `key_rotation`, `vault_restore`, `applied_reports`, `managed_vault_removal`, `vault_device_links`, `mobile_sign_in`, `terminal_history`, `sync_events`, `vault_link_reasons`, `reacher_link`, `web_app` (see `internal/portal/server_info.go`). When adding a feature an app relies on, append its name there and in the app.
+`GET /api/v1/me` returns the account, the device ID and a `server` field with the build's `version`, `commit` and `features`. Apps compare `features` with what they use and warn in **Settings → Sync** when the server is older. The list only grows: `preferences`, `device_preferences`, `personal_vaults`, `organization_vaults`, `key_rotation`, `vault_restore`, `applied_reports`, `managed_vault_removal`, `vault_device_links`, `mobile_sign_in`, `terminal_history`, `sync_events`, `vault_link_reasons`, `reacher_link`, `web_app`, `organization_messages` (see `internal/portal/server_info.go`). When adding a feature an app relies on, append its name there and in the app.
 
 ## Change hints
 
@@ -97,6 +97,17 @@ The default bundle limit is 16 MiB. Set `VAULT_MAX_BYTES` in the Compose environ
 it up to 64 MiB. Requests above the configured size return `413`. When using a TLS reverse
 proxy, its request limit also needs to accommodate the configured bundle size. PostgreSQL
 backups include the stored bundles.
+
+## Organization messages
+
+With `organization_messages`, owners and admins post messages in the portal and members' apps show them at start. Use a device access token.
+
+| Method | Route | Result |
+| --- | --- | --- |
+| GET | `/api/v1/messages` | Current messages of all the caller's organizations, newest first, as `{"messages": [...], "next": "..."}`. `unseen=true` leaves out one-time messages the account has seen; `after=<next>` reads the next page |
+| POST | `/api/v1/messages/{id}/seen` | Record that the caller's account has been shown the message (`204`, also when repeated; `404` when it is gone) |
+
+Each message has `id`, `organization_id`, `organization_name`, `title`, `body` (plain text with `#` headings, `- ` lists and web links), `persistent`, `created_at`, `seen` and, unless it stays until removed, `until` (its last day, `YYYY-MM-DD`). A page has up to 50 messages. While an answer has `next`, there are more: request again with the same `unseen` and `after` set to it. At start, read all pages with `unseen=true`. Show a `persistent` message at every start and any other only while `seen` is false. `seen` follows the account across its devices. Compare `until` with the device's local date: the server keeps sending a message until that day has ended in every time zone.
 
 ## Organization vaults
 
